@@ -12497,7 +12497,14 @@ class DualApp(tk.Tk):
         ttk.Label(shared,text='↑↓ 移動 / ←→・Space 登録解除').pack(anchor='w')
         left=ttk.LabelFrame(shared,text='基本帯域｜メモはF2',padding=4)
         left.pack(fill='both',expand=True)
-        self.shared_parent=self.make_shared_table(left,True)
+        em=ttk.LabelFrame(left,text='電磁波・静的電磁場',padding=2)
+        em.pack(fill='both',expand=True)
+        sound=ttk.LabelFrame(left,text='音波',padding=2)
+        sound.pack(fill='both',expand=True)
+        self.shared_parent=self.make_shared_table(em,True)
+        self.shared_sound=self.make_shared_table(sound,True)
+        self.shared_sound.configure(height=7)
+        self.shared_parent.configure(height=10)
         hidden=ttk.Frame(self)
         self.shared_bands=self.make_shared_table(hidden,False)
         self.rebuild_shared()
@@ -12638,7 +12645,7 @@ class DualApp(tk.Tk):
         return json.dumps([b[1],str(b[2]),str(b[3])],ensure_ascii=False)
 
     def edit_band_memo(self,event):
-        t=self.shared_parent
+        t=event.widget
         if event.keysym != 'F2':
             if t.identify_column(event.x) != '#3': return
             iid=t.identify_row(event.y)
@@ -12668,17 +12675,19 @@ class DualApp(tk.Tk):
         target = self.filter_var.get()
         if target != 'すべて':
             name = target
-        for tree in (t,self.shared_bands): tree.delete(*tree.get_children())
+        for tree in (t,self.shared_sound,self.shared_bands): tree.delete(*tree.get_children())
         selected_iid = None
         for i,b in enumerate(ORIGINAL_BANDS):
-            t.insert('', 'end',iid=str(i),values=('',b[1],self.band_memos.get(self.memo_key(b),'')))
+            tree=self.shared_sound if b[0]=='音波' else t
+            tree.insert('', 'end',iid=str(i),values=('',b[1],self.band_memos.get(self.memo_key(b),'')))
             if b[1] == name: selected_iid = str(i)
         self.populate_bands()
         t.yview_moveto(y)
         if selected_iid is not None:
-            t.selection_set(selected_iid)
-            t.focus(selected_iid)
-            t.see(selected_iid)
+            tree=self.shared_sound if self.shared_sound.exists(selected_iid) else t
+            tree.selection_set(selected_iid)
+            tree.focus(selected_iid)
+            tree.see(selected_iid)
 
     def show_all_bands(self):
         if len(BANDS)>20000:
@@ -12699,10 +12708,11 @@ class DualApp(tk.Tk):
             c=f'g{g.group}'
             for i,b in enumerate(ORIGINAL_BANDS):
                 members=g.parent_members[b[1]]; n=sum(x in g.active for x in members)
-                self.shared_parent.set(str(i),c,('☑' if n==len(members) else '◩' if n else '☐')+f' {n}/{len(members)}')
+                tree=self.shared_sound if b[0]=='音波' else self.shared_parent
+                tree.set(str(i),c,('☑' if n==len(members) else '◩' if n else '☐')+f' {n}/{len(members)}')
             for iid in self.shared_bands.get_children(): self.shared_bands.set(iid,c,'☑' if BANDS[int(iid)][1] in g.active else '☐')
 
-        for t in (self.shared_parent,self.shared_bands):
+        for t in (self.shared_parent,self.shared_sound,self.shared_bands):
             for iid in t.get_children():
                 self.update_row_color(t,iid)
 
@@ -12776,8 +12786,9 @@ class DualApp(tk.Tk):
         members=g.parent_members[parent_name]
         n=sum(x in g.active for x in members)
         c=f'g{g.group}'
-        self.shared_parent.set(pi,c,('☑' if n==len(members) else '◩' if n else '☐')+f' {n}/{len(members)}')
-        self.update_row_color(self.shared_parent,pi)
+        tree=self.shared_sound if self.shared_sound.exists(pi) else self.shared_parent
+        tree.set(pi,c,('☑' if n==len(members) else '◩' if n else '☐')+f' {n}/{len(members)}')
+        self.update_row_color(tree,pi)
         if parent:
             rows=(str(i) for i,b in enumerate(BANDS) if BAND_PARENT[b[1]]==parent_name)
         else:
@@ -12977,7 +12988,7 @@ class CloudDualApp(DualApp):
         ttk.Checkbutton(statusbar,text='自動ログイン',variable=self.cloud_remember,command=self.cloud_remember_changed).pack(side='left')
         self.after(300,self.cloud_check)
         self.after(800,self.cloud_auto_login)
-        ttk.Label(statusbar,text='v12').pack(side='left',padx=4)
+        ttk.Label(statusbar,text='v13').pack(side='left',padx=4)
         ttk.Button(statusbar,text='更新確認',command=lambda:self.update_check(True)).pack(side='left',padx=3)
         self.after(5000,lambda:self.update_check(False))
 
@@ -13003,7 +13014,7 @@ class CloudDualApp(DualApp):
                 if not candidates: raise ValueError(' / '.join(errors))
                 candidates.sort(key=lambda x:x[0]['version'],reverse=True)
                 m,base=candidates[0]
-                if m['version']<=12: q.put(('none',m['version'])); return
+                if m['version']<=13: q.put(('none',m['version'])); return
                 data=None
                 for url in dict.fromkeys([base]+bases):
                     try:
@@ -13019,10 +13030,10 @@ class CloudDualApp(DualApp):
             except queue.Empty: self.after(200,poll); return
             self.update_running=False
             if kind!='ok':
-                if manual: messagebox.showinfo('更新確認',f'現在 v12 / 配信 v{value}：最新版です' if kind=='none' else '更新確認不可: '+value,parent=self)
+                if manual: messagebox.showinfo('更新確認',f'現在 v13 / 配信 v{value}：最新版です' if kind=='none' else '更新確認不可: '+value,parent=self)
                 return
             m,data=value
-            if not messagebox.askyesno('XWAV更新',f"現在 v12 / 配信 v{m['version']} へ更新してアプリを再起動しますか？旧版はバックアップします。",parent=self): return
+            if not messagebox.askyesno('XWAV更新',f"現在 v13 / 配信 v{m['version']} へ更新してアプリを再起動しますか？旧版はバックアップします。",parent=self): return
             import shutil
             target=Path(__file__).resolve(); tmp=target.with_suffix('.update.tmp'); backup=target.with_suffix('.pyw.bak')
             try:
