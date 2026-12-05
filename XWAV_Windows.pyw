@@ -12449,7 +12449,7 @@ class DualApp(tk.Tk):
                 state['frequency_step_hz']='1'
             PARENT_SPLITS.clear()
         self.continuous_var = tk.BooleanVar(value=bool(data.get('continuous',False)))
-        self.special_wave_vars = {'波形指定なし':tk.BooleanVar(value=True)}
+        self.special_wave_vars = {n:tk.BooleanVar(value=n in data.get('special_waves',['波形指定なし'])) for n in ('波形指定なし','正弦波')}
         self.sound_modes_saved = data.get("sound_modes", [])
         self.sound_mode_vars = {}
         self.body_settings = dict(data.get('body_settings', {}))
@@ -12499,7 +12499,8 @@ class DualApp(tk.Tk):
         for label,value in [('1Hz刻み（標準）',False),('無限小刻み（試験）',True)]:
             ttk.Radiobutton(step_options,text=label,variable=self.continuous_var,value=value,command=self.special_wave_changed).pack(side='left')
         special=ttk.Frame(wave_frame); special.pack(fill='x')
-        ttk.Label(special,text='波形指定なし（固定）').pack(anchor='w')
+        for n,v in self.special_wave_vars.items():
+            ttk.Checkbutton(special,text=n,variable=v,command=self.special_wave_changed).pack(side='left',padx=3)
         ttk.Label(wave_frame,text='波形指定なし：変動形状を限定しない仮想登録。\n電磁波の例：太陽光・熱放射・電磁ノイズ\n音波の例：風・雨・流水・環境音',justify='left').pack(anchor='w')
         bar=ttk.Frame(shared); bar.pack(fill='x',pady=(0,4))
         connection=ttk.Frame(top); connection.pack(fill='x')
@@ -13018,7 +13019,7 @@ class CloudDualApp(DualApp):
         ttk.Checkbutton(statusbar,text='自動ログイン',variable=self.cloud_remember,command=self.cloud_remember_changed).pack(side='left')
         self.after(300,self.cloud_check)
         self.after(800,self.cloud_auto_login)
-        ttk.Label(statusbar,text='v27').pack(side='left',padx=4)
+        ttk.Label(statusbar,text='v28').pack(side='left',padx=4)
         ttk.Button(statusbar,text='更新確認',command=lambda:self.update_check(True)).pack(side='left',padx=3)
         self.after(5000,lambda:self.update_check(False))
 
@@ -13044,7 +13045,7 @@ class CloudDualApp(DualApp):
                 if not candidates: raise ValueError(' / '.join(errors))
                 candidates.sort(key=lambda x:x[0]['version'],reverse=True)
                 m,base=candidates[0]
-                if m['version']<=27: q.put(('none',m['version'])); return
+                if m['version']<=28: q.put(('none',m['version'])); return
                 data=None
                 for url in dict.fromkeys([base]+bases):
                     try:
@@ -13060,10 +13061,10 @@ class CloudDualApp(DualApp):
             except queue.Empty: self.after(200,poll); return
             self.update_running=False
             if kind!='ok':
-                if manual: messagebox.showinfo('更新確認',f'現在 v27 / 配信 v{value}：最新版です' if kind=='none' else '更新確認不可: '+value,parent=self)
+                if manual: messagebox.showinfo('更新確認',f'現在 v28 / 配信 v{value}：最新版です' if kind=='none' else '更新確認不可: '+value,parent=self)
                 return
             m,data=value
-            if not messagebox.askyesno('XWAV更新',f"現在 v27 / 配信 v{m['version']} へ更新してアプリを再起動しますか？旧版はバックアップします。",parent=self): return
+            if not messagebox.askyesno('XWAV更新',f"現在 v28 / 配信 v{m['version']} へ更新してアプリを再起動しますか？旧版はバックアップします。",parent=self): return
             import shutil
             target=Path(__file__).resolve(); tmp=target.with_suffix('.update.tmp'); backup=target.with_suffix('.pyw.bak')
             try:
@@ -13263,7 +13264,7 @@ class CloudDualApp(DualApp):
         g._wave_selected=SelectedWaves(False,[i for i,n in enumerate(WAVEFORM_NAMES) if n in (waves|composite)],bool(composite),bool(waves))
         for name,var in self.sound_mode_vars.items(): var.set(name in modes)
         self.continuous_var.set(bool(f.get('continuous',False)))
-        for name,var in self.special_wave_vars.items(): var.set(True)
+        for name,var in self.special_wave_vars.items(): var.set(name in f.get('special',['波形指定なし']))
         for panel,r in zip(self.material_panels,checked):
             panel.loading_editor=True
             try:
