@@ -11619,7 +11619,7 @@ class App(ttk.Frame):
             # A complete quarter-turn-aligned phase grid makes cosine redundant.
             if (self.symbolic_angle and re.fullmatch(r'10\^-\d+', self.symbolic_angle)) or (not self.symbolic_angle and (90 * ANGLE_SCALE) % self.angle_step == 0):
                 indices.remove(3)
-        result = SelectedWaves(False, indices, self.state_data.get("composite_wave", False), self.state_data.get("individual_wave", True))
+        result = SelectedWaves(False, [], False, False)
         result.unspecified = self.coordinator.special_wave_vars["波形指定なし"].get()
         return result
 
@@ -12431,7 +12431,7 @@ class DualApp(tk.Tk):
                 state['band_signs']={}
                 state['frequency_step_hz']='1'
             PARENT_SPLITS.clear()
-        self.special_wave_vars = {n:tk.BooleanVar(value=n in data.get("special_waves", [])) for n in ("波形なし","波形指定なし")}
+        self.special_wave_vars = {n:tk.BooleanVar(value=n in data.get("special_waves", ["波形指定なし"])) for n in ("波形なし","波形指定なし")}
         self.sound_modes_saved = data.get("sound_modes", [])
         self.sound_mode_vars = {}
         self.body_settings = dict(data.get('body_settings', {}))
@@ -12469,24 +12469,18 @@ class DualApp(tk.Tk):
         shared=ttk.Frame(main,padding=2); main.add(shared,weight=2)
         side=ttk.Frame(main,padding=2); main.add(side,weight=3)
         detail=ttk.Frame(side); self.detail=detail
-        wave_frame=ttk.LabelFrame(side,text='基本24波形',padding=2)
+        wave_frame=ttk.LabelFrame(side,text='特殊波形設定',padding=2)
         wave_frame.pack(side='top',fill='x')
-        modes_frame=ttk.LabelFrame(side,text='音波モード（仮想・複数選択）',padding=2)
-        modes_frame.pack(side='top',fill='x')
-        for i,name in enumerate(('縦波','横波','表面波','レイリー波','ラブ波','ラム波','ねじり波','曲げ波','衝撃波','定在波')):
-            var=tk.BooleanVar(value=name in self.sound_modes_saved)
-            self.sound_mode_vars[name]=var
-            ttk.Checkbutton(modes_frame,text=name,variable=var,command=self.persist).grid(row=i//3,column=i%3,sticky='w',padx=2)
         detail.pack(fill='both',expand=True)
         panels=ttk.Frame(detail); panels.pack(fill='both',expand=True)
         for i,state in enumerate(states[:1],1):
             state['band_parts']=dict(parts)
             panel=App(panels,i,state,self); self.groups.append(panel); panel.grid(row=0,column=i-1,sticky='nsew'); panels.columnconfigure(i-1,weight=1,uniform='groups')
         panels.rowconfigure(0,weight=1)
-        self.groups[0].open_dual_wave_selector(wave_frame)
         special=ttk.Frame(wave_frame); special.pack(fill='x')
         for n,v in self.special_wave_vars.items():
             ttk.Checkbutton(special,text=n,variable=v,command=self.special_wave_changed).pack(side='left',padx=3)
+        ttk.Label(wave_frame,text='波形指定なし：変動形状を限定しない仮想登録。\n電磁波の例：太陽光・熱放射・電磁ノイズ\n音波の例：風・雨・流水・環境音',justify='left').pack(anchor='w')
         bar=ttk.Frame(shared); bar.pack(fill='x',pady=(0,4))
         connection=ttk.Frame(top); connection.pack(fill='x')
         ttk.Button(connection,text='スマホ接続開始・URL',command=self.start_phone).pack(side='left',padx=3)
@@ -12992,7 +12986,7 @@ class CloudDualApp(DualApp):
         ttk.Checkbutton(statusbar,text='自動ログイン',variable=self.cloud_remember,command=self.cloud_remember_changed).pack(side='left')
         self.after(300,self.cloud_check)
         self.after(800,self.cloud_auto_login)
-        ttk.Label(statusbar,text='v17').pack(side='left',padx=4)
+        ttk.Label(statusbar,text='v18').pack(side='left',padx=4)
         ttk.Button(statusbar,text='更新確認',command=lambda:self.update_check(True)).pack(side='left',padx=3)
         self.after(5000,lambda:self.update_check(False))
 
@@ -13018,7 +13012,7 @@ class CloudDualApp(DualApp):
                 if not candidates: raise ValueError(' / '.join(errors))
                 candidates.sort(key=lambda x:x[0]['version'],reverse=True)
                 m,base=candidates[0]
-                if m['version']<=17: q.put(('none',m['version'])); return
+                if m['version']<=18: q.put(('none',m['version'])); return
                 data=None
                 for url in dict.fromkeys([base]+bases):
                     try:
@@ -13034,10 +13028,10 @@ class CloudDualApp(DualApp):
             except queue.Empty: self.after(200,poll); return
             self.update_running=False
             if kind!='ok':
-                if manual: messagebox.showinfo('更新確認',f'現在 v17 / 配信 v{value}：最新版です' if kind=='none' else '更新確認不可: '+value,parent=self)
+                if manual: messagebox.showinfo('更新確認',f'現在 v18 / 配信 v{value}：最新版です' if kind=='none' else '更新確認不可: '+value,parent=self)
                 return
             m,data=value
-            if not messagebox.askyesno('XWAV更新',f"現在 v17 / 配信 v{m['version']} へ更新してアプリを再起動しますか？旧版はバックアップします。",parent=self): return
+            if not messagebox.askyesno('XWAV更新',f"現在 v18 / 配信 v{m['version']} へ更新してアプリを再起動しますか？旧版はバックアップします。",parent=self): return
             import shutil
             target=Path(__file__).resolve(); tmp=target.with_suffix('.update.tmp'); backup=target.with_suffix('.pyw.bak')
             try:
@@ -13200,7 +13194,7 @@ class CloudDualApp(DualApp):
     def cloud_snapshot(self):
         g=self.groups[0]; w=g._wave_selected
         names=[WAVEFORM_NAMES[i] for i in sorted(w.indices)]
-        f=dict(bit=g.bit_index_var.get(),bands=[b[1] for b in BANDS if b[1] in g.active],waves=names if w.individual else [],composite=names if w.composite and len(names)>=2 else [],modes=[n for n,v in self.sound_mode_vars.items() if v.get()],special=[n for n,v in self.special_wave_vars.items() if v.get()])
+        f=dict(bit=g.bit_index_var.get(),bands=[b[1] for b in BANDS if b[1] in g.active],waves=[],composite=[],modes=[n for n,v in self.sound_mode_vars.items() if v.get()],special=[n for n,v in self.special_wave_vars.items() if v.get()])
         validate_bit_index(f['bit'])
         def num(x):
             v=float(x); return int(v) if v.is_integer() else v
@@ -13213,7 +13207,7 @@ class CloudDualApp(DualApp):
 
     def cloud_apply(self,v):
         f=json.loads(v['frequency']); rates=json.loads(v['rates']); bit=validate_bit_index(f['bit'])
-        bands={ '音波：超音波（20kHz超・上限なし）' if n in ["音波：超音波（20kHz超〜1MHz未満）","音波：高周波超音波（1MHz〜1GHz未満）","音波：極超音波（1GHz〜1THz未満）","音波：テラヘルツ音響波（1〜10THz）","音波：高周波フォノン（THz帯・仮想）","音波：極超音波（1GHz以上）"] else n for n in f['bands'] }; waves=set(f['waves']); composite=set(f['composite']); modes=set(f['modes'])
+        bands={ '音波：超音波（20kHz超・上限なし）' if n in ["音波：超音波（20kHz超〜1MHz未満）","音波：高周波超音波（1MHz〜1GHz未満）","音波：極超音波（1GHz〜1THz未満）","音波：テラヘルツ音響波（1〜10THz）","音波：高周波フォノン（THz帯・仮想）","音波：極超音波（1GHz以上）"] else n for n in f['bands'] }; waves=set(); composite=set(); modes=set()
         if not bands <= {b[1] for b in BANDS} or not (waves|composite)<=set(WAVEFORM_NAMES) or not modes<=set(self.sound_mode_vars): raise ValueError('未対応の分類があります')
         if composite and (len(composite)<2 or (waves and waves!=composite)): raise ValueError('Windows版では個別波形と合成波の構成を共通にしてください')
         if len(rates)!=3: raise ValueError('グループ数が不正です')
@@ -13226,7 +13220,7 @@ class CloudDualApp(DualApp):
         g.state_data.update(composite_wave=bool(composite),individual_wave=bool(waves))
         g._wave_selected=SelectedWaves(False,[i for i,n in enumerate(WAVEFORM_NAMES) if n in (waves|composite)],bool(composite),bool(waves))
         for name,var in self.sound_mode_vars.items(): var.set(name in modes)
-        for name,var in self.special_wave_vars.items(): var.set(name in f.get('special',[]))
+        for name,var in self.special_wave_vars.items(): var.set(name in f.get('special',['波形指定なし']))
         for panel,r in zip(self.material_panels,checked):
             panel.loading_editor=True
             try:
