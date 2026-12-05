@@ -12427,6 +12427,7 @@ class DualApp(tk.Tk):
                 state['band_signs']={}
                 state['frequency_step_hz']='1'
             PARENT_SPLITS.clear()
+        self.special_wave_vars = {n:tk.BooleanVar(value=n in data.get("special_waves", [])) for n in ("波形なし","波形指定なし")}
         self.sound_modes_saved = data.get("sound_modes", [])
         self.sound_mode_vars = {}
         self.body_settings = dict(data.get('body_settings', {}))
@@ -12479,6 +12480,9 @@ class DualApp(tk.Tk):
             panel=App(panels,i,state,self); self.groups.append(panel); panel.grid(row=0,column=i-1,sticky='nsew'); panels.columnconfigure(i-1,weight=1,uniform='groups')
         panels.rowconfigure(0,weight=1)
         self.groups[0].open_dual_wave_selector(wave_frame)
+        special=ttk.Frame(wave_frame); special.pack(fill='x')
+        for n,v in self.special_wave_vars.items():
+            ttk.Checkbutton(special,text=n,variable=v,command=self.persist).pack(side='left',padx=3)
         bar=ttk.Frame(shared); bar.pack(fill='x',pady=(0,4))
         connection=ttk.Frame(top); connection.pack(fill='x')
         ttk.Button(connection,text='スマホ接続開始・URL',command=self.start_phone).pack(side='left',padx=3)
@@ -12807,7 +12811,7 @@ class DualApp(tk.Tk):
         value=validate_bit_index(self.groups[0].bit_index_var.get())
         for g in self.groups: g.state_data['bit_index_expression']=value
         tmp=self.path.with_suffix('.tmp')
-        tmp.write_text(json.dumps({'band_parts':self.parts,'groups':[g.state_data for g in self.groups],'band_memos':self.band_memos,'parent_splits':PARENT_SPLITS,'split_history':self.split_history,'body_settings':self.body_settings,'sound_modes':[name for name,var in self.sound_mode_vars.items() if var.get()]},ensure_ascii=False,indent=2),encoding='utf-8')
+        tmp.write_text(json.dumps({'band_parts':self.parts,'groups':[g.state_data for g in self.groups],'band_memos':self.band_memos,'parent_splits':PARENT_SPLITS,'split_history':self.split_history,'body_settings':self.body_settings,'special_waves':[n for n,v in self.special_wave_vars.items() if v.get()],'sound_modes':[name for name,var in self.sound_mode_vars.items() if var.get()]},ensure_ascii=False,indent=2),encoding='utf-8')
         os.replace(tmp,self.path)
 
     def start_phone(self, external=False):
@@ -12984,7 +12988,7 @@ class CloudDualApp(DualApp):
         ttk.Checkbutton(statusbar,text='自動ログイン',variable=self.cloud_remember,command=self.cloud_remember_changed).pack(side='left')
         self.after(300,self.cloud_check)
         self.after(800,self.cloud_auto_login)
-        ttk.Label(statusbar,text='v15').pack(side='left',padx=4)
+        ttk.Label(statusbar,text='v16').pack(side='left',padx=4)
         ttk.Button(statusbar,text='更新確認',command=lambda:self.update_check(True)).pack(side='left',padx=3)
         self.after(5000,lambda:self.update_check(False))
 
@@ -13010,7 +13014,7 @@ class CloudDualApp(DualApp):
                 if not candidates: raise ValueError(' / '.join(errors))
                 candidates.sort(key=lambda x:x[0]['version'],reverse=True)
                 m,base=candidates[0]
-                if m['version']<=15: q.put(('none',m['version'])); return
+                if m['version']<=16: q.put(('none',m['version'])); return
                 data=None
                 for url in dict.fromkeys([base]+bases):
                     try:
@@ -13026,10 +13030,10 @@ class CloudDualApp(DualApp):
             except queue.Empty: self.after(200,poll); return
             self.update_running=False
             if kind!='ok':
-                if manual: messagebox.showinfo('更新確認',f'現在 v15 / 配信 v{value}：最新版です' if kind=='none' else '更新確認不可: '+value,parent=self)
+                if manual: messagebox.showinfo('更新確認',f'現在 v16 / 配信 v{value}：最新版です' if kind=='none' else '更新確認不可: '+value,parent=self)
                 return
             m,data=value
-            if not messagebox.askyesno('XWAV更新',f"現在 v15 / 配信 v{m['version']} へ更新してアプリを再起動しますか？旧版はバックアップします。",parent=self): return
+            if not messagebox.askyesno('XWAV更新',f"現在 v16 / 配信 v{m['version']} へ更新してアプリを再起動しますか？旧版はバックアップします。",parent=self): return
             import shutil
             target=Path(__file__).resolve(); tmp=target.with_suffix('.update.tmp'); backup=target.with_suffix('.pyw.bak')
             try:
@@ -13192,7 +13196,7 @@ class CloudDualApp(DualApp):
     def cloud_snapshot(self):
         g=self.groups[0]; w=g._wave_selected
         names=[WAVEFORM_NAMES[i] for i in sorted(w.indices)]
-        f=dict(bit=g.bit_index_var.get(),bands=[b[1] for b in BANDS if b[1] in g.active],waves=names if w.individual else [],composite=names if w.composite and len(names)>=2 else [],modes=[n for n,v in self.sound_mode_vars.items() if v.get()])
+        f=dict(bit=g.bit_index_var.get(),bands=[b[1] for b in BANDS if b[1] in g.active],waves=names if w.individual else [],composite=names if w.composite and len(names)>=2 else [],modes=[n for n,v in self.sound_mode_vars.items() if v.get()],special=[n for n,v in self.special_wave_vars.items() if v.get()])
         validate_bit_index(f['bit'])
         def num(x):
             v=float(x); return int(v) if v.is_integer() else v
@@ -13214,6 +13218,7 @@ class CloudDualApp(DualApp):
         g.state_data.update(composite_wave=bool(composite),individual_wave=bool(waves))
         g._wave_selected=SelectedWaves(False,[i for i,n in enumerate(WAVEFORM_NAMES) if n in (waves|composite)],bool(composite),bool(waves))
         for name,var in self.sound_mode_vars.items(): var.set(name in modes)
+        for name,var in self.special_wave_vars.items(): var.set(name in f.get('special',[]))
         for panel,r in zip(self.material_panels,checked):
             panel.loading_editor=True
             try:
