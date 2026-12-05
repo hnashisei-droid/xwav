@@ -11640,7 +11640,7 @@ class App(ttk.Frame):
         self.clipboard_append(value)
 
     def symbolic_total(self, bands):
-        if self.coordinator.continuous_var.get() and self.effective_waves().count() and any(b[1]!='静的 0Hz' for b in bands): return '連続周波数（非可算無限）'
+        if self.coordinator.continuous_var.get() and self.effective_waves().count() and any(b[1]!='静的 0Hz' for b in bands): return '𝔠 = 2^ℵ₀（非可算無限）'
         """Formal cardinality expression; preview limits never enter this total."""
         if not self.effective_waves().count(): return '1' if any(b[1] == '静的 0Hz' for b in bands) else '0'
         w = '(' + self.effective_waves().expression() + ')'
@@ -11693,7 +11693,7 @@ class App(ttk.Frame):
             for i,b in enumerate(bands,1):
                 hz='0' if b[1]=='静的 0Hz' else ('(' if b[2]==0 else '[')+band_text(b[2])+', '+('∞' if b[3] is None else band_text(b[3]))+') Hz'
                 self.tree.insert('', 'end', values=(str(i),b[1],hz,'静的成分' if b[1]=='静的 0Hz' else ' / '.join(self.effective_waves()[k] for k in range(self.effective_waves().count())),'なし','なし','なし','なし','なし','連続区間'),tags=('pos',))
-            self.status.set('無限小刻み（仮想）｜登録総数：'+self.symbolic_total(bands))
+            self.status.set('完全連続（Δf→0・仮想）｜登録総数：'+self.symbolic_total(bands))
             self.page_info.set(f'連続区間：{len(bands)}件'); self.page=0
             return
         if not self.effective_waves().count() and '静的 0Hz' not in self.active:
@@ -12496,7 +12496,7 @@ class DualApp(tk.Tk):
             panel=App(panels,i,state,self); self.groups.append(panel); panel.grid(row=0,column=i-1,sticky='nsew'); panels.columnconfigure(i-1,weight=1,uniform='groups')
         panels.rowconfigure(0,weight=1)
         step_options=ttk.Frame(wave_frame); step_options.pack(fill='x')
-        for label,value in [('1Hz刻み（標準）',False),('無限小刻み（試験）',True)]:
+        for label,value in [('1Hz刻み（標準）',False),('完全連続（Δf→0）',True)]:
             ttk.Radiobutton(step_options,text=label,variable=self.continuous_var,value=value,command=self.special_wave_changed).pack(side='left')
         special=ttk.Frame(wave_frame); special.pack(fill='x')
         for n,v in self.special_wave_vars.items():
@@ -13019,7 +13019,7 @@ class CloudDualApp(DualApp):
         ttk.Checkbutton(statusbar,text='自動ログイン',variable=self.cloud_remember,command=self.cloud_remember_changed).pack(side='left')
         self.after(300,self.cloud_check)
         self.after(800,self.cloud_auto_login)
-        ttk.Label(statusbar,text='v28').pack(side='left',padx=4)
+        ttk.Label(statusbar,text='v29').pack(side='left',padx=4)
         ttk.Button(statusbar,text='更新確認',command=lambda:self.update_check(True)).pack(side='left',padx=3)
         self.after(5000,lambda:self.update_check(False))
 
@@ -13045,7 +13045,7 @@ class CloudDualApp(DualApp):
                 if not candidates: raise ValueError(' / '.join(errors))
                 candidates.sort(key=lambda x:x[0]['version'],reverse=True)
                 m,base=candidates[0]
-                if m['version']<=28: q.put(('none',m['version'])); return
+                if m['version']<=29: q.put(('none',m['version'])); return
                 data=None
                 for url in dict.fromkeys([base]+bases):
                     try:
@@ -13061,10 +13061,10 @@ class CloudDualApp(DualApp):
             except queue.Empty: self.after(200,poll); return
             self.update_running=False
             if kind!='ok':
-                if manual: messagebox.showinfo('更新確認',f'現在 v28 / 配信 v{value}：最新版です' if kind=='none' else '更新確認不可: '+value,parent=self)
+                if manual: messagebox.showinfo('更新確認',f'現在 v29 / 配信 v{value}：最新版です' if kind=='none' else '更新確認不可: '+value,parent=self)
                 return
             m,data=value
-            if not messagebox.askyesno('XWAV更新',f"現在 v28 / 配信 v{m['version']} へ更新してアプリを再起動しますか？旧版はバックアップします。",parent=self): return
+            if not messagebox.askyesno('XWAV更新',f"現在 v29 / 配信 v{m['version']} へ更新してアプリを再起動しますか？旧版はバックアップします。",parent=self): return
             import shutil
             target=Path(__file__).resolve(); tmp=target.with_suffix('.update.tmp'); backup=target.with_suffix('.pyw.bak')
             try:
