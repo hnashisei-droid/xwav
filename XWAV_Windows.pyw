@@ -10994,12 +10994,14 @@ class SelectedWaves:
         self.composite = bool(composite)
         self.indices = set(range(24)) if all_mode else {i for i in indices if isinstance(i,int) and 0<=i<24}
     unspecified = False
-    def count(self): return (len(self.indices) if self.individual else 0) + int(self.composite and len(self.indices) >= 2) + int(self.unspecified)
+    symbolic_models = ()
+    def count(self): return (len(self.indices) if self.individual else 0) + int(self.composite and len(self.indices) >= 2) + int(self.unspecified) + len(self.symbolic_models)
     def expression(self): return str(self.count())
-    def __bool__(self): return bool(self.indices)
+    def __bool__(self): return bool(self.count())
     def __contains__(self,i): return i in self.indices
     def __getitem__(self,k):
-        if self.unspecified and k == self.count()-1: return '波形指定なし'
+        if self.symbolic_models and k >= self.count()-len(self.symbolic_models): return self.symbolic_models[k-(self.count()-len(self.symbolic_models))]
+        if self.unspecified and k == self.count()-len(self.symbolic_models)-1: return '波形指定なし'
         if self.composite and len(self.indices) >= 2 and k == (len(self.indices) if self.individual else 0):
             return "合成波（" + "＋".join(WAVEFORM_NAMES[i] for i in sorted(self.indices)) + "）"
         return WAVEFORM_NAMES[sorted(self.indices)[k]]
@@ -11621,6 +11623,7 @@ class App(ttk.Frame):
                 indices.remove(3)
         result = SelectedWaves(False, [], False, False)
         result.unspecified = self.coordinator.special_wave_vars["波形指定なし"].get()
+        result.symbolic_models = tuple(n for n,v in self.coordinator.special_wave_vars.items() if n not in ("波形なし","波形指定なし") and v.get())
         return result
 
     def ranges(self):
@@ -11687,7 +11690,7 @@ class App(ttk.Frame):
             self.tree.delete(*self.tree.get_children())
             for i,b in enumerate(bands,1):
                 hz='0' if b[1]=='静的 0Hz' else ('(' if b[2]==0 else '[')+band_text(b[2])+', '+('∞' if b[3] is None else band_text(b[3]))+') Hz'
-                self.tree.insert('', 'end', values=(str(i),b[1],hz,'静的成分' if b[1]=='静的 0Hz' else '波形指定なし','なし','なし','なし','なし','なし','連続区間'),tags=('pos',))
+                self.tree.insert('', 'end', values=(str(i),b[1],hz,'静的成分' if b[1]=='静的 0Hz' else ' / '.join(self.effective_waves()[k] for k in range(self.effective_waves().count())),'なし','なし','なし','なし','なし','連続区間'),tags=('pos',))
             self.status.set('無限小刻み（仮想）｜登録総数：'+self.symbolic_total(bands))
             self.page_info.set(f'連続区間：{len(bands)}件'); self.page=0
             return
@@ -12444,7 +12447,7 @@ class DualApp(tk.Tk):
                 state['frequency_step_hz']='1'
             PARENT_SPLITS.clear()
         self.continuous_var = tk.BooleanVar(value=bool(data.get('continuous',False)))
-        self.special_wave_vars = {n:tk.BooleanVar(value=n in data.get("special_waves", ["波形指定なし"])) for n in ("波形なし","波形指定なし")}
+        self.special_wave_vars = {n:tk.BooleanVar(value=n in data.get("special_waves", ["波形指定なし"])) for n in ["波形なし","波形指定なし","正弦波","ランダム波","ランダム位相波","ランダム周波数波","ホワイトノイズ","ピンクノイズ","ブラウンノイズ","カオス波","過渡波","多重合成波","複合変調波"]}
         self.sound_modes_saved = data.get("sound_modes", [])
         self.sound_mode_vars = {}
         self.body_settings = dict(data.get('body_settings', {}))
@@ -12494,8 +12497,8 @@ class DualApp(tk.Tk):
         for label,value in [('1Hz刻み（標準）',False),('無限小刻み（試験）',True)]:
             ttk.Radiobutton(step_options,text=label,variable=self.continuous_var,value=value,command=self.special_wave_changed).pack(side='left')
         special=ttk.Frame(wave_frame); special.pack(fill='x')
-        for n,v in self.special_wave_vars.items():
-            ttk.Checkbutton(special,text=n,variable=v,command=self.special_wave_changed).pack(side='left',padx=3)
+        for i,(n,v) in enumerate(self.special_wave_vars.items()):
+            ttk.Checkbutton(special,text=n,variable=v,command=self.special_wave_changed).grid(row=i//3,column=i%3,sticky='w')
         ttk.Label(wave_frame,text='波形指定なし：変動形状を限定しない仮想登録。\n電磁波の例：太陽光・熱放射・電磁ノイズ\n音波の例：風・雨・流水・環境音',justify='left').pack(anchor='w')
         bar=ttk.Frame(shared); bar.pack(fill='x',pady=(0,4))
         connection=ttk.Frame(top); connection.pack(fill='x')
@@ -13008,7 +13011,7 @@ class CloudDualApp(DualApp):
         ttk.Checkbutton(statusbar,text='自動ログイン',variable=self.cloud_remember,command=self.cloud_remember_changed).pack(side='left')
         self.after(300,self.cloud_check)
         self.after(800,self.cloud_auto_login)
-        ttk.Label(statusbar,text='v22').pack(side='left',padx=4)
+        ttk.Label(statusbar,text='v23').pack(side='left',padx=4)
         ttk.Button(statusbar,text='更新確認',command=lambda:self.update_check(True)).pack(side='left',padx=3)
         self.after(5000,lambda:self.update_check(False))
 
@@ -13034,7 +13037,7 @@ class CloudDualApp(DualApp):
                 if not candidates: raise ValueError(' / '.join(errors))
                 candidates.sort(key=lambda x:x[0]['version'],reverse=True)
                 m,base=candidates[0]
-                if m['version']<=22: q.put(('none',m['version'])); return
+                if m['version']<=23: q.put(('none',m['version'])); return
                 data=None
                 for url in dict.fromkeys([base]+bases):
                     try:
@@ -13050,10 +13053,10 @@ class CloudDualApp(DualApp):
             except queue.Empty: self.after(200,poll); return
             self.update_running=False
             if kind!='ok':
-                if manual: messagebox.showinfo('更新確認',f'現在 v22 / 配信 v{value}：最新版です' if kind=='none' else '更新確認不可: '+value,parent=self)
+                if manual: messagebox.showinfo('更新確認',f'現在 v23 / 配信 v{value}：最新版です' if kind=='none' else '更新確認不可: '+value,parent=self)
                 return
             m,data=value
-            if not messagebox.askyesno('XWAV更新',f"現在 v22 / 配信 v{m['version']} へ更新してアプリを再起動しますか？旧版はバックアップします。",parent=self): return
+            if not messagebox.askyesno('XWAV更新',f"現在 v23 / 配信 v{m['version']} へ更新してアプリを再起動しますか？旧版はバックアップします。",parent=self): return
             import shutil
             target=Path(__file__).resolve(); tmp=target.with_suffix('.update.tmp'); backup=target.with_suffix('.pyw.bak')
             try:
