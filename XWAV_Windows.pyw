@@ -12525,11 +12525,10 @@ class DualApp(tk.Tk):
         self._body_job=None
         toolbar=ttk.Frame(parent); toolbar.grid(row=0,column=0,columnspan=3,sticky='ew')
         self.full_transmission_label=tk.StringVar()
-        material_tabs=ttk.Notebook(parent); material_tabs.grid(row=1,column=0,columnspan=3,sticky='nsew')
-        parent.columnconfigure(0,weight=1)
         for i,label in enumerate(('G1（人体）','G2（生物）','G3（世界の物質）')):
-            box=ttk.Frame(material_tabs,padding=2)
-            material_tabs.add(box,text=label)
+            parent.columnconfigure(i,weight=1,uniform='groups')
+            box=ttk.LabelFrame(parent,text=label,padding=2)
+            box.grid(row=1,column=i,sticky='nsew',padx=1,pady=1)
             panel=MaterialGroupPanel(box,self,i,saved[i])
             self.material_panels.append(panel)
             panel.pack(fill='both',expand=True)
@@ -12977,7 +12976,7 @@ class CloudDualApp(DualApp):
         ttk.Checkbutton(statusbar,text='自動ログイン',variable=self.cloud_remember,command=self.cloud_remember_changed).pack(side='left')
         self.after(300,self.cloud_check)
         self.after(800,self.cloud_auto_login)
-        ttk.Label(statusbar,text='v8').pack(side='left',padx=4)
+        ttk.Label(statusbar,text='v9').pack(side='left',padx=4)
         ttk.Button(statusbar,text='更新確認',command=lambda:self.update_check(True)).pack(side='left',padx=3)
         self.after(5000,lambda:self.update_check(False))
 
@@ -13003,7 +13002,7 @@ class CloudDualApp(DualApp):
                 if not candidates: raise ValueError(' / '.join(errors))
                 candidates.sort(key=lambda x:x[0]['version'],reverse=True)
                 m,base=candidates[0]
-                if m['version']<=8: q.put(('none',m['version'])); return
+                if m['version']<=9: q.put(('none',m['version'])); return
                 data=None
                 for url in dict.fromkeys([base]+bases):
                     try:
@@ -13019,10 +13018,10 @@ class CloudDualApp(DualApp):
             except queue.Empty: self.after(200,poll); return
             self.update_running=False
             if kind!='ok':
-                if manual: messagebox.showinfo('更新確認',f'現在 v8 / 配信 v{value}：更新なし' if kind=='none' else '更新確認不可: '+value,parent=self)
+                if manual: messagebox.showinfo('更新確認',f'現在 v9 / 配信 v{value}：更新なし' if kind=='none' else '更新確認不可: '+value,parent=self)
                 return
             m,data=value
-            if not messagebox.askyesno('XWAV更新',f"現在 v8 / 配信 v{m['version']} を適用しますか？旧版はバックアップします。適用後は再起動してください。",parent=self): return
+            if not messagebox.askyesno('XWAV更新',f"現在 v9 / 配信 v{m['version']} を適用しますか？旧版はバックアップします。適用後は再起動してください。",parent=self): return
             import shutil
             target=Path(__file__).resolve(); tmp=target.with_suffix('.update.tmp'); backup=target.with_suffix('.pyw.bak')
             try:
