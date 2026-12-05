@@ -172,6 +172,8 @@ SOUND_BANDS = [
     ('音波','音波：超音波（20kHz超・上限なし）',20001,None),
 ]
 ORIGINAL_BANDS.extend(SOUND_BANDS)
+# Symbolic registration domains, not physical frequency limits.
+ORIGINAL_BANDS.extend([("力学波","力学波：弾性波",1,None),("力学波","力学波：地震波",1,None),("力学波","力学波：水面波",1,None),("力学波","力学波：内部波",1,None),("力学波","力学波：衝撃波",1,None),("重力波","重力波：時空の変動",1,None),("物質波","物質波：電子波",1,None),("物質波","物質波：中性子波",1,None),("物質波","物質波：原子波",1,None),("プラズマ波","プラズマ波：電子波",1,None),("プラズマ波","プラズマ波：イオン波",1,None),("スピン波","スピン波：磁性体",1,None),("熱波","熱波：温度変動",1,None),("反応・興奮波","反応・興奮波：化学波",1,None),("反応・興奮波","反応・興奮波：神経興奮波",1,None)])
 BASE_PARENTS = list(ORIGINAL_BANDS)
 PARENT_SPLITS = {}
 ANCESTORS = {}
@@ -12515,7 +12517,7 @@ class DualApp(tk.Tk):
         ttk.Label(shared,text='↑↓ 移動 / ←→・Space 登録解除').pack(anchor='w')
         left=ttk.LabelFrame(shared,text='基本帯域｜メモはF2',padding=4)
         left.pack(fill='both',expand=True)
-        em=ttk.LabelFrame(left,text='電磁波・静的電磁場',padding=2)
+        em=ttk.LabelFrame(left,text='電磁波・その他の波（仮想）',padding=2)
         em.pack(fill='both',expand=True)
         sound=ttk.LabelFrame(left,text='音波',padding=2)
         sound.pack(fill='both',expand=True)
@@ -13011,7 +13013,7 @@ class CloudDualApp(DualApp):
         ttk.Checkbutton(statusbar,text='自動ログイン',variable=self.cloud_remember,command=self.cloud_remember_changed).pack(side='left')
         self.after(300,self.cloud_check)
         self.after(800,self.cloud_auto_login)
-        ttk.Label(statusbar,text='v23').pack(side='left',padx=4)
+        ttk.Label(statusbar,text='v24').pack(side='left',padx=4)
         ttk.Button(statusbar,text='更新確認',command=lambda:self.update_check(True)).pack(side='left',padx=3)
         self.after(5000,lambda:self.update_check(False))
 
@@ -13037,7 +13039,7 @@ class CloudDualApp(DualApp):
                 if not candidates: raise ValueError(' / '.join(errors))
                 candidates.sort(key=lambda x:x[0]['version'],reverse=True)
                 m,base=candidates[0]
-                if m['version']<=23: q.put(('none',m['version'])); return
+                if m['version']<=24: q.put(('none',m['version'])); return
                 data=None
                 for url in dict.fromkeys([base]+bases):
                     try:
@@ -13053,10 +13055,10 @@ class CloudDualApp(DualApp):
             except queue.Empty: self.after(200,poll); return
             self.update_running=False
             if kind!='ok':
-                if manual: messagebox.showinfo('更新確認',f'現在 v23 / 配信 v{value}：最新版です' if kind=='none' else '更新確認不可: '+value,parent=self)
+                if manual: messagebox.showinfo('更新確認',f'現在 v24 / 配信 v{value}：最新版です' if kind=='none' else '更新確認不可: '+value,parent=self)
                 return
             m,data=value
-            if not messagebox.askyesno('XWAV更新',f"現在 v23 / 配信 v{m['version']} へ更新してアプリを再起動しますか？旧版はバックアップします。",parent=self): return
+            if not messagebox.askyesno('XWAV更新',f"現在 v24 / 配信 v{m['version']} へ更新してアプリを再起動しますか？旧版はバックアップします。",parent=self): return
             import shutil
             target=Path(__file__).resolve(); tmp=target.with_suffix('.update.tmp'); backup=target.with_suffix('.pyw.bak')
             try:
