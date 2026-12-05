@@ -12976,7 +12976,7 @@ class CloudDualApp(DualApp):
         ttk.Checkbutton(statusbar,text='自動ログイン',variable=self.cloud_remember,command=self.cloud_remember_changed).pack(side='left')
         self.after(300,self.cloud_check)
         self.after(800,self.cloud_auto_login)
-        ttk.Label(statusbar,text='v9').pack(side='left',padx=4)
+        ttk.Label(statusbar,text='v10').pack(side='left',padx=4)
         ttk.Button(statusbar,text='更新確認',command=lambda:self.update_check(True)).pack(side='left',padx=3)
         self.after(5000,lambda:self.update_check(False))
 
@@ -13002,7 +13002,7 @@ class CloudDualApp(DualApp):
                 if not candidates: raise ValueError(' / '.join(errors))
                 candidates.sort(key=lambda x:x[0]['version'],reverse=True)
                 m,base=candidates[0]
-                if m['version']<=9: q.put(('none',m['version'])); return
+                if m['version']<=10: q.put(('none',m['version'])); return
                 data=None
                 for url in dict.fromkeys([base]+bases):
                     try:
@@ -13018,18 +13018,54 @@ class CloudDualApp(DualApp):
             except queue.Empty: self.after(200,poll); return
             self.update_running=False
             if kind!='ok':
-                if manual: messagebox.showinfo('更新確認',f'現在 v9 / 配信 v{value}：更新なし' if kind=='none' else '更新確認不可: '+value,parent=self)
+                if manual: messagebox.showinfo('更新確認',f'現在 v10 / 配信 v{value}：更新なし' if kind=='none' else '更新確認不可: '+value,parent=self)
                 return
             m,data=value
-            if not messagebox.askyesno('XWAV更新',f"現在 v9 / 配信 v{m['version']} を適用しますか？旧版はバックアップします。適用後は再起動してください。",parent=self): return
+            if not messagebox.askyesno('XWAV更新',f"現在 v10 / 配信 v{m['version']} を適用しますか？旧版はバックアップします。適用後に再起動を選択できます。",parent=self): return
             import shutil
             target=Path(__file__).resolve(); tmp=target.with_suffix('.update.tmp'); backup=target.with_suffix('.pyw.bak')
             try:
                 tmp.write_bytes(data); shutil.copy2(target,backup); os.replace(tmp,target)
-                messagebox.showinfo('更新完了','更新済みです。アプリを閉じて再起動してください。',parent=self)
+                if messagebox.askyesno('更新完了','更新が完了しました。アプリを再起動しますか？',parent=self):
+                    self.restart_after_update()
+
             except Exception as exc: messagebox.showerror('更新失敗',str(exc),parent=self)
         threading.Thread(target=worker,daemon=True).start(); self.after(200,poll)
 
+
+    def restart_after_update(self):
+        import subprocess
+        try:
+            for panel in self.material_panels:
+                if panel._body_job is not None:
+                    panel.after_cancel(panel._body_job)
+                    panel.apply_body()
+            for g in self.groups:
+                if g._settings_save_job is not None:
+                    g.after_cancel(g._settings_save_job)
+                    g._settings_save_job=None
+                g.save()
+            # Wait for the old Windows process to exit before starting the new one.
+            helper = (
+                "import ctypes, subprocess, sys; "
+                "k=ctypes.windll.kernel32; "
+                "k.OpenProcess.restype=ctypes.c_void_p; "
+                "k.WaitForSingleObject.argtypes=[ctypes.c_void_p,ctypes.c_ulong]; "
+                "k.CloseHandle.argtypes=[ctypes.c_void_p]; "
+                "h=k.OpenProcess(0x100000,False,int(sys.argv[1])); "
+                "k.WaitForSingleObject(h,0xffffffff) if h else None; "
+                "k.CloseHandle(h) if h else None; "
+                "subprocess.Popen([sys.executable,sys.argv[2]],cwd=sys.argv[3])"
+            )
+            subprocess.Popen([sys.executable,'-c',helper,str(os.getpid()),str(Path(__file__).resolve()),str(ROOT)],cwd=str(ROOT))
+        except Exception as exc:
+            messagebox.showerror('再起動エラー',str(exc),parent=self)
+            return
+        if self.cloud_stop: self.cloud_stop.set()
+        try:
+            self.stop_phone()
+        finally:
+            self.destroy()
 
     def cloud_remember_changed(self):
         if not self.cloud_remember.get():
