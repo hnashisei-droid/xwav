@@ -12449,7 +12449,7 @@ class DualApp(tk.Tk):
                 state['frequency_step_hz']='1'
             PARENT_SPLITS.clear()
         self.continuous_var = tk.BooleanVar(value=bool(data.get('continuous',False)))
-        self.special_wave_vars = {n:tk.BooleanVar(value=n in data.get("special_waves", ["波形指定なし"])) for n in ["波形なし","波形指定なし","正弦波","ランダム波","ランダム位相波","ランダム周波数波","ホワイトノイズ","ピンクノイズ","ブラウンノイズ","カオス波","過渡波","多重合成波","複合変調波"]}
+        self.special_wave_vars = {'波形指定なし':tk.BooleanVar(value=True)}
         self.sound_modes_saved = data.get("sound_modes", [])
         self.sound_mode_vars = {}
         self.body_settings = dict(data.get('body_settings', {}))
@@ -12499,8 +12499,7 @@ class DualApp(tk.Tk):
         for label,value in [('1Hz刻み（標準）',False),('無限小刻み（試験）',True)]:
             ttk.Radiobutton(step_options,text=label,variable=self.continuous_var,value=value,command=self.special_wave_changed).pack(side='left')
         special=ttk.Frame(wave_frame); special.pack(fill='x')
-        for i,(n,v) in enumerate(self.special_wave_vars.items()):
-            ttk.Checkbutton(special,text=n,variable=v,command=self.special_wave_changed).grid(row=i//3,column=i%3,sticky='w')
+        ttk.Label(special,text='波形指定なし（固定）').pack(anchor='w')
         ttk.Label(wave_frame,text='波形指定なし：変動形状を限定しない仮想登録。\n電磁波の例：太陽光・熱放射・電磁ノイズ\n音波の例：風・雨・流水・環境音',justify='left').pack(anchor='w')
         bar=ttk.Frame(shared); bar.pack(fill='x',pady=(0,4))
         connection=ttk.Frame(top); connection.pack(fill='x')
@@ -12517,10 +12516,14 @@ class DualApp(tk.Tk):
         ttk.Label(shared,text='↑↓ 移動 / ←→・Space 登録解除').pack(anchor='w')
         left=ttk.LabelFrame(shared,text='基本帯域｜メモはF2',padding=4)
         left.pack(fill='both',expand=True)
-        em=ttk.LabelFrame(left,text='電磁波・その他の波（仮想）',padding=2)
+        em=ttk.LabelFrame(left,text='電磁波',padding=2)
         em.pack(fill='both',expand=True)
         sound=ttk.LabelFrame(left,text='音波',padding=2)
         sound.pack(fill='both',expand=True)
+        other=ttk.LabelFrame(left,text='その他の波（仮想）',padding=2)
+        other.pack(fill='both',expand=True)
+        self.shared_other=self.make_shared_table(other,True)
+        self.shared_other.configure(height=5)
         self.shared_parent=self.make_shared_table(em,True)
         self.shared_sound=self.make_shared_table(sound,True)
         self.shared_sound.configure(height=7)
@@ -12700,16 +12703,16 @@ class DualApp(tk.Tk):
         target = self.filter_var.get()
         if target != 'すべて':
             name = target
-        for tree in (t,self.shared_sound,self.shared_bands): tree.delete(*tree.get_children())
+        for tree in (t,self.shared_sound,self.shared_other,self.shared_bands): tree.delete(*tree.get_children())
         selected_iid = None
         for i,b in enumerate(ORIGINAL_BANDS):
-            tree=self.shared_sound if b[0]=='音波' else t
+            tree=self.shared_sound if b[0]=='音波' else self.shared_other if b[0] in ('力学波','重力波','物質波','プラズマ波','スピン波','熱波','反応・興奮波') else t
             tree.insert('', 'end',iid=str(i),values=('',b[1],self.band_memos.get(self.memo_key(b),'')))
             if b[1] == name: selected_iid = str(i)
         self.populate_bands()
         t.yview_moveto(y)
         if selected_iid is not None:
-            tree=self.shared_sound if self.shared_sound.exists(selected_iid) else t
+            tree=self.shared_sound if self.shared_sound.exists(selected_iid) else self.shared_other if self.shared_other.exists(selected_iid) else t
             tree.selection_set(selected_iid)
             tree.focus(selected_iid)
             tree.see(selected_iid)
@@ -12733,11 +12736,11 @@ class DualApp(tk.Tk):
             c=f'g{g.group}'
             for i,b in enumerate(ORIGINAL_BANDS):
                 members=g.parent_members[b[1]]; n=sum(x in g.active for x in members)
-                tree=self.shared_sound if b[0]=='音波' else self.shared_parent
+                tree=self.shared_sound if b[0]=='音波' else self.shared_other if self.shared_other.exists(str(i)) else self.shared_parent
                 tree.set(str(i),c,('☑' if n==len(members) else '◩' if n else '☐')+f' {n}/{len(members)}')
             for iid in self.shared_bands.get_children(): self.shared_bands.set(iid,c,'☑' if BANDS[int(iid)][1] in g.active else '☐')
 
-        for t in (self.shared_parent,self.shared_sound,self.shared_bands):
+        for t in (self.shared_parent,self.shared_sound,self.shared_other,self.shared_bands):
             for iid in t.get_children():
                 self.update_row_color(t,iid)
 
@@ -12811,7 +12814,7 @@ class DualApp(tk.Tk):
         members=g.parent_members[parent_name]
         n=sum(x in g.active for x in members)
         c=f'g{g.group}'
-        tree=self.shared_sound if self.shared_sound.exists(pi) else self.shared_parent
+        tree=self.shared_sound if self.shared_sound.exists(pi) else self.shared_other if self.shared_other.exists(pi) else self.shared_parent
         tree.set(pi,c,('☑' if n==len(members) else '◩' if n else '☐')+f' {n}/{len(members)}')
         self.update_row_color(tree,pi)
         if parent:
@@ -13013,7 +13016,7 @@ class CloudDualApp(DualApp):
         ttk.Checkbutton(statusbar,text='自動ログイン',variable=self.cloud_remember,command=self.cloud_remember_changed).pack(side='left')
         self.after(300,self.cloud_check)
         self.after(800,self.cloud_auto_login)
-        ttk.Label(statusbar,text='v24').pack(side='left',padx=4)
+        ttk.Label(statusbar,text='v25').pack(side='left',padx=4)
         ttk.Button(statusbar,text='更新確認',command=lambda:self.update_check(True)).pack(side='left',padx=3)
         self.after(5000,lambda:self.update_check(False))
 
@@ -13039,7 +13042,7 @@ class CloudDualApp(DualApp):
                 if not candidates: raise ValueError(' / '.join(errors))
                 candidates.sort(key=lambda x:x[0]['version'],reverse=True)
                 m,base=candidates[0]
-                if m['version']<=24: q.put(('none',m['version'])); return
+                if m['version']<=25: q.put(('none',m['version'])); return
                 data=None
                 for url in dict.fromkeys([base]+bases):
                     try:
@@ -13055,10 +13058,10 @@ class CloudDualApp(DualApp):
             except queue.Empty: self.after(200,poll); return
             self.update_running=False
             if kind!='ok':
-                if manual: messagebox.showinfo('更新確認',f'現在 v24 / 配信 v{value}：最新版です' if kind=='none' else '更新確認不可: '+value,parent=self)
+                if manual: messagebox.showinfo('更新確認',f'現在 v25 / 配信 v{value}：最新版です' if kind=='none' else '更新確認不可: '+value,parent=self)
                 return
             m,data=value
-            if not messagebox.askyesno('XWAV更新',f"現在 v24 / 配信 v{m['version']} へ更新してアプリを再起動しますか？旧版はバックアップします。",parent=self): return
+            if not messagebox.askyesno('XWAV更新',f"現在 v25 / 配信 v{m['version']} へ更新してアプリを再起動しますか？旧版はバックアップします。",parent=self): return
             import shutil
             target=Path(__file__).resolve(); tmp=target.with_suffix('.update.tmp'); backup=target.with_suffix('.pyw.bak')
             try:
@@ -13258,7 +13261,7 @@ class CloudDualApp(DualApp):
         g._wave_selected=SelectedWaves(False,[i for i,n in enumerate(WAVEFORM_NAMES) if n in (waves|composite)],bool(composite),bool(waves))
         for name,var in self.sound_mode_vars.items(): var.set(name in modes)
         self.continuous_var.set(bool(f.get('continuous',False)))
-        for name,var in self.special_wave_vars.items(): var.set(name in f.get('special',['波形指定なし']))
+        for name,var in self.special_wave_vars.items(): var.set(True)
         for panel,r in zip(self.material_panels,checked):
             panel.loading_editor=True
             try:
