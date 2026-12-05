@@ -12462,9 +12462,9 @@ class DualApp(tk.Tk):
         tabs.add(frequency_tab,text='周波数・波形設定'); tabs.add(body_tab,text='透過設定')
         top=ttk.Frame(frequency_tab,padding=3); top.pack(fill='x')
         self.common_bit_frame=ttk.LabelFrame(top,text='bit指数',padding=2); self.common_bit_frame.pack(fill='x')
-        main=ttk.Panedwindow(frequency_tab,orient='vertical'); main.pack(fill='both',expand=True)
-        shared=ttk.Frame(main,padding=2); main.add(shared,weight=1)
-        side=ttk.Frame(main,padding=2); main.add(side,weight=1)
+        main=ttk.Panedwindow(frequency_tab,orient='horizontal'); main.pack(fill='both',expand=True)
+        shared=ttk.Frame(main,padding=2); main.add(shared,weight=2)
+        side=ttk.Frame(main,padding=2); main.add(side,weight=3)
         detail=ttk.Frame(side); self.detail=detail
         wave_frame=ttk.LabelFrame(side,text='基本24波形',padding=2)
         wave_frame.pack(side='top',fill='x')
@@ -12473,7 +12473,7 @@ class DualApp(tk.Tk):
         for i,name in enumerate(('縦波','横波','表面波','レイリー波','ラブ波','ラム波','ねじり波','曲げ波','衝撃波','定在波')):
             var=tk.BooleanVar(value=name in self.sound_modes_saved)
             self.sound_mode_vars[name]=var
-            ttk.Checkbutton(modes_frame,text=name,variable=var,command=self.persist).grid(row=i//5,column=i%5,sticky='w',padx=2)
+            ttk.Checkbutton(modes_frame,text=name,variable=var,command=self.persist).grid(row=i//3,column=i%3,sticky='w',padx=2)
         detail.pack(fill='both',expand=True)
         panels=ttk.Frame(detail); panels.pack(fill='both',expand=True)
         for i,state in enumerate(states[:1],1):
@@ -12493,7 +12493,7 @@ class DualApp(tk.Tk):
         self.filter_var=tk.StringVar(value='すべて')
         self.summary_var=tk.StringVar(); ttk.Label(shared,textvariable=self.summary_var).pack(anchor='w',pady=1)
         ttk.Label(shared,text='1Hz基本波・仮想登録（重複含む）').pack(anchor='w')
-        ttk.Label(shared,text='キーボード：↑↓ 帯域移動　← / → / 1 登録・解除／ Space（帯域名クリックも可）').pack(anchor='w')
+        ttk.Label(shared,text='↑↓ 移動 / ←→・Space 登録解除').pack(anchor='w')
         left=ttk.LabelFrame(shared,text='基本帯域｜メモはF2',padding=4)
         left.pack(fill='both',expand=True)
         self.shared_parent=self.make_shared_table(left,True)
@@ -12609,7 +12609,7 @@ class DualApp(tk.Tk):
         t=ttk.Treeview(frame,columns=cols,show='headings',height=8,selectmode='browse')
         labels={'g1':'登録','g2':'G2 登録','g3':'G3 登録','name':'元の帯域' if parent else '帯域','count':'分割数','group':'分類','start':'開始 Hz','end':'終了未満 Hz','memo':'メモ（F2）'}
         for c in cols:
-            t.heading(c,text=labels[c]); t.column(c,width=75 if c in ('g1','g2','g3','count','group') else (150 if parent else 175),stretch=c in ('name','start','end','memo'),anchor='center' if c in ('g1','g2','g3','count') else 'w')
+            t.heading(c,text=labels[c]); t.column(c,width=48 if c in ('g1','g2','g3','count','group') else (105 if parent else 120),minwidth=35,stretch=c in ('name','start','end','memo'),anchor='center' if c in ('g1','g2','g3','count') else 'w')
         y=ttk.Scrollbar(frame,orient='vertical',command=t.yview); y.pack(side='right',fill='y')
         t.pack(side='left',fill='both',expand=True); t.configure(yscrollcommand=y.set)
         for mask,(label,color) in {1: ('G1', '#BBD9FF'), 2: ('G2', '#FFD3A3'), 4: ('G3', '#BCE8BD'), 3: ('G1＋G2', '#DCC5FA'), 5: ('G1＋G3', '#A4E5E8'), 6: ('G2＋G3', '#FFF09A'), 7: ('G1＋G2＋G3', '#F4B4CD'), 0: ('未登録', '#EEEEEE')}.items():
@@ -12977,7 +12977,7 @@ class CloudDualApp(DualApp):
         ttk.Checkbutton(statusbar,text='自動ログイン',variable=self.cloud_remember,command=self.cloud_remember_changed).pack(side='left')
         self.after(300,self.cloud_check)
         self.after(800,self.cloud_auto_login)
-        ttk.Label(statusbar,text='v7').pack(side='left',padx=4)
+        ttk.Label(statusbar,text='v8').pack(side='left',padx=4)
         ttk.Button(statusbar,text='更新確認',command=lambda:self.update_check(True)).pack(side='left',padx=3)
         self.after(5000,lambda:self.update_check(False))
 
@@ -13003,7 +13003,7 @@ class CloudDualApp(DualApp):
                 if not candidates: raise ValueError(' / '.join(errors))
                 candidates.sort(key=lambda x:x[0]['version'],reverse=True)
                 m,base=candidates[0]
-                if m['version']<=7: q.put(('none',m['version'])); return
+                if m['version']<=8: q.put(('none',m['version'])); return
                 data=None
                 for url in dict.fromkeys([base]+bases):
                     try:
@@ -13019,10 +13019,10 @@ class CloudDualApp(DualApp):
             except queue.Empty: self.after(200,poll); return
             self.update_running=False
             if kind!='ok':
-                if manual: messagebox.showinfo('更新確認',f'現在 v7 / 配信 v{value}：更新なし' if kind=='none' else '更新確認不可: '+value,parent=self)
+                if manual: messagebox.showinfo('更新確認',f'現在 v8 / 配信 v{value}：更新なし' if kind=='none' else '更新確認不可: '+value,parent=self)
                 return
             m,data=value
-            if not messagebox.askyesno('XWAV更新',f"現在 v7 / 配信 v{m['version']} を適用しますか？旧版はバックアップします。適用後は再起動してください。",parent=self): return
+            if not messagebox.askyesno('XWAV更新',f"現在 v8 / 配信 v{m['version']} を適用しますか？旧版はバックアップします。適用後は再起動してください。",parent=self): return
             import shutil
             target=Path(__file__).resolve(); tmp=target.with_suffix('.update.tmp'); backup=target.with_suffix('.pyw.bak')
             try:
