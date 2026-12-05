@@ -169,11 +169,7 @@ GAMMA_INDEX = {}
 SOUND_BANDS = [
     ('音波','音波：超低周波音（20Hz未満）',1,20),
     ('音波','音波：可聴音（20Hz〜20kHz）',20,20001),
-    ('音波','音波：超音波（20kHz超〜1MHz未満）',20001,1000000),
-    ('音波','音波：高周波超音波（1MHz〜1GHz未満）',1000000,1000000000),
-    ('音波','音波：極超音波（1GHz〜1THz未満）',10**9,10**12),
-    ('音波','音波：テラヘルツ音響波（1〜10THz）',10**12,10**13+1),
-    ('音波','音波：高周波フォノン（THz帯・仮想）',10**12,10**13+1),
+    ('音波','音波：超音波（20kHz超・上限なし）',20001,None),
 ]
 ORIGINAL_BANDS.extend(SOUND_BANDS)
 BASE_PARENTS = list(ORIGINAL_BANDS)
@@ -12445,15 +12441,16 @@ class DualApp(tk.Tk):
             return re.sub(r' \[\d+/\d+\]$', '', name).split(' / ')[0]
         states[0]['active']=list({base_name(x) for x in states[0].get('active',[])})
         states[0]['band_signs']={base_name(k):v for k,v in states[0].get('band_signs',{}).items()}
-        old_sound = '音波：極超音波（1GHz以上）'
-        if old_sound in states[0]['active']:
-            states[0]['active'].remove(old_sound)
-            states[0]['active'].extend(['音波：極超音波（1GHz〜1THz未満）', '音波：テラヘルツ音響波（1〜10THz）'])
-        if old_sound in states[0]['band_signs']:
-            sign=states[0]['band_signs'].pop(old_sound)
-            for name in ('音波：極超音波（1GHz〜1THz未満）', '音波：テラヘルツ音響波（1〜10THz）'): states[0]['band_signs'][name]=sign
-        if old_sound in self.band_memos:
-            self.band_memos.setdefault('音波：極超音波（1GHz〜1THz未満）',self.band_memos[old_sound])
+        old_ultrasound = ["音波：超音波（20kHz超〜1MHz未満）","音波：高周波超音波（1MHz〜1GHz未満）","音波：極超音波（1GHz〜1THz未満）","音波：テラヘルツ音響波（1〜10THz）","音波：高周波フォノン（THz帯・仮想）","音波：極超音波（1GHz以上）"]
+        new_ultrasound = '音波：超音波（20kHz超・上限なし）'
+        active=states[0]['active']
+        if any(n in active for n in old_ultrasound):
+            states[0]['active']=list(dict.fromkeys([n for n in active if n not in old_ultrasound]+[new_ultrasound]))
+        signs=states[0]['band_signs']
+        previous=[signs.pop(n) for n in old_ultrasound if n in signs]
+        if previous: signs.setdefault(new_ultrasound,previous[0] if len(set(previous))==1 else '両方')
+        notes=[v for k,v in self.band_memos.items() if v and any(n in k for n in old_ultrasound)]
+        if notes: self.band_memos.setdefault(self.memo_key(SOUND_BANDS[-1]),' / '.join(dict.fromkeys(notes)))
         PARENT_SPLITS.clear(); rebuild_parents()
         parts={b[1]:1 for b in BASE_PARENTS}
         self.parts=dict(parts); self.split_history={}
@@ -12982,13 +12979,12 @@ class CloudDualApp(DualApp):
         ttk.Label(bar,text='パスワード').pack(side='left')
         pw=ttk.Entry(bar,textvariable=self.cloud_password,show='*',width=12); pw.pack(side='left',padx=4); pw.bind('<Return>',lambda e:self.cloud_login())
         ttk.Button(bar,text='ログイン',command=self.cloud_login).pack(side='left',padx=3)
-        ttk.Button(bar,text='ログアウト',command=self.cloud_logout).pack(side='left',padx=3)
         statusbar=ttk.Frame(bar.master); statusbar.pack(fill='x',after=bar)
         ttk.Label(statusbar,textvariable=self.cloud_status).pack(side='left',padx=4)
         ttk.Checkbutton(statusbar,text='自動ログイン',variable=self.cloud_remember,command=self.cloud_remember_changed).pack(side='left')
         self.after(300,self.cloud_check)
         self.after(800,self.cloud_auto_login)
-        ttk.Label(statusbar,text='v13').pack(side='left',padx=4)
+        ttk.Label(statusbar,text='v14').pack(side='left',padx=4)
         ttk.Button(statusbar,text='更新確認',command=lambda:self.update_check(True)).pack(side='left',padx=3)
         self.after(5000,lambda:self.update_check(False))
 
@@ -13014,7 +13010,7 @@ class CloudDualApp(DualApp):
                 if not candidates: raise ValueError(' / '.join(errors))
                 candidates.sort(key=lambda x:x[0]['version'],reverse=True)
                 m,base=candidates[0]
-                if m['version']<=13: q.put(('none',m['version'])); return
+                if m['version']<=14: q.put(('none',m['version'])); return
                 data=None
                 for url in dict.fromkeys([base]+bases):
                     try:
@@ -13030,10 +13026,10 @@ class CloudDualApp(DualApp):
             except queue.Empty: self.after(200,poll); return
             self.update_running=False
             if kind!='ok':
-                if manual: messagebox.showinfo('更新確認',f'現在 v13 / 配信 v{value}：最新版です' if kind=='none' else '更新確認不可: '+value,parent=self)
+                if manual: messagebox.showinfo('更新確認',f'現在 v14 / 配信 v{value}：最新版です' if kind=='none' else '更新確認不可: '+value,parent=self)
                 return
             m,data=value
-            if not messagebox.askyesno('XWAV更新',f"現在 v13 / 配信 v{m['version']} へ更新してアプリを再起動しますか？旧版はバックアップします。",parent=self): return
+            if not messagebox.askyesno('XWAV更新',f"現在 v14 / 配信 v{m['version']} へ更新してアプリを再起動しますか？旧版はバックアップします。",parent=self): return
             import shutil
             target=Path(__file__).resolve(); tmp=target.with_suffix('.update.tmp'); backup=target.with_suffix('.pyw.bak')
             try:
