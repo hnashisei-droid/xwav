@@ -12399,7 +12399,8 @@ class DualApp(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title('XWAV｜1Hz基本波・整数次高調波 試験版（仮想）')
-        self.geometry(f'{max(480,self.winfo_screenwidth()//2-20)}x{max(500,self.winfo_screenheight()-100)}+0+0')
+        screen_width = self.winfo_screenwidth()
+        self.geometry(f'{max(480,screen_width//2-20)}x{max(500,self.winfo_screenheight()-100)}+{screen_width//2}+0')
         self.minsize(480,500)
         self.groups=[]
         self.path=DATA / 'em_material_world_catalog_materials_v3.json'
@@ -12976,7 +12977,7 @@ class CloudDualApp(DualApp):
         ttk.Checkbutton(statusbar,text='自動ログイン',variable=self.cloud_remember,command=self.cloud_remember_changed).pack(side='left')
         self.after(300,self.cloud_check)
         self.after(800,self.cloud_auto_login)
-        ttk.Label(statusbar,text='v10').pack(side='left',padx=4)
+        ttk.Label(statusbar,text='v11').pack(side='left',padx=4)
         ttk.Button(statusbar,text='更新確認',command=lambda:self.update_check(True)).pack(side='left',padx=3)
         self.after(5000,lambda:self.update_check(False))
 
@@ -13002,7 +13003,7 @@ class CloudDualApp(DualApp):
                 if not candidates: raise ValueError(' / '.join(errors))
                 candidates.sort(key=lambda x:x[0]['version'],reverse=True)
                 m,base=candidates[0]
-                if m['version']<=10: q.put(('none',m['version'])); return
+                if m['version']<=11: q.put(('none',m['version'])); return
                 data=None
                 for url in dict.fromkeys([base]+bases):
                     try:
@@ -13018,10 +13019,10 @@ class CloudDualApp(DualApp):
             except queue.Empty: self.after(200,poll); return
             self.update_running=False
             if kind!='ok':
-                if manual: messagebox.showinfo('更新確認',f'現在 v10 / 配信 v{value}：更新なし' if kind=='none' else '更新確認不可: '+value,parent=self)
+                if manual: messagebox.showinfo('更新確認',f'現在 v11 / 配信 v{value}：更新なし' if kind=='none' else '更新確認不可: '+value,parent=self)
                 return
             m,data=value
-            if not messagebox.askyesno('XWAV更新',f"現在 v10 / 配信 v{m['version']} を適用しますか？旧版はバックアップします。適用後に再起動を選択できます。",parent=self): return
+            if not messagebox.askyesno('XWAV更新',f"現在 v11 / 配信 v{m['version']} を適用しますか？旧版はバックアップします。適用後に再起動を選択できます。",parent=self): return
             import shutil
             target=Path(__file__).resolve(); tmp=target.with_suffix('.update.tmp'); backup=target.with_suffix('.pyw.bak')
             try:
