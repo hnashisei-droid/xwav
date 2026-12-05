@@ -12522,13 +12522,11 @@ class DualApp(tk.Tk):
             saved.append(dict(materials=names,registration_order=names,folders=list(catalog),folder_map=mapping,closed_folders=list(dict.fromkeys(prev.get('closed_folders',list(catalog))+[f for f in catalog if f not in prev.get('folders',[])])),organ_expansion_v1=True,common_rates=rates,layers=[]))
         self.anatomy22_initialized=True
         self.material_group_states=saved
-        self.full_transmission=tk.BooleanVar(value=bool(old.get('full_transmission',True)) if old.get('world_catalog_v2') else True)
+        self.full_transmission=tk.BooleanVar(value=True)
         self.material_panels=[]
         self._body_job=None
         toolbar=ttk.Frame(parent); toolbar.grid(row=0,column=0,columnspan=3,sticky='ew')
         self.full_transmission_label=tk.StringVar()
-        ttk.Checkbutton(toolbar,text='全物質・全生物完全透過',variable=self.full_transmission,command=self.update_full_transmission).pack(side='left',padx=4,pady=4)
-        ttk.Label(toolbar,textvariable=self.full_transmission_label).pack(side='left')
         for i,label in enumerate(('G1（人体）','G2（生物）','G3（世界の物質）')):
             parent.columnconfigure(i,weight=1,uniform='groups')
             box=ttk.LabelFrame(parent,text=label,padding=2)
@@ -12979,7 +12977,7 @@ class CloudDualApp(DualApp):
         ttk.Checkbutton(bar,text='自動ログイン',variable=self.cloud_remember,command=self.cloud_remember_changed).pack(side='left')
         self.after(300,self.cloud_check)
         self.after(800,self.cloud_auto_login)
-        ttk.Label(bar,text='v3').pack(side='left',padx=4)
+        ttk.Label(bar,text='v4').pack(side='left',padx=4)
         ttk.Button(bar,text='更新確認',command=lambda:self.update_check(True)).pack(side='left',padx=3)
         self.after(5000,lambda:self.update_check(False))
 
@@ -12996,7 +12994,7 @@ class CloudDualApp(DualApp):
                     req=urllib.request.Request(base+name+'?t='+str(time.time_ns()),headers={'Cache-Control':'no-cache, no-store','Pragma':'no-cache'})
                     return urllib.request.urlopen(req,timeout=timeout)
                 with fresh('windows-version.json',15) as r: m=json.loads(r.read(16384))
-                if m['version']<=3: q.put(('none',m['version'])); return
+                if m['version']<=4: q.put(('none',m['version'])); return
                 if m['file']!='XWAV_Windows.pyw': raise ValueError('更新ファイル名不正')
                 with fresh(m['file'],30) as r: data=r.read(10000001)
                 if len(data)>10000000 or hashlib.sha256(data).hexdigest()!=m['sha256']: raise ValueError('更新ファイル検証失敗')
@@ -13007,10 +13005,10 @@ class CloudDualApp(DualApp):
             except queue.Empty: self.after(200,poll); return
             self.update_running=False
             if kind!='ok':
-                if manual: messagebox.showinfo('更新確認',f'現在 v3 / 配信 v{value}：更新なし' if kind=='none' else '更新確認不可: '+value,parent=self)
+                if manual: messagebox.showinfo('更新確認',f'現在 v4 / 配信 v{value}：更新なし' if kind=='none' else '更新確認不可: '+value,parent=self)
                 return
             m,data=value
-            if not messagebox.askyesno('XWAV更新',f"現在 v3 / 配信 v{m['version']} を適用しますか？旧版はバックアップします。適用後は再起動してください。",parent=self): return
+            if not messagebox.askyesno('XWAV更新',f"現在 v4 / 配信 v{m['version']} を適用しますか？旧版はバックアップします。適用後は再起動してください。",parent=self): return
             import shutil
             target=Path(__file__).resolve(); tmp=target.with_suffix('.update.tmp'); backup=target.with_suffix('.pyw.bak')
             try:
