@@ -10993,11 +10993,13 @@ class SelectedWaves:
         self.individual = bool(individual)
         self.composite = bool(composite)
         self.indices = set(range(24)) if all_mode else {i for i in indices if isinstance(i,int) and 0<=i<24}
-    def count(self): return (len(self.indices) if self.individual else 0) + int(self.composite and len(self.indices) >= 2)
+    unspecified = False
+    def count(self): return (len(self.indices) if self.individual else 0) + int(self.composite and len(self.indices) >= 2) + int(self.unspecified)
     def expression(self): return str(self.count())
     def __bool__(self): return bool(self.indices)
     def __contains__(self,i): return i in self.indices
     def __getitem__(self,k):
+        if self.unspecified and k == self.count()-1: return '波形指定なし'
         if self.composite and len(self.indices) >= 2 and k == (len(self.indices) if self.individual else 0):
             return "合成波（" + "＋".join(WAVEFORM_NAMES[i] for i in sorted(self.indices)) + "）"
         return WAVEFORM_NAMES[sorted(self.indices)[k]]
@@ -11617,7 +11619,9 @@ class App(ttk.Frame):
             # A complete quarter-turn-aligned phase grid makes cosine redundant.
             if (self.symbolic_angle and re.fullmatch(r'10\^-\d+', self.symbolic_angle)) or (not self.symbolic_angle and (90 * ANGLE_SCALE) % self.angle_step == 0):
                 indices.remove(3)
-        return SelectedWaves(False, indices, self.state_data.get("composite_wave", False), self.state_data.get("individual_wave", True))
+        result = SelectedWaves(False, indices, self.state_data.get("composite_wave", False), self.state_data.get("individual_wave", True))
+        result.unspecified = self.coordinator.special_wave_vars["波形指定なし"].get()
+        return result
 
     def ranges(self):
         selected = self.scope.get()
@@ -12482,7 +12486,7 @@ class DualApp(tk.Tk):
         self.groups[0].open_dual_wave_selector(wave_frame)
         special=ttk.Frame(wave_frame); special.pack(fill='x')
         for n,v in self.special_wave_vars.items():
-            ttk.Checkbutton(special,text=n,variable=v,command=self.persist).pack(side='left',padx=3)
+            ttk.Checkbutton(special,text=n,variable=v,command=self.special_wave_changed).pack(side='left',padx=3)
         bar=ttk.Frame(shared); bar.pack(fill='x',pady=(0,4))
         connection=ttk.Frame(top); connection.pack(fill='x')
         ttk.Button(connection,text='スマホ接続開始・URL',command=self.start_phone).pack(side='left',padx=3)
@@ -12988,7 +12992,7 @@ class CloudDualApp(DualApp):
         ttk.Checkbutton(statusbar,text='自動ログイン',variable=self.cloud_remember,command=self.cloud_remember_changed).pack(side='left')
         self.after(300,self.cloud_check)
         self.after(800,self.cloud_auto_login)
-        ttk.Label(statusbar,text='v16').pack(side='left',padx=4)
+        ttk.Label(statusbar,text='v17').pack(side='left',padx=4)
         ttk.Button(statusbar,text='更新確認',command=lambda:self.update_check(True)).pack(side='left',padx=3)
         self.after(5000,lambda:self.update_check(False))
 
@@ -13014,7 +13018,7 @@ class CloudDualApp(DualApp):
                 if not candidates: raise ValueError(' / '.join(errors))
                 candidates.sort(key=lambda x:x[0]['version'],reverse=True)
                 m,base=candidates[0]
-                if m['version']<=16: q.put(('none',m['version'])); return
+                if m['version']<=17: q.put(('none',m['version'])); return
                 data=None
                 for url in dict.fromkeys([base]+bases):
                     try:
@@ -13030,10 +13034,10 @@ class CloudDualApp(DualApp):
             except queue.Empty: self.after(200,poll); return
             self.update_running=False
             if kind!='ok':
-                if manual: messagebox.showinfo('更新確認',f'現在 v16 / 配信 v{value}：最新版です' if kind=='none' else '更新確認不可: '+value,parent=self)
+                if manual: messagebox.showinfo('更新確認',f'現在 v17 / 配信 v{value}：最新版です' if kind=='none' else '更新確認不可: '+value,parent=self)
                 return
             m,data=value
-            if not messagebox.askyesno('XWAV更新',f"現在 v16 / 配信 v{m['version']} へ更新してアプリを再起動しますか？旧版はバックアップします。",parent=self): return
+            if not messagebox.askyesno('XWAV更新',f"現在 v17 / 配信 v{m['version']} へ更新してアプリを再起動しますか？旧版はバックアップします。",parent=self): return
             import shutil
             target=Path(__file__).resolve(); tmp=target.with_suffix('.update.tmp'); backup=target.with_suffix('.pyw.bak')
             try:
@@ -13202,6 +13206,10 @@ class CloudDualApp(DualApp):
             v=float(x); return int(v) if v.is_integer() else v
         rates=[[num(p.common_rates['transmission']),num(p.common_rates['absorption'])] for p in self.material_panels]
         return dict(frequency=json.dumps(f,ensure_ascii=False,separators=(',',':')),rates=json.dumps(rates,separators=(',',':')))
+
+    def special_wave_changed(self):
+        self.persist()
+        for g in self.groups: g.reset_page()
 
     def cloud_apply(self,v):
         f=json.loads(v['frequency']); rates=json.loads(v['rates']); bit=validate_bit_index(f['bit'])
