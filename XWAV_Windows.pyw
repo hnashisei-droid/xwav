@@ -12977,7 +12977,7 @@ class CloudDualApp(DualApp):
         ttk.Checkbutton(bar,text='自動ログイン',variable=self.cloud_remember,command=self.cloud_remember_changed).pack(side='left')
         self.after(300,self.cloud_check)
         self.after(800,self.cloud_auto_login)
-        ttk.Label(bar,text='v4').pack(side='left',padx=4)
+        ttk.Label(bar,text='v5').pack(side='left',padx=4)
         ttk.Button(bar,text='更新確認',command=lambda:self.update_check(True)).pack(side='left',padx=3)
         self.after(5000,lambda:self.update_check(False))
 
@@ -12989,15 +12989,29 @@ class CloudDualApp(DualApp):
         def worker():
             import urllib.request, hashlib, time
             try:
-                base='https://raw.githubusercontent.com/hnashisei-droid/xwav/main/'
-                def fresh(name,timeout):
+                bases=['https://hnashisei-droid.github.io/xwav/','https://raw.githubusercontent.com/hnashisei-droid/xwav/main/']
+                def fresh(base,name,timeout):
                     req=urllib.request.Request(base+name+'?t='+str(time.time_ns()),headers={'Cache-Control':'no-cache, no-store','Pragma':'no-cache'})
                     return urllib.request.urlopen(req,timeout=timeout)
-                with fresh('windows-version.json',15) as r: m=json.loads(r.read(16384))
-                if m['version']<=4: q.put(('none',m['version'])); return
-                if m['file']!='XWAV_Windows.pyw': raise ValueError('更新ファイル名不正')
-                with fresh(m['file'],30) as r: data=r.read(10000001)
-                if len(data)>10000000 or hashlib.sha256(data).hexdigest()!=m['sha256']: raise ValueError('更新ファイル検証失敗')
+                candidates=[]; errors=[]
+                for base in bases:
+                    try:
+                        with fresh(base,'windows-version.json',15) as r: m=json.loads(r.read(16384))
+                        if not isinstance(m['version'],int) or m['file']!='XWAV_Windows.pyw': raise ValueError('更新情報不正')
+                        candidates.append((m,base))
+                    except Exception as exc: errors.append(str(exc))
+                if not candidates: raise ValueError(' / '.join(errors))
+                candidates.sort(key=lambda x:x[0]['version'],reverse=True)
+                m,base=candidates[0]
+                if m['version']<=5: q.put(('none',m['version'])); return
+                data=None
+                for url in dict.fromkeys([base]+bases):
+                    try:
+                        with fresh(url,m['file'],30) as r: candidate=r.read(10000001)
+                        if len(candidate)>10000000 or hashlib.sha256(candidate).hexdigest()!=m['sha256']: raise ValueError('更新ファイル検証失敗')
+                        data=candidate; break
+                    except Exception as exc: errors.append(str(exc))
+                if data is None: raise ValueError(' / '.join(errors))
                 compile(data,m['file'],'exec'); q.put(('ok',(m,data)))
             except Exception as exc: q.put(('error',str(exc)))
         def poll():
@@ -13005,10 +13019,10 @@ class CloudDualApp(DualApp):
             except queue.Empty: self.after(200,poll); return
             self.update_running=False
             if kind!='ok':
-                if manual: messagebox.showinfo('更新確認',f'現在 v4 / 配信 v{value}：更新なし' if kind=='none' else '更新確認不可: '+value,parent=self)
+                if manual: messagebox.showinfo('更新確認',f'現在 v5 / 配信 v{value}：更新なし' if kind=='none' else '更新確認不可: '+value,parent=self)
                 return
             m,data=value
-            if not messagebox.askyesno('XWAV更新',f"現在 v4 / 配信 v{m['version']} を適用しますか？旧版はバックアップします。適用後は再起動してください。",parent=self): return
+            if not messagebox.askyesno('XWAV更新',f"現在 v5 / 配信 v{m['version']} を適用しますか？旧版はバックアップします。適用後は再起動してください。",parent=self): return
             import shutil
             target=Path(__file__).resolve(); tmp=target.with_suffix('.update.tmp'); backup=target.with_suffix('.pyw.bak')
             try:
