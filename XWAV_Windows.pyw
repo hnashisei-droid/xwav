@@ -11887,7 +11887,9 @@ class MaterialGroupPanel(ttk.Frame):
     def persist(self):
         self.owner.material_group_states[self.index]=self.body_settings
         self.owner.body_settings={'model':'three_material_override','material_groups':self.owner.material_group_states,'full_transmission':self.owner.full_transmission.get(),'anatomy22_initialized':self.owner.anatomy22_initialized,'world_catalog_v2':True,'materials_catalog_v3':True}
-        if len(self.owner.material_panels)==4: self.owner.persist()
+        if len(self.owner.material_panels)==4:
+            self.owner.refresh_linked_rates()
+            self.owner.persist()
 
     def build_body_panel(self, parent):
         groups=(
@@ -12522,6 +12524,9 @@ class DualApp(tk.Tk):
         self.shared_bands=self.make_shared_table(hidden,False)
         self.rebuild_shared()
         self.build_body_panel(body_tab)
+        self.linked_rates_label=tk.StringVar()
+        ttk.Label(top,textvariable=self.linked_rates_label,wraplength=480).pack(fill='x')
+        self.refresh_linked_rates()
         def initial_band_layout():
             self.shared_parent.focus_set()
         self.after(100,initial_band_layout)
@@ -12820,6 +12825,7 @@ class DualApp(tk.Tk):
 
     def persist(self):
         if len(self.groups)!=1: return
+        self.refresh_linked_rates()
         DATA.mkdir(parents=True,exist_ok=True)
         value=validate_bit_index(self.groups[0].bit_index_var.get())
         for g in self.groups: g.state_data['bit_index_expression']=value
@@ -13001,7 +13007,7 @@ class CloudDualApp(DualApp):
         ttk.Checkbutton(statusbar,text='自動ログイン',variable=self.cloud_remember,command=self.cloud_remember_changed).pack(side='left')
         self.after(300,self.cloud_check)
         self.after(800,self.cloud_auto_login)
-        ttk.Label(statusbar,text='v20').pack(side='left',padx=4)
+        ttk.Label(statusbar,text='v21').pack(side='left',padx=4)
         ttk.Button(statusbar,text='更新確認',command=lambda:self.update_check(True)).pack(side='left',padx=3)
         self.after(5000,lambda:self.update_check(False))
 
@@ -13027,7 +13033,7 @@ class CloudDualApp(DualApp):
                 if not candidates: raise ValueError(' / '.join(errors))
                 candidates.sort(key=lambda x:x[0]['version'],reverse=True)
                 m,base=candidates[0]
-                if m['version']<=20: q.put(('none',m['version'])); return
+                if m['version']<=21: q.put(('none',m['version'])); return
                 data=None
                 for url in dict.fromkeys([base]+bases):
                     try:
@@ -13043,10 +13049,10 @@ class CloudDualApp(DualApp):
             except queue.Empty: self.after(200,poll); return
             self.update_running=False
             if kind!='ok':
-                if manual: messagebox.showinfo('更新確認',f'現在 v20 / 配信 v{value}：最新版です' if kind=='none' else '更新確認不可: '+value,parent=self)
+                if manual: messagebox.showinfo('更新確認',f'現在 v21 / 配信 v{value}：最新版です' if kind=='none' else '更新確認不可: '+value,parent=self)
                 return
             m,data=value
-            if not messagebox.askyesno('XWAV更新',f"現在 v20 / 配信 v{m['version']} へ更新してアプリを再起動しますか？旧版はバックアップします。",parent=self): return
+            if not messagebox.askyesno('XWAV更新',f"現在 v21 / 配信 v{m['version']} へ更新してアプリを再起動しますか？旧版はバックアップします。",parent=self): return
             import shutil
             target=Path(__file__).resolve(); tmp=target.with_suffix('.update.tmp'); backup=target.with_suffix('.pyw.bak')
             try:
@@ -13206,6 +13212,15 @@ class CloudDualApp(DualApp):
             except Exception: self.cloud_status.set('設定確認エラー')
         self.after(300,self.cloud_check)
 
+    def linked_material_rates(self, band=None):
+        # Frequency-independent symbolic model shared by every registered band.
+        return [dict(p.common_rates) for p in self.material_panels]
+
+    def refresh_linked_rates(self):
+        if not hasattr(self,'linked_rates_label'): return
+        rates=self.linked_material_rates()
+        self.linked_rates_label.set('電磁波・音波 共通（仮想） T/A/R%：'+' / '.join(f"G{i+1}: {r['transmission']}/{r['absorption']}/{r['reflection']}" for i,r in enumerate(rates)))
+
     def cloud_snapshot(self):
         g=self.groups[0]; w=g._wave_selected
         names=[WAVEFORM_NAMES[i] for i in sorted(w.indices)]
@@ -13213,7 +13228,7 @@ class CloudDualApp(DualApp):
         validate_bit_index(f['bit'])
         def num(x):
             v=float(x); return int(v) if v.is_integer() else v
-        rates=[[num(p.common_rates['transmission']),num(p.common_rates['absorption'])] for p in self.material_panels]
+        rates=[[num(p['transmission']),num(p['absorption'])] for p in self.linked_material_rates()]
         return dict(frequency=json.dumps(f,ensure_ascii=False,separators=(',',':')),rates=json.dumps(rates,separators=(',',':')))
 
     def special_wave_changed(self):
