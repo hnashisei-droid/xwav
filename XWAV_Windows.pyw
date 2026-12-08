@@ -11956,7 +11956,7 @@ class MaterialGroupPanel(ttk.Frame):
         for j,(k,label) in enumerate(zip(('transmission','absorption','reflection'),('透過%','吸収%','反射%'))):
             ttk.Label(editor,text=label).grid(row=1,column=j)
             v=tk.StringVar(); self.edit_rates[k]=v
-            spin=ttk.Entry(editor,textvariable=v,width=5,state='readonly' if k=='reflection' else 'normal')
+            spin=ttk.Entry(editor,textvariable=v,width=12,state='readonly' if k=='reflection' else 'normal')
             spin.grid(row=2,column=j,sticky='ew'); spin.bind('<Up>',lambda e:self.navigate_material(-1)); spin.bind('<Down>',lambda e:self.navigate_material(1))
             if k=='transmission': self.transmission_entry=spin
             if k!='reflection': v.trace_add('write',self.edit_rate_changed)
@@ -12554,6 +12554,8 @@ class DualApp(tk.Tk):
             catalogs[0][folder]=list(dict.fromkeys(catalogs[0].get(folder,[])+items))
             catalogs[1][folder]=[n for n in catalogs[1].get(folder,[]) if n not in items]
             if not catalogs[1][folder]: del catalogs[1][folder]
+        catalogs[0].update({"毛髪・毛髪色素":["黒髪","白髪","灰色毛","色素を失った毛髪","色素が減少した毛髪","キューティクル","コルテックス","メデュラ","メラニン","ユーメラニン","フェオメラニン","メラノサイト","メラノソーム","チロシナーゼ"]})
+        catalogs[2].update({"接地物体（アース接続物）":["全接地物体（アース接続物全般）"],"毛髪用薬剤・美容施術剤":["酸化染毛剤","白髪染め","ヘアマニキュア","ヘナ","カラートリートメント","ブリーチ剤","脱染剤","コールドパーマ剤","デジタルパーマ剤","パーマ用還元剤","パーマ用酸化剤","ストレートパーマ剤","縮毛矯正1剤","縮毛矯正2剤","パラフェニレンジアミン","トルエンジアミン","レゾルシン","チオグリコール酸","システイン","システアミン","グリセリルモノチオグリコレート（GMT）","スピエラ（ラクトンチオール）","アンモニア","モノエタノールアミン","過酸化水素","臭素酸ナトリウム","過硫酸アンモニウム","過硫酸カリウム","過硫酸ナトリウム"]})
         prior=old.get('material_groups',[]) if old.get('world_catalog_v2') else []
         for i,catalog in enumerate(catalogs):
             names=[n for items in catalog.values() for n in items]
@@ -13023,7 +13025,7 @@ class CloudDualApp(DualApp):
         ttk.Checkbutton(statusbar,text='自動ログイン',variable=self.cloud_remember,command=self.cloud_remember_changed).pack(side='left')
         self.after(300,self.cloud_check)
         self.after(800,self.cloud_auto_login)
-        ttk.Label(statusbar,text='v32').pack(side='left',padx=4)
+        ttk.Label(statusbar,text='v33').pack(side='left',padx=4)
         ttk.Button(statusbar,text='更新確認',command=lambda:self.update_check(True)).pack(side='left',padx=3)
         self.after(5000,lambda:self.update_check(False))
 
@@ -13049,7 +13051,7 @@ class CloudDualApp(DualApp):
                 if not candidates: raise ValueError(' / '.join(errors))
                 candidates.sort(key=lambda x:x[0]['version'],reverse=True)
                 m,base=candidates[0]
-                if m['version']<=32: q.put(('none',m['version'])); return
+                if m['version']<=33: q.put(('none',m['version'])); return
                 data=None
                 for url in dict.fromkeys([base]+bases):
                     try:
@@ -13065,10 +13067,10 @@ class CloudDualApp(DualApp):
             except queue.Empty: self.after(200,poll); return
             self.update_running=False
             if kind!='ok':
-                if manual: messagebox.showinfo('更新確認',f'現在 v32 / 配信 v{value}：最新版です' if kind=='none' else '更新確認不可: '+value,parent=self)
+                if manual: messagebox.showinfo('更新確認',f'現在 v33 / 配信 v{value}：最新版です' if kind=='none' else '更新確認不可: '+value,parent=self)
                 return
             m,data=value
-            if not messagebox.askyesno('XWAV更新',f"現在 v32 / 配信 v{m['version']} へ更新してアプリを再起動しますか？旧版はバックアップします。",parent=self): return
+            if not messagebox.askyesno('XWAV更新',f"現在 v33 / 配信 v{m['version']} へ更新してアプリを再起動しますか？旧版はバックアップします。",parent=self): return
             import shutil
             target=Path(__file__).resolve(); tmp=target.with_suffix('.update.tmp'); backup=target.with_suffix('.pyw.bak')
             try:
