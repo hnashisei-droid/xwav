@@ -11998,8 +11998,13 @@ class MaterialGroupPanel(ttk.Frame):
         q=query.strip().casefold()
         self.search_active=bool(q)
         visible=0
+        grouped = {}
+        for n in self.material_names:
+            f = self.folder_map.get(n, '未分類')
+            if not q or q in n.casefold() or q in f.casefold():
+                grouped.setdefault(f, []).append(n)
         for f in self.folders:
-            names=[n for n in self.material_names if self.folder_map.get(n,'未分類')==f and (not q or q in n.casefold() or q in f.casefold())]
+            names = grouped.get(f, [])
             if not names: continue
             parent=tree.insert('', 'end',text=f+' ('+str(len(names))+')',open=bool(q) or f not in self.closed_folders)
             self.folder_rows[parent]=f
