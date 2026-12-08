@@ -11909,8 +11909,10 @@ class MaterialGroupPanel(ttk.Frame):
         self.material_names=list(dict.fromkeys(self.body_settings.get('materials',defaults)))
         if not self.body_settings.get('organ_expansion_v1',False):
             self.material_names.extend(n for n in organ_additions if n not in self.material_names)
-        self.material_registration=list(dict.fromkeys(n for n in self.body_settings.get("registration_order",self.material_names) if n in self.material_names))
-        self.material_registration.extend(n for n in self.material_names if n not in self.material_registration)
+        material_set=set(self.material_names)
+        self.material_registration=list(dict.fromkeys(n for n in self.body_settings.get("registration_order",self.material_names) if n in material_set))
+        registered=set(self.material_registration)
+        self.material_registration.extend(n for n in self.material_names if n not in registered)
         materials=self.material_names
         self.folders=list(dict.fromkeys(['未分類']+[x for x in self.body_settings.get('folders',[]) if isinstance(x,str) and x]))
         self.folder_map=dict(self.body_settings.get('folder_map',{}))
@@ -12397,20 +12399,20 @@ class MaterialGroupPanel(ttk.Frame):
     def apply_body(self):
         self._body_job=None
         try:
-            layers=[dict(material=name,**item) for name,item in self.material_snapshot().items()]
-            self.body_settings={'enabled':True,'layers':layers,'materials':list(self.material_names),'registration_order':list(self.material_registration),'model':'individual_rates','organ_expansion_v1':True,'common_rates':dict(self.common_rates) if True else {}}
+            names=[name for name in self.material_names if name in self.material_data]
+            self.body_settings={'enabled':True,'layers':[],'materials':list(self.material_names),'registration_order':list(self.material_registration),'model':'individual_rates','organ_expansion_v1':True,'common_rates':dict(self.common_rates) if True else {}}
             if True: self.body_settings.update(folders=self.folders,folder_map=self.folder_map,closed_folders=list(self.closed_folders))
             self.persist()
             invalid=[]; t=1.; a=r=0.; count=0
             # All material_snapshot entries use the same group coefficients.
-            if layers:
+            if names:
                 try:
-                    vals=[Decimal(layers[0]['rates'][k]) for k in ('transmission','absorption','reflection')]
+                    vals=[Decimal(self.common_rates[k]) for k in ('transmission','absorption','reflection')]
                     if not all(v.is_finite() and 0<=v<=100 for v in vals) or sum(vals)!=100: raise ValueError()
                 except (InvalidOperation,ValueError):
-                    invalid=[layer['material'] for layer in layers]
+                    invalid=names
                 else:
-                    count=sum(1 for layer in layers if layer['enabled'])
+                    count=len(names)
                     if count:
                         lt,la,lr=(float(v)/100 for v in vals)
                         t=lt**count
