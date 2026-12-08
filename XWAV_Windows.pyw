@@ -13065,7 +13065,7 @@ class CloudDualApp(DualApp):
         ttk.Checkbutton(statusbar,text='自動ログイン',variable=self.cloud_remember,command=self.cloud_remember_changed).pack(side='left')
         self.after(300,self.cloud_check)
         self.after(800,self.cloud_auto_login)
-        ttk.Label(statusbar,text='v43').pack(side='left',padx=4)
+        ttk.Label(statusbar,text='v45').pack(side='left',padx=4)
         ttk.Button(statusbar,text='更新確認',command=lambda:self.update_check(True)).pack(side='left',padx=3)
         self.after(5000,lambda:self.update_check(False))
 
@@ -13091,7 +13091,7 @@ class CloudDualApp(DualApp):
                 if not candidates: raise ValueError(' / '.join(errors))
                 candidates.sort(key=lambda x:x[0]['version'],reverse=True)
                 m,base=candidates[0]
-                if m['version']<=43: q.put(('none',m['version'])); return
+                if m['version']<=45: q.put(('none',m['version'])); return
                 data=None
                 for url in dict.fromkeys([base]+bases):
                     try:
@@ -13108,10 +13108,10 @@ class CloudDualApp(DualApp):
             self.update_running=False
             if kind!='ok':
                 if remote: self.cloud_status.set('遠隔更新：最新版' if kind=='none' else '遠隔更新失敗')
-                if manual: messagebox.showinfo('更新確認',f'現在 v43 / 配信 v{value}：最新版です' if kind=='none' else '更新確認不可: '+value,parent=self)
+                if manual: messagebox.showinfo('更新確認',f'現在 v45 / 配信 v{value}：最新版です' if kind=='none' else '更新確認不可: '+value,parent=self)
                 return
             m,data=value
-            if not remote and not messagebox.askyesno('XWAV更新',f"現在 v43 / 配信 v{m['version']} へ更新してアプリを再起動しますか？旧版はバックアップします。",parent=self): return
+            if not remote and not messagebox.askyesno('XWAV更新',f"現在 v45 / 配信 v{m['version']} へ更新してアプリを再起動しますか？旧版はバックアップします。",parent=self): return
             import shutil
             target=Path(__file__).resolve(); tmp=target.with_suffix('.update.tmp'); backup=target.with_suffix('.pyw.bak')
             try:
@@ -13242,7 +13242,7 @@ class CloudDualApp(DualApp):
                     remote_url=url.replace('/settings.json?', '/remoteUpdate.json?')
                     now=int(time.time()*1000)
                     if now-heartbeat>=15000:
-                        request(remote_url,{'pcVersion':43,'heartbeat':now},method='PATCH'); heartbeat=now
+                        request(remote_url,{'pcVersion':45,'heartbeat':now},method='PATCH'); heartbeat=now
                     cmd=request(remote_url)
                     if isinstance(cmd,dict) and isinstance(cmd.get('requestId'),str) and type(cmd.get('requestedAt')) is int and 0<=now-cmd['requestedAt']<=60000 and cmd['requestId']!=cmd.get('ackId') and cmd['requestId']!=remote_seen:
                         remote_seen=cmd['requestId']
