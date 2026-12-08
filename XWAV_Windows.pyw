@@ -12227,8 +12227,15 @@ class MaterialGroupPanel(ttk.Frame):
                     rows[i],rows[j]=rows[j],rows[i]
             for j,iid in enumerate(rows): tree.move(iid,parent,j)
         if True:
-            self.folders[:]=[self.folder_rows[i] for i in tree.get_children()]
-            self.material_names[:]=[self.row_names[i] for f in tree.get_children() for i in tree.get_children(f)]
+            ordered_folders=[self.folder_rows[i] for i in tree.get_children()]
+            visible_folders=set(ordered_folders)
+            reordered_folders=iter(ordered_folders)
+            self.folders[:]=[next(reordered_folders) if f in visible_folders else f for f in self.folders]
+            ordered=[self.row_names[i] for f in tree.get_children() for i in tree.get_children(f) if i in self.row_names]
+            visible=set(ordered)
+            # Keep filtered-out materials in their original slots.
+            reordered=iter(ordered)
+            self.material_names[:]=[next(reordered) if n in visible else n for n in self.material_names]
         else:
             self.material_names[:]=[self.row_names[i] for i in tree.get_children()]
         focus=tree.focus()
