@@ -11997,6 +11997,7 @@ class MaterialGroupPanel(ttk.Frame):
         tree.delete(*tree.get_children())
         self.row_names={}
         self.folder_rows={}
+        self.pending_material_rows={}
         q=query.strip().casefold()
         self.search_active=bool(q)
         visible=0
@@ -12008,11 +12009,17 @@ class MaterialGroupPanel(ttk.Frame):
         for f in self.folders:
             names = grouped.get(f, [])
             if not names: continue
-            parent=tree.insert('', 'end',text=f+' ('+str(len(names))+')',open=bool(q) or f not in self.closed_folders)
+            # Large categories start collapsed and populate only when opened.
+            expanded=(bool(q) or f not in self.closed_folders) and len(names)<=500
+            parent=tree.insert('', 'end',text=f+' ('+str(len(names))+')',open=expanded)
             self.folder_rows[parent]=f
-            for n in names:
-                iid=tree.insert(parent,'end',text=n,values=(n,*self.material_data[n]['rates'].values()))
-                self.row_names[iid]=n
+            if len(names)>500:
+                self.pending_material_rows[parent]=names
+                tree.insert(parent,'end',text='展開して表示')
+            else:
+                for n in names:
+                    iid=tree.insert(parent,'end',text=n,values=(n,*self.material_data[n]['rates'].values()))
+                    self.row_names[iid]=n
             visible+=len(names)
         self.select_material()
         self.material_count.set(f'{visible}/{len(self.material_names)}項目・仮想計算')
@@ -12065,6 +12072,14 @@ class MaterialGroupPanel(ttk.Frame):
         return self.folder_rows.get(sel[0]) or self.folder_map.get(self.row_names.get(sel[0]))
 
     def folder_open(self,opened):
+        tree=self.material_tree
+        parent=tree.focus()
+        if opened and parent in self.pending_material_rows:
+            names=self.pending_material_rows.pop(parent)
+            tree.delete(*tree.get_children(parent))
+            for n in names:
+                iid=tree.insert(parent,'end',text=n,values=(n,*self.material_data[n]['rates'].values()))
+                self.row_names[iid]=n
         if getattr(self,'search_active',False): return
         f=self.folder_rows.get(self.material_tree.focus())
         if f:
