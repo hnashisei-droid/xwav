@@ -12402,15 +12402,24 @@ class MaterialGroupPanel(ttk.Frame):
             if True: self.body_settings.update(folders=self.folders,folder_map=self.folder_map,closed_folders=list(self.closed_folders))
             self.persist()
             invalid=[]; t=1.; a=r=0.; count=0
-            for layer in layers:
+            # All material_snapshot entries use the same group coefficients.
+            if layers:
                 try:
-                    vals=[Decimal(layer['rates'][k]) for k in ('transmission','absorption','reflection')]
+                    vals=[Decimal(layers[0]['rates'][k]) for k in ('transmission','absorption','reflection')]
                     if not all(v.is_finite() and 0<=v<=100 for v in vals) or sum(vals)!=100: raise ValueError()
                 except (InvalidOperation,ValueError):
-                    invalid.append(layer['material']); continue
-                if not layer['enabled']: continue
-                lt,la,lr=(float(v)/100 for v in vals)
-                a+=t*la; r+=t*lr; t*=lt; count+=1
+                    invalid=[layer['material'] for layer in layers]
+                else:
+                    count=sum(1 for layer in layers if layer['enabled'])
+                    if count:
+                        lt,la,lr=(float(v)/100 for v in vals)
+                        t=lt**count
+                        loss=la+lr
+                        if loss:
+                            import math
+                            removed=1.0 if lt==0 else -math.expm1(count*math.log(lt))
+                            a=removed*la/loss
+                            r=removed*lr/loss
             if invalid:
                 self.body_result.set('係数を確認（各0〜100%、合計100%）：'+ '、'.join(invalid[:5])+ (f' ほか{len(invalid)-5}件' if len(invalid)>5 else '')); return
             self.body_result.set(f'仮想合計（{count}件・一覧順）: 透過 {100*t:.5g}% / 吸収 {100*a:.5g}% / 反射 {100*r:.5g}%' if self.body_enabled.get() else '無効')
