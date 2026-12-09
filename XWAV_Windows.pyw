@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 170
+APP_VERSION = 171
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'  # 元アプリのデータは変更しない
@@ -13228,7 +13228,7 @@ class DualApp(tk.Tk):
         direct_sources=tuple(dict.fromkeys(oral_sources+ncbi_sources+fungal_sources+fungal_alias_sources+direct_sources))
         self.auto_g2_sources=('eHOMD',)+direct_sources+self.auto_sources[:9]
         self.auto_sources=('eHOMD',)+direct_sources+self.auto_sources
-        self.auto_sources=('Uberon Bulk','FMA Bulk','Cell Ontology Bulk','ChEBI Bulk','FoodOn Bulk','Plant Ontology Bulk','Protein Ontology Bulk','ENVO Bulk','Gene Ontology Bulk','OBI Bulk')+self.auto_sources
+        self.auto_sources=('Uberon Bulk','FMA Bulk','Cell Ontology Bulk','ChEBI Bulk','FoodOn Bulk','Plant Ontology Bulk','Protein Ontology Bulk','ENVO Bulk','Gene Ontology Bulk','OBI Bulk','HGNC Bulk')+self.auto_sources
         self.auto_g2_turn=0
         with sqlite3.connect(self.auto_db) as db:
             db.execute('CREATE TABLE IF NOT EXISTS taxon_recheck (source TEXT PRIMARY KEY, checked REAL NOT NULL)')
@@ -14009,6 +14009,7 @@ class DualApp(tk.Tk):
             'ENVO Bulk': ('ENVO:', 'https://purl.obolibrary.org/obo/envo.obo', 'ENVO・環境分類'),
             'Gene Ontology Bulk': ('GO:', 'https://purl.obolibrary.org/obo/go.obo', 'GO・細胞構成要素と機能（参照分類）'),
             'OBI Bulk': ('OBI:', 'https://purl.obolibrary.org/obo/obi.obo', 'OBI・研究測定分類'),
+            'HGNC Bulk': ('HGNC:', 'https://storage.googleapis.com/public-download-files/hgnc/tsv/tsv/hgnc_complete_set.txt', 'HGNC・ヒト遺伝子'),
         }[source]
         grp=2 if source in ('ChEBI Bulk','FoodOn Bulk','ENVO Bulk','OBI Bulk') else 0
         try:
@@ -14030,7 +14031,13 @@ class DualApp(tk.Tk):
             records=[]
             digest=hashlib.sha256(raw).hexdigest() if raw is not None else old[2]
             if raw is not None and (not old or digest!=old[2]):
-                for stanza in raw.decode('utf-8-sig').split('[Term]')[1:]:
+                if source=='HGNC Bulk':
+                    import csv, io
+                    for row in csv.DictReader(io.StringIO(raw.decode('utf-8-sig')),delimiter='\t'):
+                        acc=row.get('hgnc_id',''); symbol=row.get('symbol','')
+                        if acc.startswith(prefix) and symbol and row.get('status')=='Approved':
+                            records.append((source,acc,symbol,grp,folder))
+                for stanza in ([] if source=='HGNC Bulk' else raw.decode('utf-8-sig').split('[Term]')[1:]):
                     fields={}
                     for line in stanza.splitlines():
                         if line.startswith('['): break
@@ -14059,7 +14066,7 @@ class DualApp(tk.Tk):
             self.auto_queue.put((source,'error',str(exc)))
 
     def auto_catalog_worker(self, source):
-        if source in ('Uberon Bulk','FMA Bulk','Cell Ontology Bulk','ChEBI Bulk','FoodOn Bulk','Plant Ontology Bulk','Protein Ontology Bulk','ENVO Bulk','Gene Ontology Bulk','OBI Bulk'): return self.anatomy_bulk_worker(source)
+        if source in ('Uberon Bulk','FMA Bulk','Cell Ontology Bulk','ChEBI Bulk','FoodOn Bulk','Plant Ontology Bulk','Protein Ontology Bulk','ENVO Bulk','Gene Ontology Bulk','OBI Bulk','HGNC Bulk'): return self.anatomy_bulk_worker(source)
         if source=='eHOMD': return self.ehomd_worker()
         import sqlite3, urllib.request, urllib.parse, urllib.error, json, re
         base='https://rest.uniprot.org/uniprotkb/search?'+urllib.parse.urlencode({'query':'(organism_id:9606) AND (reviewed:true)','format':'json','size':100,'fields':'accession,protein_name'})
@@ -14813,7 +14820,7 @@ class DualApp(tk.Tk):
                 self.after(500,self.auto_catalog_poll)
                 return
             failures=self.auto_catalog_record_health(active, str(payload) if kind in ('error','internal_error') else None, permanent=kind=='internal_error')
-            if kind=='ok' and active in ('Uberon Bulk','FMA Bulk','Cell Ontology Bulk','ChEBI Bulk','FoodOn Bulk','Plant Ontology Bulk','Protein Ontology Bulk','ENVO Bulk','Gene Ontology Bulk','OBI Bulk'):
+            if kind=='ok' and active in ('Uberon Bulk','FMA Bulk','Cell Ontology Bulk','ChEBI Bulk','FoodOn Bulk','Plant Ontology Bulk','Protein Ontology Bulk','ENVO Bulk','Gene Ontology Bulk','OBI Bulk','HGNC Bulk'):
                 with sqlite3.connect(self.auto_db) as db:
                     db.execute('INSERT OR REPLACE INTO source_health VALUES (?,?,?,?)',(active,0,time.time()+7*86400,''))
             if kind=='ok' and active=='eHOMD':
