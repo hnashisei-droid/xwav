@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 153
+APP_VERSION = 154
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'  # 元アプリのデータは変更しない
@@ -12441,7 +12441,7 @@ class MaterialGroupPanel(ttk.Frame):
 class DualApp(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title('XWAV v136｜周波数登録 試験版（仮想）')
+        self.title(f'XWAV v{APP_VERSION}｜周波数登録 試験版（仮想）')
         screen_width = self.winfo_screenwidth()
         self.geometry(f'{max(480,screen_width//2-20)}x{max(500,self.winfo_screenheight()-100)}+{screen_width//2}+0')
         self.minsize(480,500)
@@ -15168,30 +15168,39 @@ class CloudDualApp(DualApp):
         def worker():
             import urllib.request, hashlib, time
             try:
-                bases=['https://hnashisei-droid.github.io/xwav/','https://raw.githubusercontent.com/hnashisei-droid/xwav/main/']
+                bases=['https://raw.githubusercontent.com/hnashisei-droid/xwav/main/','https://hnashisei-droid.github.io/xwav/']
                 def fresh(base,name,timeout):
-                    req=urllib.request.Request(base+name+'?t='+str(time.time_ns()),headers={'Cache-Control':'no-cache, no-store','Pragma':'no-cache'})
+                    req=urllib.request.Request(base+name+('&' if '?' in name else '?')+'t='+str(time.time_ns()),headers={'Cache-Control':'no-cache, no-store','Pragma':'no-cache'})
                     return urllib.request.urlopen(req,timeout=timeout)
-                candidates=[]; errors=[]
-                for base in bases:
+                def manifest(base):
+                    with fresh(base,'windows-version.json',15) as r: m=json.loads(r.read(16384))
+                    if type(m['version']) is not int or m['file']!='XWAV_Windows.pyw' or not __import__('re').fullmatch('[a-f0-9]{64}',m['sha256']): raise ValueError('更新情報不正')
+                    return m
+                errors=[]
+                for attempt in range(3):
                     try:
-                        with fresh(base,'windows-version.json',15) as r: m=json.loads(r.read(16384))
-                        if not isinstance(m['version'],int) or m['file']!='XWAV_Windows.pyw': raise ValueError('更新情報不正')
-                        candidates.append((m,base))
+                        candidates=[]
+                        for base in bases:
+                            try: candidates.append((manifest(base),base))
+                            except Exception as exc: errors.append(str(exc))
+                        if not candidates: raise ValueError('配信情報取得失敗')
+                        m,base=max(candidates,key=lambda x:x[0]['version'])
+                        if m['version']<=APP_VERSION:
+                            if base!=bases[0] and not any(b==bases[0] for _,b in candidates): raise ValueError('最新版確認不可')
+                            q.put(('none',m['version'])); return
+                        for url in dict.fromkeys([base]+bases):
+                            try:
+                                with fresh(url,m['file']+'?v='+str(m['version'])+'&sha='+m['sha256'],30) as r: data=r.read(10000001)
+                                if len(data)>10000000 or hashlib.sha256(data).hexdigest()!=m['sha256']: raise ValueError('更新ファイル検証失敗')
+                                if not __import__('re').search(rb'^APP_VERSION\s*=\s*'+str(m['version']).encode()+rb'\s*$',data,__import__('re').M): raise ValueError('バージョン不一致')
+                                compile(data,m['file'],'exec')
+                                latest=manifest(bases[0])
+                                if latest!=m: raise ValueError('配信更新中')
+                                q.put(('ok',(m,data))); return
+                            except Exception as exc: errors.append(str(exc))
                     except Exception as exc: errors.append(str(exc))
-                if not candidates: raise ValueError(' / '.join(errors))
-                candidates.sort(key=lambda x:x[0]['version'],reverse=True)
-                m,base=candidates[0]
-                if m['version']<=APP_VERSION: q.put(('none',m['version'])); return
-                data=None
-                for url in dict.fromkeys([base]+bases):
-                    try:
-                        with fresh(url,m['file'],30) as r: candidate=r.read(10000001)
-                        if len(candidate)>10000000 or hashlib.sha256(candidate).hexdigest()!=m['sha256']: raise ValueError('更新ファイル検証失敗')
-                        data=candidate; break
-                    except Exception as exc: errors.append(str(exc))
-                if data is None: raise ValueError(' / '.join(errors))
-                compile(data,m['file'],'exec'); q.put(('ok',(m,data)))
+                    if attempt<2: time.sleep(2*(attempt+1))
+                raise ValueError(' / '.join(errors[-6:]))
             except Exception as exc: q.put(('error',str(exc)))
         def poll():
             try: kind,value=q.get_nowait()
@@ -15199,10 +15208,10 @@ class CloudDualApp(DualApp):
             self.update_running=False
             if kind!='ok':
                 if remote: self.cloud_status.set('遠隔更新：最新版' if kind=='none' else '遠隔更新失敗')
-                if manual: messagebox.showinfo('更新確認',f'現在 v136 / 配信 v{value}：最新版です' if kind=='none' else '更新確認不可: '+value,parent=self)
+                if manual: messagebox.showinfo('更新確認',f'現在 v{APP_VERSION} / 配信 v{value}：最新版です' if kind=='none' else '更新確認不可: '+value,parent=self)
                 return
             m,data=value
-            if not remote and not messagebox.askyesno('XWAV更新',f"現在 v136 / 配信 v{m['version']} へ更新してアプリを再起動しますか？旧版はバックアップします。",parent=self): return
+            if not remote and not messagebox.askyesno('XWAV更新',f"現在 v{APP_VERSION} / 配信 v{m['version']} へ更新してアプリを再起動しますか？旧版はバックアップします。",parent=self): return
             import shutil
             target=Path(__file__).resolve(); tmp=target.with_suffix('.update.tmp'); backup=target.with_suffix('.pyw.bak')
             try:
