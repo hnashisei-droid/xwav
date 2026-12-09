@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 139
+APP_VERSION = 140
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'  # 元アプリのデータは変更しない
@@ -12910,6 +12910,18 @@ class DualApp(tk.Tk):
                     catalogs[0].setdefault(folder, []).append(name)
                     existing.add(name.casefold())
         for folder, items in {"足底・角質分子":["ケラチン1","ケラチン2","ケラチン5","ケラチン9","ケラチン10","ケラチン14","ケラチン16","ケラチン17","フィラグリン","プロフィラグリン","ロリクリン","インボルクリン","トランスグルタミナーゼ1","デスモグレイン1","デスモコリン1","コルネオデスモシン","セラミドNP","セラミドNS","セラミドAP","セラミドAS","セラミドEOS","セラミドEOP","ピロリドンカルボン酸","ウロカニン酸","角質遊離脂肪酸","角質コレステロール"],"足底・汗と防御分子":["デルムシジン","βディフェンシン1","βディフェンシン2","βディフェンシン3","カテリシジンLL-37","S100A7","S100A8","S100A9","汗中セリン","汗中グリシン","汗中アラニン","汗中ヒスチジン","汗中乳酸イオン","汗中重炭酸イオン","汗中リン酸イオン","汗中マグネシウム","汗中カルシウム","汗中亜鉛"],"足爪・構成分子":["ケラチン31","ケラチン34","ケラチン35","ケラチン36","ケラチン81","ケラチン85","ケラチン86","ケラチン関連タンパク質","シスチン","ジスルフィド結合"],"足底・支持組織分子":["I型コラーゲン","III型コラーゲン","IV型コラーゲン","VII型コラーゲン","エラスチン","フィブロネクチン","ラミニン332","ヒアルロン酸","デコリン","バーシカン"]}.items():
+            for name in items:
+                if name.casefold() not in existing:
+                    catalogs[2].setdefault(folder, []).append(name)
+                    existing.add(name.casefold())
+
+        # v140: plantar microcirculation and general cellular reference labels.
+        for folder, items in {"足底・微小循環":["足底毛細血管網","足底細動脈","足底細静脈","足底動静脈吻合","足底毛細血管内皮細胞","足底血管周皮細胞","足底血管平滑筋細胞","足底リンパ毛細管","足底リンパ管内皮細胞","足底真皮乳頭毛細血管ループ"],"足底・末梢神経":["内側踵骨神経枝","下踵骨神経","総足底趾神経","固有足底趾神経","足底交感神経線維","足底汗腺支配神経","シュワン細胞","ランヴィエ絞輪","神経内膜","神経周膜","神経上膜","末梢神経髄鞘"],"足部・常在微生物候補":["Staphylococcus haemolyticus","Staphylococcus warneri","Staphylococcus simulans","Corynebacterium amycolatum","Corynebacterium striatum","Corynebacterium minutissimum","Brevibacterium casei","Kocuria rosea","Dermacoccus nishinomiyaensis","Micrococcus lylae","Malassezia sympodialis"]}.items():
+            for name in items:
+                if name.casefold() not in existing:
+                    catalogs[0].setdefault(folder, []).append(name)
+                    existing.add(name.casefold())
+        for folder, items in {"皮膚細胞・共通構造":["細胞膜リン脂質二重層","細胞膜糖鎖","細胞膜コレステロール","細胞核","核膜","核小体","ミトコンドリア外膜","ミトコンドリア内膜","ミトコンドリア基質","粗面小胞体","滑面小胞体","ゴルジ体","リソソーム","ペルオキシソーム","初期エンドソーム","後期エンドソーム","リボソーム","アクチン細胞骨格","微小管","中間径フィラメント"],"足底・汗の微量成分候補":["汗中クエン酸","汗中コハク酸","汗中グルタミン酸","汗中アスパラギン酸","汗中バリン","汗中ロイシン","汗中イソロイシン","汗中リシン","汗中アルギニン","汗中スレオニン","汗中プロリン","汗中オルニチン","汗中タウリン","汗中クレアチニン","汗中尿酸","汗中銅","汗中鉄","汗中マンガン","汗中ヨウ化物","汗中硫酸イオン"]}.items():
             for name in items:
                 if name.casefold() not in existing:
                     catalogs[2].setdefault(folder, []).append(name)
