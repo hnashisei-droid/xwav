@@ -1,0 +1,9 @@
+--- a/XWAV_Windows.pyw
++++ b/XWAV_Windows.pyw
+@@ -27 +27 @@
+-APP_VERSION = 175
++APP_VERSION = 176
+@@ -13225,1 +13225,2 @@
+-        oral_sources=tuple('NCBI Oral '+g for g in ('Streptococcus','Scardovia','Bifidobacterium','Lactobacillus','Lacticaseibacillus','Limosilactobacillus','Actinomyces','Schaalia','Parascardovia','Veillonella','Rothia','Neisseria','Fusobacterium','Prevotella','Leptotrichia','Selenomonas','Granulicatella','Abiotrophia','Corynebacterium','Capnocytophaga','Campylobacter','Dialister','Olsenella','Atopobium','Lactiplantibacillus','Ligilactobacillus','Lancefieldella','Propionibacterium','Cutibacterium','Pseudoramibacter','Slackia','Mogibacterium','Parvimonas','Eikenella','Haemophilus','Gemella','Porphyromonas','Tannerella','Treponema','Filifactor'))
++        oral_sources=tuple('NCBI Oral '+g for g in ('Streptococcus','Scardovia','Bifidobacterium','Lactobacillus','Lacticaseibacillus','Limosilactobacillus','Actinomyces','Schaalia','Parascardovia','Veillonella','Rothia','Neisseria','Fusobacterium','Prevotella','Leptotrichia','Selenomonas','Granulicatella','Abiotrophia','Corynebacterium','Capnocytophaga','Campylobacter','Dialister','Olsenella','Atopobium','Lactiplantibacillus','Ligilactobacillus','Lancefieldella','Propionibacterium','Cutibacterium','Pseudoramibacter','Slackia','Mogibacterium','Parvimonas','Eikenella','Haemophilus','Gemella','Porphyromonas','Tannerella','Treponema','Filifactor'))
++        oral_sources+=tuple('NCBI Oral '+g for g in ["Bulleidia","Catonella","Cryptobacterium","Eggerthella","Eubacterium","Peptostreptococcus","Anaeroglobus","Alloprevotella","Megasphaera","Oribacterium","Solobacterium","Johnsonella","Fretibacterium","Pseudopropionibacterium","Pediococcus","Weissella","Leuconostoc","Lactococcus","Enterococcus","Bacillus"])
