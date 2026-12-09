@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 135
+APP_VERSION = 136
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'  # 元アプリのデータは変更しない
@@ -12441,7 +12441,7 @@ class MaterialGroupPanel(ttk.Frame):
 class DualApp(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title('XWAV v135｜周波数登録 試験版（仮想）')
+        self.title('XWAV v136｜周波数登録 試験版（仮想）')
         screen_width = self.winfo_screenwidth()
         self.geometry(f'{max(480,screen_width//2-20)}x{max(500,self.winfo_screenheight()-100)}+{screen_width//2}+0')
         self.minsize(480,500)
@@ -12862,6 +12862,13 @@ class DualApp(tk.Tk):
 
         # v135: additional water constituent reference labels.
         for folder, items in {'水道水・微量成分': ['臭素酸', '亜塩素酸イオン', '塩素酸イオン', 'クロロ酢酸', 'ジクロロ酢酸', 'トリクロロ酢酸', 'ブロモ酢酸', 'ジブロモ酢酸', 'ホルムアルデヒド', 'アセトアルデヒド', 'ジェオスミン', '2-メチルイソボルネオール', '総有機炭素', '溶存有機炭素'], '地下水・地質由来成分': ['第一鉄イオン', '第二鉄イオン', 'マンガン(II)イオン', 'ヒ酸イオン', '亜ヒ酸イオン', 'ホウ酸イオン', 'フッ化物イオン', '硫化水素イオン', '溶存メタン', '溶存ラドン', 'ストロンチウムイオン', 'バリウムイオン', 'リチウムイオン', 'モリブデン酸イオン'], '海水・溶存成分': ['臭化物イオン', 'ヨウ化物イオン', 'ヨウ素酸イオン', 'ホウ酸', '炭酸水素イオン', '炭酸イオン', '硫酸イオン', 'リン酸水素イオン', 'ケイ酸', '溶存窒素', '溶存アルゴン', '溶存ヘリウム', '溶存ネオン', '溶存クリプトン', '溶存キセノン', '溶存有機窒素', '溶存有機リン', '海洋腐植物質'], '水中有機物': ['フミン酸', 'フルボ酸', 'タンニン酸', '溶存多糖類', '溶存アミノ酸', '細胞外高分子物質', '懸濁有機炭素', '粒子状有機窒素']}.items():
+            for name in items:
+                if name.casefold() not in existing:
+                    catalogs[2].setdefault(folder, []).append(name)
+                    existing.add(name.casefold())
+
+        # v136: water-related virtual catalog labels; not measured concentrations.
+        for folder, items in {'生活用水・水回り': ['シャワー水', '浴室洗浄水', '洗濯すすぎ水', '洗濯排水', '台所排水', '食器洗浄水', '洗面排水', 'トイレ洗浄水', '加湿器用水', '加湿器残留水', '浴槽追い焚き循環水', '製氷用水', '飲料用炭酸水', '浄水器通過水', '給湯器残留水', 'エアコン凝縮排水'], '水中・洗浄剤残留成分': ['ラウリル硫酸ナトリウム', 'ラウレス硫酸ナトリウム', '直鎖アルキルベンゼンスルホン酸塩', 'アルキルポリグルコシド', 'コカミドプロピルベタイン', 'ポリオキシエチレンアルキルエーテル', 'クエン酸ナトリウム', 'エチレンジアミン四酢酸塩', 'メチルイソチアゾリノン', 'ベンゾイソチアゾリノン', '蛍光増白剤残留物', '柔軟剤残留物', '第四級アンモニウム塩残留物', '過炭酸ナトリウム残留物'], '水中・微量金属と化学種': ['銅(I)イオン', '銅(II)イオン', '亜鉛(II)イオン', '鉛(II)イオン', 'カドミウム(II)イオン', 'ニッケル(II)イオン', 'コバルト(II)イオン', 'アルミニウム(III)イオン', 'クロム(III)イオン', 'クロム酸イオン', '二クロム酸イオン', 'セレン酸イオン', '亜セレン酸イオン', 'バナジン酸イオン', 'タングステン酸イオン', '過マンガン酸イオン'], '水回り・沈着物と腐食': ['バテライト', '石膏スケール', '硬石膏スケール', 'ストルバイト沈着物', 'ブルーサイト沈着物', 'マグネタイト腐食生成物', 'ゲータイト腐食生成物', 'レピドクロサイト腐食生成物', '赤水懸濁物', '銅緑青沈着物', '浴室石鹸カス混合物', '皮脂由来浴室付着物', '排水口ぬめり混合物', '給湯器スケール混合物'], '水処理・配管部材': ['架橋ポリエチレン給水管', 'ポリブテン給水管', '硬質塩化ビニル給水管', '耐熱塩化ビニル給湯管', 'ステンレス給水管', '銅給湯管', '水道用ダクタイル鋳鉄管', 'EPDM水道用パッキン', '給水用逆止弁', '混合水栓カートリッジ', 'シャワーヘッド散水板', '排水トラップ封水', '浄水器セラミックろ材', '浄水器銀添着活性炭', '給湯器熱交換器', '浴槽循環フィルター'], '水中・環境由来微量有機物': ['ペルフルオロオクタン酸', 'ペルフルオロオクタンスルホン酸', 'ペルフルオロヘキサンスルホン酸', 'ペルフルオロブタン酸', 'ペルフルオロブタンスルホン酸', 'ビスフェノールS', 'ビスフェノールF', 'ノニルフェノール', 'オクチルフェノール', 'フタル酸ジエチル', 'フタル酸ジブチル', 'フタル酸ビス(2-エチルヘキシル)', '1,4-ジオキサン', 'ベンゾトリアゾール', 'トリルトリアゾール', '溶存有機ハロゲン化合物']}.items():
             for name in items:
                 if name.casefold() not in existing:
                     catalogs[2].setdefault(folder, []).append(name)
@@ -15048,10 +15055,10 @@ class CloudDualApp(DualApp):
             self.update_running=False
             if kind!='ok':
                 if remote: self.cloud_status.set('遠隔更新：最新版' if kind=='none' else '遠隔更新失敗')
-                if manual: messagebox.showinfo('更新確認',f'現在 v135 / 配信 v{value}：最新版です' if kind=='none' else '更新確認不可: '+value,parent=self)
+                if manual: messagebox.showinfo('更新確認',f'現在 v136 / 配信 v{value}：最新版です' if kind=='none' else '更新確認不可: '+value,parent=self)
                 return
             m,data=value
-            if not remote and not messagebox.askyesno('XWAV更新',f"現在 v135 / 配信 v{m['version']} へ更新してアプリを再起動しますか？旧版はバックアップします。",parent=self): return
+            if not remote and not messagebox.askyesno('XWAV更新',f"現在 v136 / 配信 v{m['version']} へ更新してアプリを再起動しますか？旧版はバックアップします。",parent=self): return
             import shutil
             target=Path(__file__).resolve(); tmp=target.with_suffix('.update.tmp'); backup=target.with_suffix('.pyw.bak')
             try:
