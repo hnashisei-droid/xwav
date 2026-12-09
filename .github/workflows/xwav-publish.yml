@@ -26,8 +26,8 @@ jobs:
           patch=pathlib.Path(f'updates/v{v}.patch')
           if not patch.exists():
               raise SystemExit('No next patch')
-          subprocess.run(['git','apply','--check',str(patch)],check=True)
-          subprocess.run(['git','apply',str(patch)],check=True)
+          subprocess.run(['git','apply','--unidiff-zero','--check',str(patch)],check=True)
+          subprocess.run(['git','apply','--unidiff-zero',str(patch)],check=True)
           assert subprocess.check_output(['git','diff','--name-only'],text=True).splitlines()==[str(p)]
           data=p.read_bytes()
           compile(data,str(p),'exec')
