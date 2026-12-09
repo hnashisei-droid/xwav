@@ -1,0 +1,23 @@
+--- a/XWAV_Windows.pyw
++++ b/XWAV_Windows.pyw
+@@ -27 +27 @@
+-APP_VERSION = 137
++APP_VERSION = 138
+@@ -12888,0 +12889,17 @@
++        # v138: foot anatomy and reference catalog labels.
++        for folder, items in {"足底・皮膚と支持組織":["足底表皮","足底真皮","足底角質層","足底透明層","足底顆粒層","足底有棘層","足底基底層","足底皮下組織","踵脂肪体","足底脂肪パッド","踵脂肪体線維性隔壁","足底皮膚隆線","足底皮膚溝","足底汗孔","足底エクリン汗腺","足底汗管","足底角化細胞","足底メルケル細胞","足底線維芽細胞","足底剥離角質","胼胝","鶏眼"],"足底・筋腱と神経":["足底腱膜内側束","足底腱膜中央束","足底腱膜外側束","母趾外転筋","小趾外転筋","短趾屈筋","足底方形筋","短母趾屈筋","母趾内転筋","短小趾屈筋","足底骨間筋","背側骨間筋","足の虫様筋","長趾屈筋腱","長母趾屈筋腱","踵骨枝","足底趾神経","足底趾動脈","足底静脈網","足底リンパ管"],"足趾・爪周囲":["足趾間皮膚","足趾間角質","足爪甲","足爪床","足爪母","足爪郭","足爪上皮","足爪下皮","足爪半月","足爪溝"],"足部・常在微生物候補":["Staphylococcus epidermidis","Staphylococcus hominis","Staphylococcus capitis","Corynebacterium tuberculostearicum","Corynebacterium jeikeium","Micrococcus luteus","Brevibacterium linens","Malassezia restricta","Malassezia globosa"]}.items():
++            for name in items:
++                if name.casefold() not in existing:
++                    catalogs[0].setdefault(folder, []).append(name)
++                    existing.add(name.casefold())
++        for folder, items in {"足部・皮膚糸状菌":["Trichophyton rubrum","Trichophyton interdigitale","Trichophyton mentagrophytes","Epidermophyton floccosum","Trichophyton tonsurans","紅色白癬菌"]}.items():
++            for name in items:
++                if name.casefold() not in existing:
++                    catalogs[1].setdefault(folder, []).append(name)
++                    existing.add(name.casefold())
++        for folder, items in {"足部・汗と臭気成分":["イソ吉草酸","3-メチル酪酸","2-メチル酪酸","イソ酪酸","プロピオン酸","酪酸","乳酸","尿素","アンモニウムイオン","汗中塩化物","汗中カリウム","汗中ナトリウム","汗中遊離アミノ酸","汗中ピルビン酸","足底汗混合物","足底角質由来ケラチン","足爪ケラチン"]}.items():
++            for name in items:
++                if name.casefold() not in existing:
++                    catalogs[2].setdefault(folder, []).append(name)
++                    existing.add(name.casefold())
++
