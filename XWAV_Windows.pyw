@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 167
+APP_VERSION = 168
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'  # 元アプリのデータは変更しない
@@ -13228,6 +13228,7 @@ class DualApp(tk.Tk):
         direct_sources=tuple(dict.fromkeys(oral_sources+ncbi_sources+fungal_sources+fungal_alias_sources+direct_sources))
         self.auto_g2_sources=('eHOMD',)+direct_sources+self.auto_sources[:9]
         self.auto_sources=('eHOMD',)+direct_sources+self.auto_sources
+        self.auto_sources=('Uberon Bulk','FMA Bulk')+self.auto_sources
         self.auto_g2_turn=0
         with sqlite3.connect(self.auto_db) as db:
             db.execute('CREATE TABLE IF NOT EXISTS taxon_recheck (source TEXT PRIMARY KEY, checked REAL NOT NULL)')
@@ -13995,6 +13996,60 @@ class DualApp(tk.Tk):
         except Exception as exc:
             self.auto_queue.put((source,'error',str(exc)))
 
+    def anatomy_bulk_worker(self, source):
+        import sqlite3, urllib.request, urllib.error, time, datetime, unicodedata, hashlib
+        prefix, url, folder = {
+            'Uberon Bulk': ('UBERON:', 'https://raw.githubusercontent.com/obophenotype/uberon/master/uberon.obo', 'Uberon・比較解剖学（ヒト以外を含む）'),
+            'FMA Bulk': ('FMA:', 'https://purl.obolibrary.org/obo/fma.obo', 'FMA・人体解剖学'),
+        }[source]
+        try:
+            with sqlite3.connect(self.auto_db, timeout=30) as db:
+                db.execute('CREATE TABLE IF NOT EXISTS anatomy_bulk_state (source TEXT PRIMARY KEY, etag TEXT, modified TEXT, digest TEXT)')
+                old=db.execute('SELECT etag,modified,digest FROM anatomy_bulk_state WHERE source=?',(source,)).fetchone()
+            headers={'User-Agent':'XWAV catalog/168'}
+            if old:
+                if old[0]: headers['If-None-Match']=old[0]
+                if old[1]: headers['If-Modified-Since']=old[1]
+            try:
+                with urllib.request.urlopen(urllib.request.Request(url,headers=headers),timeout=90) as response:
+                    raw=response.read(128*1024*1024+1)
+                    etag=response.headers.get('ETag',''); modified=response.headers.get('Last-Modified','')
+                if len(raw)>128*1024*1024: raise ValueError('ontology file too large')
+            except urllib.error.HTTPError as exc:
+                if exc.code!=304 or not old: raise
+                raw=None
+            records=[]
+            digest=hashlib.sha256(raw).hexdigest() if raw is not None else old[2]
+            if raw is not None and (not old or digest!=old[2]):
+                for stanza in raw.decode('utf-8-sig').split('[Term]')[1:]:
+                    fields={}
+                    for line in stanza.splitlines():
+                        if line.startswith('['): break
+                        k,sep,v=line.partition(': ')
+                        if sep and k in ('id','name','is_obsolete'): fields[k]=v.strip()
+                    acc=fields.get('id',''); name=fields.get('name','')
+                    if acc.startswith(prefix) and name and fields.get('is_obsolete')!='true':
+                        records.append((source,acc,name,0,folder))
+                if len(records)<100: raise ValueError('ontology incomplete or format changed')
+            fresh=[]
+            with sqlite3.connect(self.auto_db,timeout=30) as db:
+                db.execute('CREATE TABLE IF NOT EXISTS name_keys (name_key TEXT PRIMARY KEY)')
+                db.execute('CREATE TABLE IF NOT EXISTS catalog_meta (key TEXT PRIMARY KEY)')
+                key=lambda n: unicodedata.normalize('NFKC',n).strip().casefold()
+                if db.execute("INSERT OR IGNORE INTO catalog_meta VALUES ('normalized_v1')").rowcount:
+                    db.executemany('INSERT OR IGNORE INTO name_keys VALUES (?)',((key(r[0]),) for r in db.execute('SELECT name FROM entries')))
+                for record in records:
+                    if db.execute('SELECT 1 FROM entries WHERE source=? AND accession=?',record[:2]).fetchone(): continue
+                    if db.execute('INSERT OR IGNORE INTO name_keys VALUES (?)',(key(record[2]),)).rowcount:
+                        db.execute('INSERT INTO entries VALUES (?,?,?,?,?)',record); fresh.append(record)
+                if raw is not None:
+                    db.execute('INSERT OR REPLACE INTO anatomy_bulk_state VALUES (?,?,?,?)',(source,etag,modified,digest))
+                db.execute('INSERT INTO collection_metrics VALUES (?,?,?,?,?) ON CONFLICT(source) DO UPDATE SET fetched=fetched+excluded.fetched,candidates=candidates+excluded.candidates,added=added+excluded.added,last_success=excluded.last_success',(source,len(records),len(records),len(fresh),datetime.datetime.now().isoformat(timespec='seconds')))
+            self.auto_queue.put((source,'ok',fresh))
+        except Exception as exc:
+            self.auto_queue.put((source,'error',str(exc)))
+
+        if source in ('Uberon Bulk','FMA Bulk'): return self.anatomy_bulk_worker(source)
     def auto_catalog_worker(self, source):
         if source=='eHOMD': return self.ehomd_worker()
         import sqlite3, urllib.request, urllib.parse, urllib.error, json, re
@@ -14746,6 +14801,9 @@ class DualApp(tk.Tk):
             if kind=='rate_limit':
                 self.auto_status.set(f'{active}: アクセス制限・{delay:.0f}秒待機（他の収集は継続）')
                 self.auto_catalog_tick()
+            if kind=='ok' and active in ('Uberon Bulk','FMA Bulk'):
+                with sqlite3.connect(self.auto_db) as db:
+                    db.execute('INSERT OR REPLACE INTO source_health VALUES (?,?,?,?)',(active,0,time.time()+7*86400,''))
                 self.after(500,self.auto_catalog_poll)
                 return
             failures=self.auto_catalog_record_health(active, str(payload) if kind in ('error','internal_error') else None, permanent=kind=='internal_error')
