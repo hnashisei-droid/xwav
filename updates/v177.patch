@@ -1,0 +1,21 @@
+--- a/XWAV_Windows.pyw
++++ b/XWAV_Windows.pyw
+@@ -27,1 +27,1 @@
+-APP_VERSION = 176
++APP_VERSION = 177
+@@ -13956,1 +13956,1 @@
+-                if db.execute("INSERT OR IGNORE INTO catalog_meta VALUES ('ehomd_priority_v131')").rowcount:
++                if db.execute("INSERT OR IGNORE INTO catalog_meta VALUES ('ehomd_priority_v177')").rowcount:
+@@ -13988,1 +13988,3 @@
+-                    if prior==(name,folder): continue
++                    if prior==(name,folder):
++                        existing=db.execute('SELECT name FROM entries WHERE source=? AND accession=?',(source,acc)).fetchone()
++                        if not existing or existing[0]==name: continue
+@@ -13992,1 +13994,6 @@
+-                        db.execute('UPDATE entries SET folder=? WHERE source=? AND accession=?',(folder,source,acc))
++                        previous=db.execute('SELECT name FROM entries WHERE source=? AND accession=?',(source,acc)).fetchone()[0]
++                        if previous!=name:
++                            db.execute('INSERT OR IGNORE INTO catalog_aliases VALUES (?,?,?,?)',(source,acc,previous,'historical-name'))
++                            if key(previous)==key(name) or db.execute('INSERT OR IGNORE INTO name_keys VALUES (?)',(key(name),)).rowcount:
++                                db.execute('UPDATE entries SET name=? WHERE source=? AND accession=?',(name,source,acc))
++                        db.execute('UPDATE entries SET folder=? WHERE source=? AND accession=?',(folder,source,acc))
