@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 155
+APP_VERSION = 156
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'  # 元アプリのデータは変更しない
@@ -15170,23 +15170,25 @@ class CloudDualApp(DualApp):
             try:
                 bases=['https://raw.githubusercontent.com/hnashisei-droid/xwav/main/','https://hnashisei-droid.github.io/xwav/']
                 def fresh(base,name,timeout):
-                    req=urllib.request.Request(base+name+('&' if '?' in name else '?')+'t='+str(time.time_ns()),headers={'Cache-Control':'no-cache, no-store','Pragma':'no-cache'})
+                    req=urllib.request.Request(base+name+('&' if '?' in name else '?')+'t='+str(time.time_ns()),headers={'Cache-Control':'no-cache, no-store','Pragma':'no-cache','User-Agent':'XWAV-Updater','Accept':'application/vnd.github.raw+json' if '/contents/' in base else 'application/json' if 'api.github.com' in base else '*/*'})
                     return urllib.request.urlopen(req,timeout=timeout)
                 def manifest(base):
-                    with fresh(base,'windows-version.json',15) as r: m=json.loads(r.read(16384))
+                    with fresh(base,'windows-version.json?ref=main' if '/contents/' in base else 'windows-version.json',15) as r: m=json.loads(r.read(16384))
                     if type(m['version']) is not int or m['file']!='XWAV_Windows.pyw' or not __import__('re').fullmatch('[a-f0-9]{64}',m['sha256']): raise ValueError('更新情報不正')
                     return m
+                sources=['https://api.github.com/repos/hnashisei-droid/xwav/contents/']+bases
                 errors=[]
                 for attempt in range(3):
                     try:
                         candidates=[]
-                        for base in bases:
+                        for base in sources:
                             try: candidates.append((manifest(base),base))
                             except Exception as exc: errors.append(str(exc))
                         if not candidates: raise ValueError('配信情報取得失敗')
-                        m,base=max(candidates,key=lambda x:x[0]['version'])
+                        m,source=max(candidates,key=lambda x:x[0]['version'])
+                        base=source if source in bases else bases[0]
                         if m['version']<=APP_VERSION:
-                            if base!=bases[0] and not any(b==bases[0] for _,b in candidates): raise ValueError('最新版確認不可')
+                            if not any(b in sources[:2] for _,b in candidates): raise ValueError('最新版確認不可')
                             q.put(('none',m['version'])); return
                         pinned=[]
                         try:
@@ -15203,7 +15205,12 @@ class CloudDualApp(DualApp):
                                 if len(data)>10000000 or hashlib.sha256(data).hexdigest()!=m['sha256']: raise ValueError('更新ファイル検証失敗')
                                 if not __import__('re').search(rb'^APP_VERSION\s*=\s*'+str(m['version']).encode()+rb'\s*$',data,__import__('re').M): raise ValueError('バージョン不一致')
                                 compile(data,m['file'],'exec')
-                                latest=manifest(bases[0])
+                                checks=[]
+                                for source in sources:
+                                    try: checks.append(manifest(source))
+                                    except Exception: pass
+                                if not checks: raise ValueError('配信情報再確認不可')
+                                latest=max(checks,key=lambda x:x['version'])
                                 if latest!=m: raise ValueError('配信更新中')
                                 q.put(('ok',(m,data))); return
                             except Exception as exc: errors.append(str(exc))
