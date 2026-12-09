@@ -1,0 +1,30 @@
+--- a/XWAV_Windows.pyw
++++ b/XWAV_Windows.pyw
+@@ -27,1 +27,1 @@
+-APP_VERSION = 156
++APP_VERSION = 157
+@@ -15226,1 +15226,3 @@
+-                if remote: self.cloud_status.set('遠隔更新：最新版' if kind=='none' else '遠隔更新失敗')
++                if remote:
++                    self.remote_result={'state':'current' if kind=='none' else 'error','targetVersion':value if kind=='none' else APP_VERSION,'detail':'' if kind=='none' else str(value)[:240]}
++                    self.cloud_status.set('遠隔更新：最新版' if kind=='none' else '遠隔更新失敗')
+@@ -15229,1 +15231,2 @@
+-            m,data=value
++            m,data=value
++            if remote: self.remote_result={'state':'installing','targetVersion':m['version'],'detail':''}
+@@ -15238,1 +15241,3 @@
+-                if remote: self.cloud_status.set('遠隔更新失敗: '+str(exc))
++                if remote:
++                    self.remote_result={'state':'error','targetVersion':APP_VERSION,'detail':str(exc)[:240]}
++                    self.cloud_status.set('遠隔更新失敗: '+str(exc))
+@@ -15369,1 +15374,5 @@
+-                    cmd=request(remote_url)
++                    cmd=request(remote_url)
++                    result=getattr(self,'remote_result',None)
++                    if result and remote_seen and isinstance(cmd,dict) and cmd.get('requestId')==remote_seen:
++                        request(remote_url,dict(result,resultId=remote_seen),method='PATCH')
++                        if getattr(self,'remote_result',None) is result: self.remote_result=None
+@@ -15372,1 +15381,2 @@
+-                        request(remote_url,{'ackId':remote_seen,'ackAt':now},method='PATCH')
++                        self.remote_result=None
++                        request(remote_url,{'ackId':remote_seen,'ackAt':now,'state':'checking','resultId':remote_seen,'startVersion':APP_VERSION,'detail':''},method='PATCH')
