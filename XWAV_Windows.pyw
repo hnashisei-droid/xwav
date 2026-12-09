@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 136
+APP_VERSION = 137
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'  # 元アプリのデータは変更しない
@@ -12872,6 +12872,18 @@ class DualApp(tk.Tk):
             for name in items:
                 if name.casefold() not in existing:
                     catalogs[2].setdefault(folder, []).append(name)
+                    existing.add(name.casefold())
+
+        # v137: reference labels for water and smartphone audio components.
+        for folder, items in {"自然水・水環境":["雨水","雪解け水","霧水","露水","河川水","湖沼水","池水","湿地水","湧水","伏流水","汽水","深層海水","沿岸海水","温泉水","鉱泉水","地熱水"],"温泉・水質分類":["単純温泉","塩化物泉","炭酸水素塩泉","硫酸塩泉","二酸化炭素泉","含鉄泉","酸性泉","含よう素泉","硫黄泉","放射能泉"],"水中懸濁物・付着物":["懸濁粘土粒子","懸濁シルト","コロイド状シリカ","コロイド状鉄酸化物","水中マイクロプラスチック","水中ナノプラスチック","珪藻殻","藻類由来多糖","水道管バイオフィルム","浴槽循環配管バイオフィルム","排水管バイオフィルム","貯水槽沈殿物"],"スマホ・音響部品":["スマートフォン受話スピーカー","スマートフォン下部スピーカー","マイクロスピーカーモジュール","音響チャンバー","背面空気室","音響ダクト","スピーカーグリル","音響ガスケット","振動板","ボイスコイル","磁気回路ヨーク","ポールピース","スピーカーフレーム","スピーカー端子","音響ダンパー","振動板エッジ"],"スマホ・スピーカー材料":["ポリエーテルエーテルケトン振動板","ポリエチレンテレフタレート振動板","ポリイミド振動板","液晶ポリマー振動板","熱可塑性ポリウレタンエッジ","シリコーンゴムエッジ","銅ボイスコイル線","銅被覆アルミニウム線","ポリアミドイミド絶縁皮膜","ネオジム鉄ホウ素磁石","サマリウムコバルト磁石","軟磁性鋼ヨーク","ニッケルめっき磁石","エポキシ系スピーカー接着剤","アクリル系スピーカー接着剤","ウレタン系スピーカー接着剤"],"スマホ・防水防塵音響材料":["延伸PTFE音響膜","疎水性音響メッシュ","撥油性音響膜","ポリエステル音響メッシュ","ナイロン音響メッシュ","ステンレス音響メッシュ","防水両面粘着テープ","発泡ポリウレタン音響シール","シリコーン音響シール","音響ベント膜"],"スマホ・音響回路":["クラスD音声アンプ","スマートアンプIC","スピーカー保護回路","音声DAC","音響用フレキシブル基板","スピーカー接点ばね","はんだ接合部","音響用積層セラミックコンデンサ"]}.items():
+            for name in items:
+                if name.casefold() not in existing:
+                    catalogs[2].setdefault(folder, []).append(name)
+                    existing.add(name.casefold())
+        for folder, items in {"水中微生物・藻類":["ミカヅキモ属","アオミドロ属","クロレラ属","クラミドモナス属","ナビクラ属","ニッチア属","アウラコセイラ属","ミクロキスティス属","ドリコスペルマム属","ユーグレナ属"]}.items():
+            for name in items:
+                if name.casefold() not in existing:
+                    catalogs[0].setdefault(folder, []).append(name)
                     existing.add(name.casefold())
 
         self.electrical_phenomena_reference = ['接触帯電', '摩擦帯電', '静電誘導', '静電気放電', '容量性結合', '変位電流', '電子伝導', 'イオン伝導', '表面漏れ電流', '接地による電荷緩和', '誘電分極', '電荷再分布']
