@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 156
+APP_VERSION = 157
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'  # 元アプリのデータは変更しない
@@ -15223,10 +15223,13 @@ class CloudDualApp(DualApp):
             except queue.Empty: self.after(200,poll); return
             self.update_running=False
             if kind!='ok':
-                if remote: self.cloud_status.set('遠隔更新：最新版' if kind=='none' else '遠隔更新失敗')
+                if remote:
+                    self.remote_result={'state':'current' if kind=='none' else 'error','targetVersion':value if kind=='none' else APP_VERSION,'detail':'' if kind=='none' else str(value)[:240]}
+                    self.cloud_status.set('遠隔更新：最新版' if kind=='none' else '遠隔更新失敗')
                 if manual: messagebox.showinfo('更新確認',f'現在 v{APP_VERSION} / 配信 v{value}：最新版です' if kind=='none' else '更新確認不可: '+value,parent=self)
                 return
             m,data=value
+            if remote: self.remote_result={'state':'installing','targetVersion':m['version'],'detail':''}
             if not remote and not messagebox.askyesno('XWAV更新',f"現在 v{APP_VERSION} / 配信 v{m['version']} へ更新してアプリを再起動しますか？旧版はバックアップします。",parent=self): return
             import shutil
             target=Path(__file__).resolve(); tmp=target.with_suffix('.update.tmp'); backup=target.with_suffix('.pyw.bak')
@@ -15235,7 +15238,9 @@ class CloudDualApp(DualApp):
                 self.restart_after_update()
 
             except Exception as exc:
-                if remote: self.cloud_status.set('遠隔更新失敗: '+str(exc))
+                if remote:
+                    self.remote_result={'state':'error','targetVersion':APP_VERSION,'detail':str(exc)[:240]}
+                    self.cloud_status.set('遠隔更新失敗: '+str(exc))
                 else: messagebox.showerror('更新失敗',str(exc),parent=self)
         threading.Thread(target=worker,daemon=True).start(); self.after(200,poll)
 
@@ -15367,9 +15372,14 @@ class CloudDualApp(DualApp):
                     if now-heartbeat>=15000:
                         request(remote_url,{'pcVersion':APP_VERSION,'heartbeat':now},method='PATCH'); heartbeat=now
                     cmd=request(remote_url)
+                    result=getattr(self,'remote_result',None)
+                    if result and remote_seen and isinstance(cmd,dict) and cmd.get('requestId')==remote_seen:
+                        request(remote_url,dict(result,resultId=remote_seen),method='PATCH')
+                        if getattr(self,'remote_result',None) is result: self.remote_result=None
                     if isinstance(cmd,dict) and isinstance(cmd.get('requestId'),str) and type(cmd.get('requestedAt')) is int and 0<=now-cmd['requestedAt']<=60000 and cmd['requestId']!=cmd.get('ackId') and cmd['requestId']!=remote_seen:
                         remote_seen=cmd['requestId']
-                        request(remote_url,{'ackId':remote_seen,'ackAt':now},method='PATCH')
+                        self.remote_result=None
+                        request(remote_url,{'ackId':remote_seen,'ackAt':now,'state':'checking','resultId':remote_seen,'startVersion':APP_VERSION,'detail':''},method='PATCH')
                         self.cloud_queue.put((stop,'remote_update',None))
                 except Exception: pass  # Remote control must not interrupt normal sync.
                 stop.wait(3)
