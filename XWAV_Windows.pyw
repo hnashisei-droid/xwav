@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 157
+APP_VERSION = 158
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'  # 元アプリのデータは変更しない
@@ -13013,6 +13013,13 @@ class DualApp(tk.Tk):
 
         # v153: foot anatomical coverage gap review.
         for folder, items in {"足部・筋細分":["短母趾屈筋内側頭","短母趾屈筋外側頭","母趾内転筋斜頭","母趾内転筋横頭","足底方形筋内側頭","足底方形筋外側頭","第1足底虫様筋","第2足底虫様筋","第3足底虫様筋","第4足底虫様筋","第1足背骨間筋","第2足背骨間筋","第3足背骨間筋","第4足背骨間筋","第1足底骨間筋","第2足底骨間筋","第3足底骨間筋"],"足部・靭帯細分":["背側踵立方靭帯","足底楔舟靭帯","背側楔舟靭帯","骨間楔状骨靭帯"],"足部・血管細分":["内側足底動脈浅枝","内側足底動脈深枝","外側足底動脈深枝","内側足根動脈","外側足根動脈","足底中足静脈","足底趾静脈"],"足部・神経細分":["内側足底神経筋枝","外側足底神経筋枝"]}.items():
+            for name in items:
+                if name.casefold() not in existing:
+                    catalogs[0].setdefault(folder, []).append(name)
+                    existing.add(name.casefold())
+
+        # v158: lower leg and ankle anatomical gap review.
+        for folder, items in {"下腿・筋腱細分":["腓腹筋腱膜","下腿前筋区画","下腿外側筋区画","下腿浅後筋区画","下腿深後筋区画"],"足関節・支持組織":["三角靭帯浅層","三角靭帯深層","脛腓骨間膜","足関節前方関節包","足関節後方関節包","アキレス腱後滑液包"],"下腿・血管細分":["前脛骨動脈筋枝","後脛骨動脈筋枝","腓骨動脈筋枝","腓骨動脈交通枝","前内果動脈","前外果動脈","腓腹動脈","膝窩動脈筋枝","下腿内側穿通静脈","下腿外側穿通静脈","下腿後面穿通静脈","足関節動脈網"],"下腿・リンパ管細分":["腓骨血管伴行リンパ管","小伏在静脈伴行浅リンパ管","大伏在静脈伴行下腿浅リンパ管","膝窩リンパ節輸入リンパ管","膝窩リンパ節輸出リンパ管"],"下腿・神経細分":["脛骨神経腓腹筋枝","脛骨神経ヒラメ筋枝","脛骨神経膝窩筋枝","脛骨神経後脛骨筋枝","脛骨神経長趾屈筋枝","脛骨神経長母趾屈筋枝","深腓骨神経前脛骨筋枝","深腓骨神経長趾伸筋枝","深腓骨神経長母趾伸筋枝","浅腓骨神経長腓骨筋枝","浅腓骨神経短腓骨筋枝","深腓骨神経内側終枝","深腓骨神経外側終枝"]}.items():
             for name in items:
                 if name.casefold() not in existing:
                     catalogs[0].setdefault(folder, []).append(name)
