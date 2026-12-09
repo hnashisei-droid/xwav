@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 176
+APP_VERSION = 177
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'  # 元アプリのデータは変更しない
@@ -13953,7 +13953,7 @@ class DualApp(tk.Tk):
             with sqlite3.connect(self.auto_db) as db:
                 db.execute('CREATE TABLE IF NOT EXISTS ehomd_state (id INTEGER PRIMARY KEY, etag TEXT, modified TEXT, interval INTEGER)')
                 old=db.execute('SELECT etag,modified,interval FROM ehomd_state WHERE id=1').fetchone()
-                if db.execute("INSERT OR IGNORE INTO catalog_meta VALUES ('ehomd_priority_v131')").rowcount:
+                if db.execute("INSERT OR IGNORE INTO catalog_meta VALUES ('ehomd_priority_v177')").rowcount:
                     db.execute('DELETE FROM ehomd_state')
                     old=None
             associations={}
@@ -13985,10 +13985,17 @@ class DualApp(tk.Tk):
                     db.execute("DELETE FROM catalog_aliases WHERE source=? AND accession=? AND language='ehomd-association'",(source,acc))
                     db.executemany('INSERT OR IGNORE INTO catalog_aliases VALUES (?,?,?,?)',[(source,acc,tag,'ehomd-association') for tag in associations.get(acc,[])]+[(source,acc,acc,'ehomd-association')])
                     prior=db.execute('SELECT name,folder FROM ehomd_seen WHERE accession=?',(acc,)).fetchone()
-                    if prior==(name,folder): continue
+                    if prior==(name,folder):
+                        existing=db.execute('SELECT name FROM entries WHERE source=? AND accession=?',(source,acc)).fetchone()
+                        if not existing or existing[0]==name: continue
                     changed+=1
                     db.execute('INSERT OR REPLACE INTO ehomd_seen VALUES (?,?,?)',(acc,name,folder))
                     if db.execute('SELECT 1 FROM entries WHERE source=? AND accession=?',(source,acc)).fetchone():
+                        previous=db.execute('SELECT name FROM entries WHERE source=? AND accession=?',(source,acc)).fetchone()[0]
+                        if previous!=name:
+                            db.execute('INSERT OR IGNORE INTO catalog_aliases VALUES (?,?,?,?)',(source,acc,previous,'historical-name'))
+                            if key(previous)==key(name) or db.execute('INSERT OR IGNORE INTO name_keys VALUES (?)',(key(name),)).rowcount:
+                                db.execute('UPDATE entries SET name=? WHERE source=? AND accession=?',(name,source,acc))
                         db.execute('UPDATE entries SET folder=? WHERE source=? AND accession=?',(folder,source,acc))
                         continue
                     if db.execute('INSERT OR IGNORE INTO name_keys VALUES (?)',(key(name),)).rowcount:
