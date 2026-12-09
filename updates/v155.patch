@@ -1,0 +1,17 @@
+--- a/XWAV_Windows.pyw
++++ b/XWAV_Windows.pyw
+@@ -27 +27 @@
+-APP_VERSION = 154
++APP_VERSION = 155
+@@ -15191 +15191,10 @@
+-                        for url in dict.fromkeys([base]+bases):
++                        pinned=[]
++                        try:
++                            api='https://api.github.com/repos/hnashisei-droid/xwav/'
++                            with fresh(api,'commits/main',10) as response: commit=json.loads(response.read(2000000))['sha']
++                            if not __import__('re').fullmatch('[a-f0-9]{40}',commit): raise ValueError('固定配信情報不正')
++                            fixed='https://raw.githubusercontent.com/hnashisei-droid/xwav/'+commit+'/'
++                            if manifest(fixed)!=m: raise ValueError('固定配信情報更新中')
++                            pinned.append(fixed)
++                        except Exception as exc: errors.append(str(exc))
++                        for url in dict.fromkeys(pinned+[base]+bases):
