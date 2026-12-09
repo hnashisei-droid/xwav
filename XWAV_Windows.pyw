@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 154
+APP_VERSION = 155
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'  # 元アプリのデータは変更しない
@@ -15188,7 +15188,16 @@ class CloudDualApp(DualApp):
                         if m['version']<=APP_VERSION:
                             if base!=bases[0] and not any(b==bases[0] for _,b in candidates): raise ValueError('最新版確認不可')
                             q.put(('none',m['version'])); return
-                        for url in dict.fromkeys([base]+bases):
+                        pinned=[]
+                        try:
+                            api='https://api.github.com/repos/hnashisei-droid/xwav/'
+                            with fresh(api,'commits/main',10) as response: commit=json.loads(response.read(2000000))['sha']
+                            if not __import__('re').fullmatch('[a-f0-9]{40}',commit): raise ValueError('固定配信情報不正')
+                            fixed='https://raw.githubusercontent.com/hnashisei-droid/xwav/'+commit+'/'
+                            if manifest(fixed)!=m: raise ValueError('固定配信情報更新中')
+                            pinned.append(fixed)
+                        except Exception as exc: errors.append(str(exc))
+                        for url in dict.fromkeys(pinned+[base]+bases):
                             try:
                                 with fresh(url,m['file']+'?v='+str(m['version'])+'&sha='+m['sha256'],30) as r: data=r.read(10000001)
                                 if len(data)>10000000 or hashlib.sha256(data).hexdigest()!=m['sha256']: raise ValueError('更新ファイル検証失敗')
