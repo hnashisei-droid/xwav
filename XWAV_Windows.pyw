@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 181
+APP_VERSION = 182
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'  # 元アプリのデータは変更しない
@@ -13126,6 +13126,19 @@ class DualApp(tk.Tk):
             for name in items:
                 if name.casefold() not in existing:
                     catalogs[2].setdefault(folder, []).append(name)
+                    existing.add(name.casefold())
+
+        # v182: blood constituents and tissue immune reference labels.
+        for folder, items in {"血液型・抗原抗体":["A型抗原","B型抗原","H抗原","RhD抗原","RhC抗原","Rhc抗原","RhE抗原","Rhe抗原","Kell抗原","Duffy抗原","Kidd抗原","MNS血液型抗原","Lewis血液型抗原","抗A抗体","抗B抗体","抗D抗体"],"血液・電解質と代謝物":["血中ナトリウムイオン","血中カリウムイオン","血中塩化物イオン","血中重炭酸イオン","血中イオン化カルシウム","血中マグネシウムイオン","血中無機リン酸","血糖","総ビリルビン","直接ビリルビン","間接ビリルビン"],"血液・ホルモン":["遊離トリヨードチロニン","遊離サイロキシン"],"血液・酵素と輸送成分":["アスパラギン酸アミノトランスフェラーゼ","アラニンアミノトランスフェラーゼ","乳酸脱水素酵素","クレアチンキナーゼ","アルカリホスファターゼ","γグルタミルトランスフェラーゼ","血清アミラーゼ","血清リパーゼ","血清コリンエステラーゼ","可溶性トランスフェリン受容体","レチノール結合タンパク質4","ビタミンD結合タンパク質","コルチコステロイド結合グロブリン","性ホルモン結合グロブリン","サイロキシン結合グロブリン"],"体液・血液関連":["乳び","血清遊離アミノ酸","血漿遊離脂肪酸","血漿リン脂質"]}.items():
+            for name in items:
+                if name.casefold() not in existing:
+                    catalogs[2].setdefault(folder, []).append(name)
+                    existing.add(name.casefold())
+
+        for folder, items in {"免疫・組織常在細胞":["脾臓赤脾髄マクロファージ","脾臓辺縁帯マクロファージ","腸管マクロファージ","心臓常在マクロファージ","腎臓常在マクロファージ","腹腔マクロファージ","腸管上皮内リンパ球","組織常在メモリーT細胞","自然リンパ球1型","自然リンパ球2型","自然リンパ球3型"]}.items():
+            for name in items:
+                if name.casefold() not in existing:
+                    catalogs[0].setdefault(folder, []).append(name)
                     existing.add(name.casefold())
 
         self.electrical_phenomena_reference = ['接触帯電', '摩擦帯電', '静電誘導', '静電気放電', '容量性結合', '変位電流', '電子伝導', 'イオン伝導', '表面漏れ電流', '接地による電荷緩和', '誘電分極', '電荷再分布']
