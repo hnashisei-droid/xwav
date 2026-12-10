@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 179
+APP_VERSION = 180
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'  # 元アプリのデータは変更しない
@@ -13100,6 +13100,19 @@ class DualApp(tk.Tk):
             for name in items:
                 if name.casefold() not in existing:
                     catalogs[2].setdefault(folder, []).append(name)
+                    existing.add(name.casefold())
+
+        # v180: saffron, vanilla and blood reference labels.
+        for folder, items in {"食品・香辛料と香料":["サフラン柱頭","サフラン粉末","サフラン抽出液","ピクロクロシン","サフラナール","バニラエッセンス","バニラエキストラクト","バニラオイル","バニラペースト","バニラ酸"],"血液・血漿タンパク質":["血清アルブミン","プロトロンビン","トランスサイレチン","免疫グロブリンG","免疫グロブリンA","免疫グロブリンM","免疫グロブリンE","免疫グロブリンD"],"血液・凝固線溶成分":["フォンヴィレブランド因子","Dダイマー"],"血液・赤血球成分":["ヘモグロビンA","ヘモグロビンA2","胎児ヘモグロビン","オキシヘモグロビン","デオキシヘモグロビン","メトヘモグロビン","ヘム","赤血球スペクトリン","赤血球アンキリン","バンド3タンパク質","グリコフォリンA","2,3-ビスホスホグリセリン酸"],"血液・補体と脂質":[]}.items():
+            for name in items:
+                if name.casefold() not in existing:
+                    catalogs[2].setdefault(folder, []).append(name)
+                    existing.add(name.casefold())
+
+        for folder, items in {"血液・血球と造血":["網状赤血球","骨髄系前駆細胞","リンパ系前駆細胞","赤芽球","前赤芽球","好塩基性赤芽球","多染性赤芽球","正染性赤芽球","骨髄芽球","前骨髄球","骨髄球","後骨髄球","桿状核好中球","分葉核好中球"],"血液・血球微細構造":["赤血球細胞膜","赤血球膜骨格","血小板α顆粒","血小板濃染顆粒","血小板開放小管系","血小板濃染小管系","好中球一次顆粒","好中球二次顆粒","好中球三次顆粒","好酸球特異顆粒","好塩基球顆粒"]}.items():
+            for name in items:
+                if name.casefold() not in existing:
+                    catalogs[0].setdefault(folder, []).append(name)
                     existing.add(name.casefold())
 
         self.electrical_phenomena_reference = ['接触帯電', '摩擦帯電', '静電誘導', '静電気放電', '容量性結合', '変位電流', '電子伝導', 'イオン伝導', '表面漏れ電流', '接地による電荷緩和', '誘電分極', '電荷再分布']
