@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 178
+APP_VERSION = 179
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'  # 元アプリのデータは変更しない
@@ -13090,6 +13090,13 @@ class DualApp(tk.Tk):
 
         # v178: glass, zirconia, diamond and graphite material reference labels.
         for folder, items in {"ガラス・ビーズ材料":["ガラスビーズ","ソーダ石灰ガラスビーズ","ホウケイ酸ガラスビーズ","石英ガラスビーズ","中実ガラスビーズ","ガラス粉砕ビーズ"],"ジルコニア・セラミックス":["二酸化ジルコニウム","ジルコニアビーズ","ジルコニアロッド","安定化ジルコニア","イットリア安定化ジルコニア","セリア安定化ジルコニア","マグネシア安定化ジルコニア","ジルコニア粉末","ジルコニア粉砕媒体"],"ダイヤモンド材料":["天然ダイヤモンド","人工ダイヤモンド","単結晶ダイヤモンド","多結晶ダイヤモンド","ダイヤモンド粉末","ナノダイヤモンド","CVDダイヤモンド","HPHTダイヤモンド","ダイヤモンド砥粒"],"黒鉛・炭素材料":["グラファイトロッド","黒鉛棒","炭素棒","黒鉛電極","等方性黒鉛","膨張黒鉛","人造黒鉛","黒鉛粉末","黒鉛板","黒鉛るつぼ"],"粉砕媒体・研磨材料":["アルミナビーズ","窒化ケイ素ビーズ","炭化ケイ素砥粒","炭化タングステンビーズ","ジルコンビーズ","セラミック粉砕ボール","ステンレス粉砕ボール"]}.items():
+            for name in items:
+                if name.casefold() not in existing:
+                    catalogs[2].setdefault(folder, []).append(name)
+                    existing.add(name.casefold())
+
+        # v179: coffee, spices, herbal teas and plant constituent references.
+        for folder, items in {"食品・コーヒー":["コーヒー豆","コーヒー粉末","コーヒーチェリー","コーヒー抽出液"],"食品・香辛料":["セイロンシナモン","カシア","シナモン樹皮","シナモン粉末","コリアンダー","バニラビーンズ","黒胡椒","白胡椒"],"食品・茶葉とハーブ":["バタフライピー","チョウマメ花","バタフライピー乾燥花","バタフライピー抽出液","ハイビスカスティー","ローズヒップ","カモミール","ルイボス","ペパーミント","スペアミント","レモンバーム","エルダーフラワー","烏龍茶","マテ茶","黒豆茶","ごぼう茶","菊花茶"],"食品・植物由来成分":["テルナチン","デルフィニジン","カフェイン","カフェストール","カーウェオール"]}.items():
             for name in items:
                 if name.casefold() not in existing:
                     catalogs[2].setdefault(folder, []).append(name)
