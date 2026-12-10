@@ -1,0 +1,34 @@
+--- a/XWAV_Windows.pyw
++++ b/XWAV_Windows.pyw
+@@ -27,1 +27,1 @@
+-APP_VERSION = 183
++APP_VERSION = 184
+@@ -11939,1 +11939,7 @@
+-        self.wave_details = self.normalize_wave_details(old.get('wave_details', {}))
++        self.wave_details = self.normalize_wave_details(old.get('wave_details', {}))
++        try:
++            detail_path = self.owner.path.with_name('wave_details_g%d.json' % (self.index+1))
++            if detail_path.exists():
++                self.wave_details = self.normalize_wave_details(json.loads(detail_path.read_text(encoding='utf-8')))
++        except (OSError, ValueError, TypeError):
++            pass
+@@ -12016,1 +12022,1 @@
+-        win.grab_set()
++        # Non-modal: never block the main window during background collection.
+@@ -12032,3 +12038,13 @@
+-            self.wave_details = self.normalize_wave_details({k:v.get() for k,v in fields.items()})
+-            self.apply_body()
+-            win.destroy()
++            next_details = self.normalize_wave_details({k:v.get() for k,v in fields.items()})
++            try:
++                detail_path = self.owner.path.with_name('wave_details_g%d.json' % (self.index+1))
++                detail_path.parent.mkdir(parents=True,exist_ok=True)
++                tmp = detail_path.with_suffix('.tmp')
++                tmp.write_text(json.dumps(next_details,ensure_ascii=False),encoding='utf-8')
++                os.replace(tmp,detail_path)
++            except OSError as exc:
++                messagebox.showerror('保存エラー',str(exc),parent=win)
++                return
++            self.wave_details = next_details
++            self.body_settings['wave_details'] = dict(next_details)
++            win.destroy()
