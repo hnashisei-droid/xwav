@@ -1,0 +1,66 @@
+--- a/XWAV_Windows.pyw
++++ b/XWAV_Windows.pyw
+@@ -27,1 +27,1 @@
+-APP_VERSION = 182
++APP_VERSION = 183
+@@ -11938,1 +11938,2 @@
+-        self.common_rates=dict(self.rate_defaults)
++        self.common_rates=dict(self.rate_defaults)
++        self.wave_details = self.normalize_wave_details(old.get('wave_details', {}))
+@@ -11946,1 +11947,2 @@
+-            if j!=2: entry.bind('<Return>',self.edit_rate_changed); entry.bind('<FocusOut>',self.edit_rate_changed)
++            if j!=2: entry.bind('<Return>',self.edit_rate_changed); entry.bind('<FocusOut>',self.edit_rate_changed)
++        ttk.Button(parent,text='波の詳細設定',command=self.open_wave_details).pack(fill='x',pady=1)
+@@ -11994,1 +11996,43 @@
+-    def material_snapshot(self):
++    WAVE_DETAILS = (('scattering','散乱率 (%)','0',0,100),('refraction','屈折角 (°)','0',-180,180),('diffraction','回折強度 (%)','0',0,100),('reemission','再放射率 (%)','0',0,100),('phase','位相変化 (°)','0',0,359),('resonance','共振倍率','1',0,None))
++
++    @classmethod
++    def normalize_wave_details(cls, values):
++        values = values if isinstance(values, dict) else {}
++        result = {}
++        for key, label, default, lo, hi in cls.WAVE_DETAILS:
++            try:
++                v = Decimal(str(values.get(key, default)))
++                if not v.is_finite() or v < lo or (hi is not None and v > hi):
++                    raise ValueError(label)
++                result[key] = str(v)
++            except (InvalidOperation, ValueError, TypeError):
++                result[key] = default
++        return result
++
++    def open_wave_details(self):
++        win = tk.Toplevel(self)
++        win.title(f'G{self.index+1} 波の詳細設定（仮想）')
++        win.transient(self.winfo_toplevel())
++        win.grab_set()
++        fields = {}
++        for i,(key,label,default,lo,hi) in enumerate(self.WAVE_DETAILS):
++            ttk.Label(win,text=label).grid(row=i,column=0,sticky='w',padx=8,pady=3)
++            fields[key] = tk.StringVar(value=self.wave_details[key])
++            ttk.Entry(win,textvariable=fields[key],width=18).grid(row=i,column=1,padx=8,pady=3)
++        ttk.Label(win,text='仮想パラメータの保存のみ。実測・音声出力には反映しません。',wraplength=320).grid(row=6,column=0,columnspan=2,padx=8,pady=5)
++        def save():
++            try:
++                for key,label,default,lo,hi in self.WAVE_DETAILS:
++                    v = Decimal(fields[key].get())
++                    if not v.is_finite() or v < lo or (hi is not None and v > hi):
++                        raise ValueError(label)
++            except (InvalidOperation, ValueError):
++                messagebox.showerror('入力エラー','設定範囲内の有限数を入力してください。',parent=win)
++                return
++            self.wave_details = self.normalize_wave_details({k:v.get() for k,v in fields.items()})
++            self.apply_body()
++            win.destroy()
++        ttk.Button(win,text='保存',command=save).grid(row=7,column=0,pady=8)
++        ttk.Button(win,text='初期値',command=lambda:[fields[k].set(d) for k,l,d,lo,hi in self.WAVE_DETAILS]).grid(row=7,column=1,pady=8)
++
++    def material_snapshot(self):
+@@ -12435,1 +12479,2 @@
+-            if True: self.body_settings.update(folders=self.folders,folder_map=self.folder_map,closed_folders=list(self.closed_folders),merge_aliases=dict(self.merge_aliases),folder_aliases=dict(self.folder_aliases))
++            if True: self.body_settings.update(folders=self.folders,folder_map=self.folder_map,closed_folders=list(self.closed_folders),merge_aliases=dict(self.merge_aliases),folder_aliases=dict(self.folder_aliases))
++            self.body_settings['wave_details']=dict(self.wave_details)
+@@ -13173,1 +13218,2 @@
+-            saved.append(dict(enabled=bool(prev.get('enabled',True)),disabled_materials=prev.get('disabled_materials',[]),materials=names,registration_order=names,folders=list(catalog),folder_map=mapping,closed_folders=list(dict.fromkeys(prev.get('closed_folders',list(catalog))+[f for f in catalog if f not in prev.get('folders',[])])),organ_expansion_v1=True,common_rates=rates,layers=[],merge_aliases=aliases,folder_aliases=folder_aliases))
++            saved.append(dict(enabled=bool(prev.get('enabled',True)),disabled_materials=prev.get('disabled_materials',[]),materials=names,registration_order=names,folders=list(catalog),folder_map=mapping,closed_folders=list(dict.fromkeys(prev.get('closed_folders',list(catalog))+[f for f in catalog if f not in prev.get('folders',[])])),organ_expansion_v1=True,common_rates=rates,layers=[],merge_aliases=aliases,folder_aliases=folder_aliases))
++            saved[-1]['wave_details']=prev.get('wave_details',{})
