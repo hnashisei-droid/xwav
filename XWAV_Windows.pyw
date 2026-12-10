@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 183
+APP_VERSION = 184
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'  # 元アプリのデータは変更しない
@@ -11937,6 +11937,12 @@ class MaterialGroupPanel(ttk.Frame):
         self.rate_defaults=normalize_material_rates(self.rate_defaults)
         self.common_rates=dict(self.rate_defaults)
         self.wave_details = self.normalize_wave_details(old.get('wave_details', {}))
+        try:
+            detail_path = self.owner.path.with_name('wave_details_g%d.json' % (self.index+1))
+            if detail_path.exists():
+                self.wave_details = self.normalize_wave_details(json.loads(detail_path.read_text(encoding='utf-8')))
+        except (OSError, ValueError, TypeError):
+            pass
         ttk.Checkbutton(parent,text=f'G{self.index+1} 全体を有効',variable=self.body_enabled,command=self.apply_body).pack(anchor='w',pady=1)
         ratebar=ttk.Frame(parent); ratebar.pack(fill='x')
         self.edit_rates={k:tk.StringVar(value=self.common_rates[k]) for k in ('transmission','absorption','reflection')}
@@ -12013,7 +12019,7 @@ class MaterialGroupPanel(ttk.Frame):
         win = tk.Toplevel(self)
         win.title(f'G{self.index+1} 波の詳細設定（仮想）')
         win.transient(self.winfo_toplevel())
-        win.grab_set()
+        # Non-modal: never block the main window during background collection.
         fields = {}
         for i,(key,label,default,lo,hi) in enumerate(self.WAVE_DETAILS):
             ttk.Label(win,text=label).grid(row=i,column=0,sticky='w',padx=8,pady=3)
@@ -12029,8 +12035,18 @@ class MaterialGroupPanel(ttk.Frame):
             except (InvalidOperation, ValueError):
                 messagebox.showerror('入力エラー','設定範囲内の有限数を入力してください。',parent=win)
                 return
-            self.wave_details = self.normalize_wave_details({k:v.get() for k,v in fields.items()})
-            self.apply_body()
+            next_details = self.normalize_wave_details({k:v.get() for k,v in fields.items()})
+            try:
+                detail_path = self.owner.path.with_name('wave_details_g%d.json' % (self.index+1))
+                detail_path.parent.mkdir(parents=True,exist_ok=True)
+                tmp = detail_path.with_suffix('.tmp')
+                tmp.write_text(json.dumps(next_details,ensure_ascii=False),encoding='utf-8')
+                os.replace(tmp,detail_path)
+            except OSError as exc:
+                messagebox.showerror('保存エラー',str(exc),parent=win)
+                return
+            self.wave_details = next_details
+            self.body_settings['wave_details'] = dict(next_details)
             win.destroy()
         ttk.Button(win,text='保存',command=save).grid(row=7,column=0,pady=8)
         ttk.Button(win,text='初期値',command=lambda:[fields[k].set(d) for k,l,d,lo,hi in self.WAVE_DETAILS]).grid(row=7,column=1,pady=8)
