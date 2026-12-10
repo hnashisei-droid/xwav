@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 184
+APP_VERSION = 185
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'  # 元アプリのデータは変更しない
@@ -12013,6 +12013,8 @@ class MaterialGroupPanel(ttk.Frame):
                 result[key] = str(v)
             except (InvalidOperation, ValueError, TypeError):
                 result[key] = default
+        mode = values.get('diffraction_mode','固定回折')
+        result['diffraction_mode'] = mode if mode in ('固定回折','広帯域・多尺度回折') else '固定回折'
         return result
 
     def open_wave_details(self):
@@ -12025,7 +12027,10 @@ class MaterialGroupPanel(ttk.Frame):
             ttk.Label(win,text=label).grid(row=i,column=0,sticky='w',padx=8,pady=3)
             fields[key] = tk.StringVar(value=self.wave_details[key])
             ttk.Entry(win,textvariable=fields[key],width=18).grid(row=i,column=1,padx=8,pady=3)
-        ttk.Label(win,text='仮想パラメータの保存のみ。実測・音声出力には反映しません。',wraplength=320).grid(row=6,column=0,columnspan=2,padx=8,pady=5)
+        mode = tk.StringVar(value=self.wave_details.get('diffraction_mode','固定回折'))
+        ttk.Label(win,text='回折方式').grid(row=6,column=0,sticky='w',padx=8)
+        ttk.Combobox(win,textvariable=mode,values=('固定回折','広帯域・多尺度回折'),state='readonly',width=22).grid(row=6,column=1,padx=8,pady=3)
+        ttk.Label(win,text='多尺度：1nm〜100mの代表寸法を等対数間隔で評価する仮想モデル。現在は方式の保存のみ。',wraplength=320).grid(row=7,column=0,columnspan=2,padx=8,pady=5)
         def save():
             try:
                 for key,label,default,lo,hi in self.WAVE_DETAILS:
@@ -12035,7 +12040,7 @@ class MaterialGroupPanel(ttk.Frame):
             except (InvalidOperation, ValueError):
                 messagebox.showerror('入力エラー','設定範囲内の有限数を入力してください。',parent=win)
                 return
-            next_details = self.normalize_wave_details({k:v.get() for k,v in fields.items()})
+            next_details = self.normalize_wave_details(dict({k:v.get() for k,v in fields.items()},diffraction_mode=mode.get()))
             try:
                 detail_path = self.owner.path.with_name('wave_details_g%d.json' % (self.index+1))
                 detail_path.parent.mkdir(parents=True,exist_ok=True)
@@ -12048,8 +12053,11 @@ class MaterialGroupPanel(ttk.Frame):
             self.wave_details = next_details
             self.body_settings['wave_details'] = dict(next_details)
             win.destroy()
-        ttk.Button(win,text='保存',command=save).grid(row=7,column=0,pady=8)
-        ttk.Button(win,text='初期値',command=lambda:[fields[k].set(d) for k,l,d,lo,hi in self.WAVE_DETAILS]).grid(row=7,column=1,pady=8)
+        ttk.Button(win,text='保存',command=save).grid(row=8,column=0,pady=8)
+        def reset():
+            for k,l,d,lo,hi in self.WAVE_DETAILS: fields[k].set(d)
+            mode.set('固定回折')
+        ttk.Button(win,text='初期値',command=reset).grid(row=8,column=1,pady=8)
 
     def material_snapshot(self):
         return {n:{'enabled':self.material_data[n]['enabled'],'rates':dict(self.common_rates if True else self.material_data[n]['rates'] if self.index==1 else {'transmission':'100','absorption':'0','reflection':'0'})} for n in self.material_names if n in self.material_data}
