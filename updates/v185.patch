@@ -1,0 +1,27 @@
+--- a/XWAV_Windows.pyw
++++ b/XWAV_Windows.pyw
+@@ -27,1 +27,1 @@
+-APP_VERSION = 184
++APP_VERSION = 185
+@@ -12016,1 +12016,3 @@
+-        return result
++        mode = values.get('diffraction_mode','固定回折')
++        result['diffraction_mode'] = mode if mode in ('固定回折','広帯域・多尺度回折') else '固定回折'
++        return result
+@@ -12028,1 +12030,4 @@
+-        ttk.Label(win,text='仮想パラメータの保存のみ。実測・音声出力には反映しません。',wraplength=320).grid(row=6,column=0,columnspan=2,padx=8,pady=5)
++        mode = tk.StringVar(value=self.wave_details.get('diffraction_mode','固定回折'))
++        ttk.Label(win,text='回折方式').grid(row=6,column=0,sticky='w',padx=8)
++        ttk.Combobox(win,textvariable=mode,values=('固定回折','広帯域・多尺度回折'),state='readonly',width=22).grid(row=6,column=1,padx=8,pady=3)
++        ttk.Label(win,text='多尺度：1nm〜100mの代表寸法を等対数間隔で評価する仮想モデル。現在は方式の保存のみ。',wraplength=320).grid(row=7,column=0,columnspan=2,padx=8,pady=5)
+@@ -12038,1 +12043,1 @@
+-            next_details = self.normalize_wave_details({k:v.get() for k,v in fields.items()})
++            next_details = self.normalize_wave_details(dict({k:v.get() for k,v in fields.items()},diffraction_mode=mode.get()))
+@@ -12051,2 +12056,5 @@
+-        ttk.Button(win,text='保存',command=save).grid(row=7,column=0,pady=8)
+-        ttk.Button(win,text='初期値',command=lambda:[fields[k].set(d) for k,l,d,lo,hi in self.WAVE_DETAILS]).grid(row=7,column=1,pady=8)
++        ttk.Button(win,text='保存',command=save).grid(row=8,column=0,pady=8)
++        def reset():
++            for k,l,d,lo,hi in self.WAVE_DETAILS: fields[k].set(d)
++            mode.set('固定回折')
++        ttk.Button(win,text='初期値',command=reset).grid(row=8,column=1,pady=8)
