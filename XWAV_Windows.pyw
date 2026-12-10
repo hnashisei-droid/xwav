@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 182
+APP_VERSION = 183
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'  # 元アプリのデータは変更しない
@@ -11936,6 +11936,7 @@ class MaterialGroupPanel(ttk.Frame):
         self.rate_defaults.update({k:str(v) for k,v in old.get('common_rates',{}).items() if k in self.rate_defaults})
         self.rate_defaults=normalize_material_rates(self.rate_defaults)
         self.common_rates=dict(self.rate_defaults)
+        self.wave_details = self.normalize_wave_details(old.get('wave_details', {}))
         ttk.Checkbutton(parent,text=f'G{self.index+1} 全体を有効',variable=self.body_enabled,command=self.apply_body).pack(anchor='w',pady=1)
         ratebar=ttk.Frame(parent); ratebar.pack(fill='x')
         self.edit_rates={k:tk.StringVar(value=self.common_rates[k]) for k in ('transmission','absorption','reflection')}
@@ -11944,6 +11945,7 @@ class MaterialGroupPanel(ttk.Frame):
             entry=ttk.Entry(ratebar,textvariable=self.edit_rates[k],width=6,state='readonly' if j==2 else 'normal')
             entry.grid(row=1,column=j,sticky='ew'); ratebar.columnconfigure(j,weight=1)
             if j!=2: entry.bind('<Return>',self.edit_rate_changed); entry.bind('<FocusOut>',self.edit_rate_changed)
+        ttk.Button(parent,text='波の詳細設定',command=self.open_wave_details).pack(fill='x',pady=1)
 
         controls=ttk.Frame(parent); controls.pack(fill='x',pady=1)
         self.material_count=tk.StringVar()
@@ -11990,6 +11992,48 @@ class MaterialGroupPanel(ttk.Frame):
         finally:
             self._initial_material_render=False
         self.apply_body()
+
+    WAVE_DETAILS = (('scattering','散乱率 (%)','0',0,100),('refraction','屈折角 (°)','0',-180,180),('diffraction','回折強度 (%)','0',0,100),('reemission','再放射率 (%)','0',0,100),('phase','位相変化 (°)','0',0,359),('resonance','共振倍率','1',0,None))
+
+    @classmethod
+    def normalize_wave_details(cls, values):
+        values = values if isinstance(values, dict) else {}
+        result = {}
+        for key, label, default, lo, hi in cls.WAVE_DETAILS:
+            try:
+                v = Decimal(str(values.get(key, default)))
+                if not v.is_finite() or v < lo or (hi is not None and v > hi):
+                    raise ValueError(label)
+                result[key] = str(v)
+            except (InvalidOperation, ValueError, TypeError):
+                result[key] = default
+        return result
+
+    def open_wave_details(self):
+        win = tk.Toplevel(self)
+        win.title(f'G{self.index+1} 波の詳細設定（仮想）')
+        win.transient(self.winfo_toplevel())
+        win.grab_set()
+        fields = {}
+        for i,(key,label,default,lo,hi) in enumerate(self.WAVE_DETAILS):
+            ttk.Label(win,text=label).grid(row=i,column=0,sticky='w',padx=8,pady=3)
+            fields[key] = tk.StringVar(value=self.wave_details[key])
+            ttk.Entry(win,textvariable=fields[key],width=18).grid(row=i,column=1,padx=8,pady=3)
+        ttk.Label(win,text='仮想パラメータの保存のみ。実測・音声出力には反映しません。',wraplength=320).grid(row=6,column=0,columnspan=2,padx=8,pady=5)
+        def save():
+            try:
+                for key,label,default,lo,hi in self.WAVE_DETAILS:
+                    v = Decimal(fields[key].get())
+                    if not v.is_finite() or v < lo or (hi is not None and v > hi):
+                        raise ValueError(label)
+            except (InvalidOperation, ValueError):
+                messagebox.showerror('入力エラー','設定範囲内の有限数を入力してください。',parent=win)
+                return
+            self.wave_details = self.normalize_wave_details({k:v.get() for k,v in fields.items()})
+            self.apply_body()
+            win.destroy()
+        ttk.Button(win,text='保存',command=save).grid(row=7,column=0,pady=8)
+        ttk.Button(win,text='初期値',command=lambda:[fields[k].set(d) for k,l,d,lo,hi in self.WAVE_DETAILS]).grid(row=7,column=1,pady=8)
 
     def material_snapshot(self):
         return {n:{'enabled':self.material_data[n]['enabled'],'rates':dict(self.common_rates if True else self.material_data[n]['rates'] if self.index==1 else {'transmission':'100','absorption':'0','reflection':'0'})} for n in self.material_names if n in self.material_data}
@@ -12433,6 +12477,7 @@ class MaterialGroupPanel(ttk.Frame):
             names=[name for name in self.material_names if name in self.material_data]
             self.body_settings={'disabled_materials':[],'enabled':bool(self.body_enabled.get()),'layers':[],'materials':list(self.material_names),'registration_order':list(self.material_registration),'model':'group_rates','organ_expansion_v1':True,'common_rates':dict(self.common_rates) if True else {}}
             if True: self.body_settings.update(folders=self.folders,folder_map=self.folder_map,closed_folders=list(self.closed_folders),merge_aliases=dict(self.merge_aliases),folder_aliases=dict(self.folder_aliases))
+            self.body_settings['wave_details']=dict(self.wave_details)
             self.persist()
             self.body_result.set(f'有効 {len(names) if self.body_enabled.get() else 0}/{len(names)}件：'+('透過/吸収/反射 '+ '/'.join(self.common_rates.values())+'%' if self.body_enabled.get() else 'グループOFF'))
         except (ValueError,TypeError,OSError,OverflowError): self.body_result.set('設定または保存を確認してください')
@@ -13171,6 +13216,7 @@ class DualApp(tk.Tk):
             catalog=dict.fromkeys(mapping.values())
             rates=prev.get('common_rates',{'transmission':'100','absorption':'0','reflection':'0'}) if i!=2 or old.get('materials_catalog_v3') else {'transmission':'100','absorption':'0','reflection':'0'}
             saved.append(dict(enabled=bool(prev.get('enabled',True)),disabled_materials=prev.get('disabled_materials',[]),materials=names,registration_order=names,folders=list(catalog),folder_map=mapping,closed_folders=list(dict.fromkeys(prev.get('closed_folders',list(catalog))+[f for f in catalog if f not in prev.get('folders',[])])),organ_expansion_v1=True,common_rates=rates,layers=[],merge_aliases=aliases,folder_aliases=folder_aliases))
+            saved[-1]['wave_details']=prev.get('wave_details',{})
         self.anatomy22_initialized=True
         self.material_group_states=saved
         self.material_panels=[]
