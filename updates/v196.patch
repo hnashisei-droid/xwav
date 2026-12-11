@@ -1,0 +1,56 @@
+diff --git a/XWAV_Windows.pyw b/XWAV_Windows.pyw
+index 8dc7c9f..eb24d3b 100644
+--- a/XWAV_Windows.pyw
++++ b/XWAV_Windows.pyw
+@@ -27 +27 @@ from pathlib import Path
+-APP_VERSION = 195
++APP_VERSION = 196
+@@ -188 +188,2 @@ FIXED_BIT_INDEX = '0'
+-REGISTERED_RESONANCE = {'enabled': True, 'mode': 'registered'}
++def registered_resonance_enabled(settings):
++    return not (isinstance(settings, dict) and settings.get('mode') == 'registered' and settings.get('enabled') is False)
+@@ -10989,0 +10991 @@ class App(ttk.Frame):
++        self.resonance_enabled = tk.BooleanVar(value=registered_resonance_enabled(state.get('resonance')))
+@@ -11018,0 +11021,2 @@ class App(ttk.Frame):
++        ttk.Checkbutton(self.coordinator.resonance_controls, text='仮想共鳴', variable=self.resonance_enabled,
++                        command=self.save_frequency_selection).pack(side='left', padx=(0, 5))
+@@ -11022 +11026 @@ class App(ttk.Frame):
+-            ttk.Checkbutton(wait_bar, text=name, variable=var, command=self.save_wave_selection).grid(
++            ttk.Checkbutton(wait_bar, text=name, variable=var, command=self.save_frequency_selection).grid(
+@@ -11111 +11115 @@ class App(ttk.Frame):
+-            harmonic_step=self.harmonics['step'], resonance=dict(REGISTERED_RESONANCE),
++            harmonic_step=self.harmonics['step'], resonance=self.resonance_settings(),
+@@ -11114,0 +11119,3 @@ class App(ttk.Frame):
++    def resonance_settings(self):
++        return {'enabled': self.resonance_enabled.get(), 'mode': 'registered'}
++
+@@ -11118 +11125 @@ class App(ttk.Frame):
+-    def save_wave_selection(self):
++    def save_frequency_selection(self):
+@@ -11204,3 +11211,9 @@ class App(ttk.Frame):
+-        self.tree.configure(displaycolumns=('number','band','hz','wave','state','resonance'))
+-        targets = sum(len(self.signs(name)) for name in self.active if name != STATIC_BAND) if waves else 0
+-        self.coordinator.resonance_summary.set(f'仮想共鳴：登録済み全帯域（{targets:,} 帯域・符号）')
++        resonance = self.resonance_enabled.get()
++        columns = ('number', 'band', 'hz', 'wave', 'state')
++        if resonance:
++            columns += ('resonance',)
++            targets = sum(len(self.signs(name)) for name in self.active if name != STATIC_BAND) if waves else 0
++            self.coordinator.resonance_summary.set(f'ON：登録済み全帯域（{targets:,} 帯域・符号）')
++        else:
++            self.coordinator.resonance_summary.set('OFF')
++        self.tree.configure(displaycolumns=columns)
+@@ -11235 +11248 @@ class App(ttk.Frame):
+-                response = '100.00%'
++                response = '100.00%' if resonance else '—'
+@@ -12238,0 +12252,2 @@ class DualApp(tk.Tk):
++        self.resonance_controls = ttk.Frame(top)
++        self.resonance_controls.pack(anchor='w')
+@@ -12240 +12255 @@ class DualApp(tk.Tk):
+-        ttk.Label(top, textvariable=self.resonance_summary).pack(anchor='w')
++        ttk.Label(self.resonance_controls, textvariable=self.resonance_summary).pack(side='right')
+@@ -15203 +15218 @@ class CloudDualApp(DualApp):
+-                 continuous=True, harmonics=dict(g.harmonics), resonance=dict(REGISTERED_RESONANCE))
++                 continuous=True, harmonics=dict(g.harmonics), resonance=g.resonance_settings())
+@@ -15241,0 +15257 @@ class CloudDualApp(DualApp):
++        g.resonance_enabled.set(registered_resonance_enabled(f.get('resonance')))

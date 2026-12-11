@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 195
+APP_VERSION = 196
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'  # 元アプリのデータは変更しない
@@ -185,7 +185,8 @@ def registered_signs(name, modes):
 
 
 FIXED_BIT_INDEX = '0'
-REGISTERED_RESONANCE = {'enabled': True, 'mode': 'registered'}
+def registered_resonance_enabled(settings):
+    return not (isinstance(settings, dict) and settings.get('mode') == 'registered' and settings.get('enabled') is False)
 
 
 def band_ticks(v):
@@ -10987,6 +10988,7 @@ class App(ttk.Frame):
         self.coordinator = coordinator
         # self.title('XWAV DEPTH・可変分割・基本24波形・仮想待機')
         self.state_data = state
+        self.resonance_enabled = tk.BooleanVar(value=registered_resonance_enabled(state.get('resonance')))
         self.state_data.pop('wave_growth_level', None)
         self.active = {name for name in state.get('active', ()) if name in BAND_NAMES}
         self.band_signs = dict(state.get('band_signs', {}))
@@ -11016,10 +11018,12 @@ class App(ttk.Frame):
     def _make_ui(self):
         root = ttk.Frame(self, padding=5)
         root.pack(fill='both', expand=True)
+        ttk.Checkbutton(self.coordinator.resonance_controls, text='仮想共鳴', variable=self.resonance_enabled,
+                        command=self.save_frequency_selection).pack(side='left', padx=(0, 5))
         wait_bar = ttk.LabelFrame(root, text='波形', padding=3)
         wait_bar.pack(fill='x', pady=2)
         for i, (name, var) in enumerate(self.basic_wave_vars.items()):
-            ttk.Checkbutton(wait_bar, text=name, variable=var, command=self.save_wave_selection).grid(
+            ttk.Checkbutton(wait_bar, text=name, variable=var, command=self.save_frequency_selection).grid(
                 row=i//2, column=i%2, sticky='w', padx=3)
 
 
@@ -11108,14 +11112,17 @@ class App(ttk.Frame):
             band_signs={name: SIGN_MODE[self.signs(name)] for name in self.active if name != STATIC_BAND},
             bit_index_expression=FIXED_BIT_INDEX,
             harmonic_enabled=self.harmonics['enabled'], harmonic_count=self.harmonics['count'],
-            harmonic_step=self.harmonics['step'], resonance=dict(REGISTERED_RESONANCE),
+            harmonic_step=self.harmonics['step'], resonance=self.resonance_settings(),
         )
         self.coordinator.persist()
+
+    def resonance_settings(self):
+        return {'enabled': self.resonance_enabled.get(), 'mode': 'registered'}
 
     def selected_waves(self):
         return tuple(name for name, var in self.basic_wave_vars.items() if var.get())
 
-    def save_wave_selection(self):
+    def save_frequency_selection(self):
         try:
             self.save()
         except (ValueError, OSError) as exc:
@@ -11201,9 +11208,15 @@ class App(ttk.Frame):
     def refresh(self):
         self.coordinator.refresh_shared()
         waves = self.selected_waves()
-        self.tree.configure(displaycolumns=('number','band','hz','wave','state','resonance'))
-        targets = sum(len(self.signs(name)) for name in self.active if name != STATIC_BAND) if waves else 0
-        self.coordinator.resonance_summary.set(f'仮想共鳴：登録済み全帯域（{targets:,} 帯域・符号）')
+        resonance = self.resonance_enabled.get()
+        columns = ('number', 'band', 'hz', 'wave', 'state')
+        if resonance:
+            columns += ('resonance',)
+            targets = sum(len(self.signs(name)) for name in self.active if name != STATIC_BAND) if waves else 0
+            self.coordinator.resonance_summary.set(f'ON：登録済み全帯域（{targets:,} 帯域・符号）')
+        else:
+            self.coordinator.resonance_summary.set('OFF')
+        self.tree.configure(displaycolumns=columns)
         scope = self.scope.get()
         intervals = [(band, sign) for band in BANDS
                      if scope in ('すべて', band[0], band[1]) and (waves or band[1] == STATIC_BAND)
@@ -11232,7 +11245,7 @@ class App(ttk.Frame):
                     hz = ('[' if lo else '(') + f'{lower}, {upper}) Hz'
                 wave = ' / '.join(waves)
                 state = self.harmonic_description() if self.harmonics['enabled'] else '連続区間'
-                response = '100.00%'
+                response = '100.00%' if resonance else '—'
             self.tree.insert('', 'end', values=(i, name, hz, wave, state, response), tags=('pos',))
         self.page_info.set(f'連続区間：{count}件 ｜ ページ {self.page+1}/{pages}')
 
@@ -12236,8 +12249,10 @@ class DualApp(tk.Tk):
         tabs.add(body_tab,text='透過設定'); tabs.add(frequency_tab,text='周波数・波形設定'); tabs.select(frequency_tab)
         top=ttk.Frame(frequency_tab,padding=3); top.pack(fill='x')
         ttk.Label(top, text='BIT指数：0（固定）').pack(anchor='w')
+        self.resonance_controls = ttk.Frame(top)
+        self.resonance_controls.pack(anchor='w')
         self.resonance_summary = tk.StringVar()
-        ttk.Label(top, textvariable=self.resonance_summary).pack(anchor='w')
+        ttk.Label(self.resonance_controls, textvariable=self.resonance_summary).pack(side='right')
         main=ttk.Panedwindow(frequency_tab,orient='horizontal'); main.pack(fill='both',expand=True)
         shared=ttk.Frame(main,padding=2); main.add(shared,weight=2)
         side=ttk.Frame(main,padding=2); main.add(side,weight=3)
@@ -15200,7 +15215,7 @@ class CloudDualApp(DualApp):
         waves = list(g.selected_waves())
         f = dict(bit=FIXED_BIT_INDEX, bands=[b[1] for b in BANDS if b[1] in g.active],
                  basic_waves=waves, waves=[name for name in waves if name in BASIC_WAVES], composite=[], modes=[n for n,v in self.sound_mode_vars.items() if v.get()],
-                 continuous=True, harmonics=dict(g.harmonics), resonance=dict(REGISTERED_RESONANCE))
+                 continuous=True, harmonics=dict(g.harmonics), resonance=g.resonance_settings())
         f['band_signs'] = {name: SIGN_MODE[g.signs(name)] for name in f['bands'] if name != STATIC_BAND}
         def num(x):
             v=float(x); return int(v) if v.is_integer() else v
@@ -15239,6 +15254,7 @@ class CloudDualApp(DualApp):
             checked.append(normalize_material_rates(r))
         g = self.groups[0]
         g.active = set(bands)
+        g.resonance_enabled.set(registered_resonance_enabled(f.get('resonance')))
         g.band_signs = bands
         if waves is not None:
             for name, var in g.basic_wave_vars.items():
