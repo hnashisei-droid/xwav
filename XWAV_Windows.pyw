@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 185
+APP_VERSION = 186
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'  # 元アプリのデータは変更しない
@@ -199,6 +199,12 @@ def rebuild_parents():
         return [row for i in range(n) for row in expand((group,f'{name} / {i+1:03d}of{n}',edges[i],edges[i+1]),((name,i,n),)+chain)]
     ORIGINAL_BANDS[:]=[row for b in BASE_PARENTS for row in expand(b)]
 
+def normalize_parts(parts):
+    return {name: min(10000, max(1, parts.get(name, 1)))
+            if type(parts.get(name)) is int and hi is not None and name != '静的 0Hz' else 1
+            for _, name, _, hi in BASE_PARENTS}
+
+
 def build_bands(parts):
     rows, parents = [], {}
     for group, name, lo, hi in ORIGINAL_BANDS:
@@ -263,6 +269,15 @@ def remap_labels(old_labels):
             if candidate in old_labels: return candidate
         return None
     return match
+
+BAND_SIGNS = {'正のみ': (1,), '負のみ': (-1,), '両方': (1, -1)}
+SIGN_MODE = {signs: mode for mode, signs in BAND_SIGNS.items()}
+STATIC_BAND = '静的 0Hz'
+
+
+def registered_signs(name, modes):
+    return (1,) if name == STATIC_BAND else BAND_SIGNS.get(modes.get(name), (1, -1))
+
 
 def band_ticks(v):
     return int(v*SCALE)
@@ -713,9 +728,10 @@ def validate_amplitude(raw):
 
 
 def format_hz(ticks):
-    if ticks.bit_length()>12000:
-        exponent=round((ticks.bit_length()-1)*0.3010299956639812)-100
-        return f'約10^{exponent}（桁概算）'
+    whole_hz = abs(ticks) // SCALE
+    if whole_hz.bit_length() > 330:
+        exponent = len(str(whole_hz)) - 1
+        return f'約{"-" if ticks < 0 else ""}10^{exponent}（桁概算）'
     rendered = compact_fixed(ticks)
     return rendered if '10^-' in rendered or '…' in rendered else (f'{int(rendered):,}' if rendered.lstrip('-').isdigit() else rendered)
 
@@ -11051,11 +11067,9 @@ class App(ttk.Frame):
             self.parent_members[BAND_PARENT[b[1]]].append(b[1])
         match_active = remap_labels(saved_active)
         self.active = {b[1] for b in BANDS if match_active(b[1])}
-        old_mode = '両方'
         saved_signs = self.state_data.get('band_signs', {})
         match_signs = remap_labels(saved_signs)
-        self.band_signs = {b[1]: saved_signs.get(match_signs(b[1]), old_mode) for b in BANDS}
-        self.band_signs['静的 0Hz'] = '両方'
+        self.band_signs = {b[1]: saved_signs.get(match_signs(b[1]), '両方') for b in BANDS}
         self.page = 0
         self.symbolic_step = symbolic_tiny_step(self.state_data.get('frequency_step_hz', ''))
         self.symbolic_angle = symbolic_tiny_step(self.state_data.get('angle_step_degrees', ''))
@@ -11071,13 +11085,13 @@ class App(ttk.Frame):
             self.angle_step = validate_angle_step(str(self.state_data.get('angle_step_degrees', '1')))
         except ValueError:
             self.angle_step = ANGLE_SCALE
-        self.harmonic_enabled = tk.BooleanVar(value=False)
-        self.harmonic_count_var = tk.StringVar(value='1')
-        self.harmonic_step_var = tk.StringVar(value='1')
-        self.harmonic_count = '1'
-        self.harmonic_step = '1'
-        self.spatial = {'enabled':False}
-        self.angle_enabled = tk.BooleanVar(value=False)
+        self.harmonic_enabled = tk.BooleanVar(value=bool(state.get('harmonic_enabled', False)))
+        self.harmonic_count = state.get('harmonic_count', '1')
+        self.harmonic_step = state.get('harmonic_step', '1')
+        self.harmonic_count_var = tk.StringVar(value=self.harmonic_count)
+        self.harmonic_step_var = tk.StringVar(value=self.harmonic_step)
+        self.spatial = state.get('spatial_settings') or {'enabled': False}
+        self.angle_enabled = tk.BooleanVar(value=bool(state.get('angle_enabled', False)))
         self.angle_var = tk.StringVar(value=self.symbolic_angle or storage_fixed(self.angle_step))
         self.phase_count, self.az_count, self.elev_interior, self.direction_count = angle_counts(self.angle_step)
         self.combinations = self.phase_count if self.angle_enabled.get() else 1
@@ -11149,6 +11163,7 @@ class App(ttk.Frame):
         stepbar.pack(fill='x', pady=1)
         ttk.Label(stepbar, text='周波数登録方式：上部で選択').pack(side='left')
         self.step_info = tk.StringVar(value='1 Hz')
+        ttk.Button(stepbar, text='位相・空間・高調波', command=self.open_waiting_options).pack(side='left', padx=4)
 
         info = ttk.LabelFrame(root, text='現在の設定情報', padding=2)
         info.pack(fill='x', pady=1)
@@ -11298,6 +11313,34 @@ class App(ttk.Frame):
         except (ValueError, OSError) as exc:
             messagebox.showerror('巨大化エラー', str(exc))
 
+    def open_waiting_options(self):
+        win = tk.Toplevel(self)
+        win.title('仮想待機設定')
+        win.transient(self.winfo_toplevel())
+        win.grab_set()
+        phase = ttk.Frame(win, padding=4)
+        phase.pack(fill='x')
+        ttk.Checkbutton(phase, text='位相を登録', variable=self.angle_enabled,
+                        command=self.toggle_angle).pack(side='left')
+        self.angle_entry = ttk.Entry(phase, textvariable=self.angle_var, width=12)
+        self.angle_entry.pack(side='left', padx=4)
+        self.angle_apply_button = ttk.Button(phase, text='位相刻み（°）を保存', command=self.apply_angle_step)
+        self.angle_apply_button.pack(side='left')
+        self.update_angle_controls()
+        self.make_spatial_panel(win)
+        harmonics = ttk.Frame(win, padding=4)
+        harmonics.pack(fill='x')
+        ttk.Checkbutton(harmonics, text='高調波を登録', variable=self.harmonic_enabled,
+                        command=self.toggle_harmonics).pack(side='left')
+        for label, variable in (('最大次数', self.harmonic_count_var), ('次数刻み', self.harmonic_step_var)):
+            ttk.Label(harmonics, text=label).pack(side='left', padx=4)
+            ttk.Entry(harmonics, textvariable=variable, width=10).pack(side='left')
+        ttk.Button(harmonics, text='保存', command=self.apply_harmonics).pack(side='left', padx=4)
+
+    def toggle_harmonics(self):
+        self.save()
+        self.reset_page()
+
     def apply_harmonics(self):
         try:
             count = validate_registration_multiplier(self.harmonic_count_var.get())
@@ -11445,19 +11488,20 @@ class App(ttk.Frame):
     def edit_band_parts(self):
         win = tk.Toplevel(self); win.title('帯域別分割数設定'); win.transient(self.winfo_toplevel()); win.grab_set()
         variables = {}
-        for i, (_, name, _, _) in enumerate(ORIGINAL_BANDS):
+        for i, (_, name, _, hi) in enumerate(ORIGINAL_BANDS):
             col = (i//17)*2; row = i%17+1
             ttk.Label(win,text=name).grid(row=row,column=col,sticky='w',padx=4)
             v = tk.StringVar(value=str(1 if i==0 else self.band_parts.get(name,13)))
             variables[name]=v
-            ttk.Spinbox(win,from_=1,to=10000,textvariable=v,width=6,state='disabled' if i==0 else 'normal').grid(row=row,column=col+1,padx=4)
+            ttk.Spinbox(win,from_=1,to=10000,textvariable=v,width=6,state='disabled' if i==0 or hi is None else 'normal').grid(row=row,column=col+1,padx=4)
         all_v=tk.StringVar(value='13')
         bar=ttk.Frame(win); bar.grid(row=0,column=0,columnspan=4,sticky='w')
         ttk.Label(bar,text='一括分割数 (1～10000)').pack(side='left')
         ttk.Entry(bar,textvariable=all_v,width=6).pack(side='left')
         def fill():
-            for name,v in variables.items():
-                if name!='静的 0Hz': v.set(all_v.get())
+            for _, name, _, hi in ORIGINAL_BANDS:
+                if name != STATIC_BAND and hi is not None:
+                    variables[name].set(all_v.get())
         ttk.Button(bar,text='一括入力',command=fill).pack(side='left')
         def apply():
             try:
@@ -11471,11 +11515,31 @@ class App(ttk.Frame):
         ttk.Button(win,text='キャンセル',command=win.destroy).grid(row=18,column=3)
 
     def sync_parts(self, parts):
-        old_active=self.active.copy(); old_signs=self.band_signs.copy()
-        self.band_parts=dict(parts)
-        match_active=remap_labels(old_active); match_signs=remap_labels(old_signs)
-        self.active={b[1] for b in BANDS if match_active(b[1])}
-        self.band_signs={b[1]:old_signs.get(match_signs(b[1]),'両方') for b in BANDS}
+        old_active = self.active
+        old_signs = self.band_signs
+        old_parts = self.band_parts
+        self.band_parts = dict(parts)
+        match_active = remap_labels(old_active)
+        self.active = set()
+        self.band_signs = {}
+        for _, name, _, _ in BANDS:
+            parent = BAND_PARENT[name]
+            old_n, new_n = old_parts.get(parent, 1), parts.get(parent, 1)
+            if old_n <= 1 or old_n == new_n:
+                source = match_active(name)
+                if source:
+                    self.set_signs(name, registered_signs(source, old_signs))
+                continue
+            # Preserve every sign whose old sub-band overlaps the new sub-band.
+            i = int(name.rsplit(' [', 1)[1].split('/')[0]) - 1 if new_n > 1 else 0
+            first = i * old_n // new_n
+            end = ((i + 1) * old_n + new_n - 1) // new_n
+            signs = set()
+            for j in range(first, end):
+                source = f'{parent} [{j+1}/{old_n}]'
+                if source in old_active:
+                    signs.update(registered_signs(source, old_signs))
+            self.set_signs(name, signs)
         self.parent_members = {b[1]: [] for b in ORIGINAL_BANDS}
         for b in BANDS:
             self.parent_members[BAND_PARENT[b[1]]].append(b[1])
@@ -11635,11 +11699,26 @@ class App(ttk.Frame):
         result.symbolic_models = tuple(n for n,v in self.coordinator.special_wave_vars.items() if n not in ("波形なし","波形指定なし") and v.get())
         return result
 
+    def signs(self, name):
+        return registered_signs(name, self.band_signs) if name in self.active else ()
+
+    def set_signs(self, name, signs):
+        ordered = tuple(sign for sign in (1, -1) if sign in signs)
+        if ordered:
+            self.active.add(name)
+            if name != STATIC_BAND:
+                self.band_signs[name] = SIGN_MODE[ordered]
+        else:
+            self.active.discard(name)
+
     def ranges(self):
         selected = self.scope.get()
-        return [(b, band_count(b, self.step), (1 if b[1] == '静的 0Hz' else self.combinations * self.effective_waves().count()))
+        wave_count = self.effective_waves().count()
+        return [(b, band_count(b, self.step), 1 if b[1] == STATIC_BAND else self.combinations * wave_count, signs)
                 for b in reversed(BANDS)
-                if b[3] is not None and b[1] in self.active and (self.effective_waves().count() or b[1] == '静的 0Hz') and selected in ('すべて', b[0], b[1])]
+                if b[3] is not None and selected in ('すべて', b[0], b[1])
+                and (wave_count or b[1] == STATIC_BAND)
+                and (signs := self.signs(b[1]))]
 
     def copy_symbolic_total(self):
         value = self.symbolic_total([b for b in BANDS if b[1] in self.active and self.scope.get() in ('すべて', b[0], b[1])])
@@ -11651,6 +11730,8 @@ class App(ttk.Frame):
         """Formal cardinality expression; preview limits never enter this total."""
         if not self.effective_waves().count(): return '1' if any(b[1] == '静的 0Hz' for b in bands) else '0'
         w = '(' + self.effective_waves().expression() + ')'
+        if self.harmonic_enabled.get():
+            w += f'×(1+floor(({self.harmonic_count}−1)/({self.harmonic_step})))'
         step = self.symbolic_step or storage_fixed(self.step)
         if self.spatial.get('enabled'):
             angle = spatial_direction_expression(self.spatial) + '×' + str(len(self.spatial['shapes']))
@@ -11670,7 +11751,7 @@ class App(ttk.Frame):
                 n = f'(ceil({band_text(b[3])}/({step}))−{lo})'
             else:
                 n = str(band_count(b, self.step))
-            terms.append(n)
+            terms.append('2×'+n if len(self.signs(b[1])) == 2 else n)
         static = '静的 0Hz' in [b[1] for b in bands]
         dynamic = [t for b,t in zip(bands,terms) if b[1] != '静的 0Hz']
         parts = (['1'] if static else []) + ([w+'×('+ '+'.join(dynamic)+')×('+angle+')'] if dynamic else [])
@@ -11694,14 +11775,28 @@ class App(ttk.Frame):
 
     def refresh(self):
         self.coordinator.refresh_shared()
+        columns = ['number', 'band', 'hz', 'wave']
+        if self.angle_enabled.get():
+            columns.append('phase')
+        if self.spatial.get('enabled'):
+            columns.extend(('azimuth', 'elevation', 'polarization', 'surface'))
+        self.tree.configure(displaycolumns=(*columns, 'state'))
         if self.coordinator.continuous_var.get():
             bands=[b for b in BANDS if b[1] in self.active and self.scope.get() in ('すべて',b[0],b[1]) and (b[1]=='静的 0Hz' or self.effective_waves().count())]
             self.tree.delete(*self.tree.get_children())
-            for i,b in enumerate(bands,1):
-                hz='0' if b[1]=='静的 0Hz' else ('(' if b[2]==0 else '[')+band_text(b[2])+', '+('∞' if b[3] is None else band_text(b[3]))+') Hz'
+            intervals = [(b, sign) for b in bands for sign in self.signs(b[1])]
+            for i, (b, sign) in enumerate(intervals, 1):
+                lower = band_text(b[2])
+                upper = '∞' if b[3] is None else band_text(b[3])
+                if b[1] == STATIC_BAND:
+                    hz = '0'
+                elif sign == -1:
+                    hz = f'(-{upper}, {"-" if b[2] else ""}{lower}' + (']' if b[2] else ')') + ' Hz'
+                else:
+                    hz = ('[' if b[2] else '(') + f'{lower}, {upper}) Hz'
                 self.tree.insert('', 'end', values=(str(i),b[1],hz,'静的成分' if b[1]=='静的 0Hz' else ' / '.join(self.effective_waves()[k] for k in range(self.effective_waves().count())),'なし','なし','なし','なし','なし','連続区間'),tags=('pos',))
             self.status.set('完全連続（Δf→0・仮想）｜登録総数：'+self.symbolic_total(bands))
-            self.page_info.set(f'連続区間：{len(bands)}件'); self.page=0
+            self.page_info.set(f'連続区間：{len(intervals)}件'); self.page=0
             return
         if not self.effective_waves().count() and '静的 0Hz' not in self.active:
             self.status.set(self.waiting_status('波形未選択') + '\n仮想登録総数：0')
@@ -11730,15 +11825,19 @@ class App(ttk.Frame):
             begin = self.page * PAGE_SIZE
             step_text = self.symbolic_step or storage_fixed(self.step)
             wave_names = self.effective_waves()
+            signs = self.signs(b[1])
+            wave_count = 1 if b[1] == STATIC_BAND else wave_names.count()
             for local in range(PAGE_SIZE):
                 index = begin + local
-                wave = '静的成分' if b[1] == '静的 0Hz' else wave_names[index % wave_names.count()]
-                freq_index = index if b[1] == '静的 0Hz' else index // wave_names.count()
+                freq_index, variant = divmod(index, wave_count * len(signs))
+                wave_index, sign_index = divmod(variant, len(signs))
+                sign = signs[sign_index]
+                wave = '静的成分' if b[1] == STATIC_BAND else wave_names[wave_index]
                 if b[1] == '静的 0Hz':
                     if freq_index: break
                     hz, phase, azimuth, elevation = '0', 'なし', 'なし', 'なし'
                 elif b[3] is None:
-                    hz = ('10^1000' if b[2] == 10**1000 else band_text(b[2])) + ' + ' + str(freq_index) + '×(' + step_text + ') Hz（記号）'
+                    hz = ('10^1000' if b[2] == 10**1000 else band_text(b[2])) + ' + ' + str(freq_index) + '×(' + step_text + ')'
                     phase, azimuth, elevation = '0°（代表）', 'なし', 'なし'
                 elif self.symbolic_step:
                     base = band_text(b[2])
@@ -11750,8 +11849,10 @@ class App(ttk.Frame):
                     first = band_first(b, self.step)
                     tick = first + freq_index * self.step
                     if tick >= band_ticks(b[3]): break
-                    hz = format_hz(tick)
+                    hz = format_hz(sign * tick)
                     phase, azimuth, elevation = '0°（代表）', 'なし', 'なし'
+                if b[3] is None or self.symbolic_step and b[1] != STATIC_BAND:
+                    hz = (f'-({hz})' if sign == -1 else hz) + ' Hz（記号）'
                 if not self.angle_enabled.get() or b[1] == '静的 0Hz':
                     phase, azimuth, elevation = 'なし', 'なし', 'なし'
                 pol, surface = 'なし', 'なし'
@@ -11763,19 +11864,19 @@ class App(ttk.Frame):
                 harmonic_label = 'なし（0Hz）' if b[1] == '静的 0Hz' else (self.harmonic_description() if self.harmonic_enabled.get() else '基本波のみ')
                 self.tree.insert('', 'end', values=(str(index + 1),
                     b[0] + ' / ' + b[1], hz, wave, phase, azimuth, elevation, pol, surface,
-                    '静的成分' if b[1] == '静的 0Hz' else '1Hz刻み'), tags=('pos',))
+                    '静的成分' if b[1] == STATIC_BAND else harmonic_label if self.harmonic_enabled.get() else '1Hz刻み'), tags=('pos',))
             self.page_info.set('記号プレビュー：' + b[1] + ' | ページ ' +
                 str(self.page + 1) + (' | 150件ずつ（位相は代表値のみ）' if self.angle_enabled.get() else ' | 150件ずつ（位相OFF）'))
             return
         self.phase_count, self.az_count, self.elev_interior, self.direction_count = angle_counts(self.angle_step)
         self.combinations = self.phase_count if self.angle_enabled.get() else 1
         self.angle_summary.set(f'{compact_number(self.phase_count)}位相' if self.angle_enabled.get() else '位相OFF：周波数のみ')
-        all_n = sum(band_count(b, self.step) for b in BANDS if b[1] in self.active)
-        total_phases = sum(n * combinations for _, n, combinations in self.ranges())
+        all_n = sum(band_count(b, self.step) * len(self.signs(b[1])) for b in BANDS if b[1] in self.active)
+        ranges = self.ranges()
+        total_phases = sum(n * combinations * len(signs) for _, n, combinations, signs in ranges)
         self.status.set(self.waiting_status('待機中') + f'\n周波数：{compact_number(all_n)}種 | 波形・位相の組合せ：{compact_number(total_phases)}件')
         self.tree.delete(*self.tree.get_children())
-        ranges = self.ranges()
-        total = sum(n * phases for _, n, phases in ranges)
+        total = total_phases
         pages = max(1, (total + PAGE_SIZE - 1) // PAGE_SIZE)
         self.page = min(max(0, self.page), pages-1)
         begin = self.page * PAGE_SIZE
@@ -11784,23 +11885,24 @@ class App(ttk.Frame):
         offset = 0
         wave_names = self.effective_waves()
         wave_count = wave_names.count()
-        for b, n, combinations in ranges:
-            block = n * combinations
+        for b, n, combinations, signs in ranges:
+            block = n * combinations * len(signs)
             lo = max(0, begin - offset)
             hi = min(block, end - offset)
             if lo < hi:
                 first = 0 if b[1] == '静的 0Hz' else band_first(b, self.step)
                 for idx in range(lo, hi):
-                    hz = first + self.step * (idx // combinations)
-                    wave = '静的成分' if b[1] == '静的 0Hz' else wave_names[idx % wave_count]
+                    entry, sign_index = divmod(idx, len(signs))
+                    hz = first + self.step * (entry // combinations)
+                    wave = '静的成分' if b[1] == STATIC_BAND else wave_names[entry % wave_count]
                     angle_combinations = combinations // max(1, wave_count)
                     azimuth, elevation = 'なし', 'なし'
                     if b[1] == '静的 0Hz' or not self.angle_enabled.get():
                         phase = 'なし'
                     else:
-                        sub = (idx // wave_count) % angle_combinations
+                        sub = (entry // wave_count) % angle_combinations
                         phase = f'{format_angle((sub * self.angle_step * (hz // SCALE)) % (360 * ANGLE_SCALE))}°'
-                    self.tree.insert('', 'end', values=(f'{offset+idx+1:,}', f'{b[0]} / {b[1]}', format_hz(hz), wave, phase, azimuth, elevation, 'なし', 'なし', '1Hz刻み' if hz else '静的成分'), tags=('pos',))
+                    self.tree.insert('', 'end', values=(f'{offset+idx+1:,}', f'{b[0]} / {b[1]}', format_hz(signs[sign_index] * hz), wave, phase, azimuth, elevation, 'なし', 'なし', '1Hz刻み' if hz else '静的成分'), tags=('pos',))
             offset += block
             if offset >= end: break
 
@@ -11824,20 +11926,22 @@ class App(ttk.Frame):
             return
         raw = self.goto_var.get().strip().replace(',', '').replace('，', '')
         try:
-            target = parse_fixed(raw)
+            sign = -1 if raw.startswith('-') else 1
+            target = parse_fixed(raw[1:] if raw.startswith(('-', '+')) else raw)
+            if target == 0: sign = 1
         except (ValueError, InvalidOperation):
-            messagebox.showerror('入力エラー', f'0以上の周波数を小数第{PRECISION}位までのHzで入力してください。')
+            messagebox.showerror('入力エラー', f'周波数を小数第{PRECISION}位までのHzで入力してください。')
             return
         if target != 0 and target % self.step:
             messagebox.showinfo('刻み間隔', f'入力周波数は{format_hz(self.step)}Hzの整数倍ではありません。')
             return
         offset = 0
-        for b, n, combinations in self.ranges():
+        for b, n, combinations, signs in self.ranges():
             first = 0 if b[1] == '静的 0Hz' else band_first(b, self.step)
-            if first <= target < band_ticks(b[3]) and (target == 0) == (b[1] == '静的 0Hz'):
+            if sign in signs and first <= target < band_ticks(b[3]) and (target == 0) == (b[1] == STATIC_BAND):
                 delta = target - first
                 if (combinations == 1 or delta % self.step == 0) and 0 <= delta // self.step < n:
-                    global_index = offset + (delta // self.step) * combinations
+                    global_index = offset + (delta // self.step) * combinations * len(signs) + signs.index(sign)
                     self.page = global_index // PAGE_SIZE
                     self.refresh()
                     row_index = global_index % PAGE_SIZE
@@ -11847,7 +11951,7 @@ class App(ttk.Frame):
                         self.tree.selection_set(iid)
                         self.tree.see(iid)
                     return
-            offset += n * combinations
+            offset += n * combinations * len(signs)
         messagebox.showinfo('対象外', '現在の表示範囲に、この周波数の待機登録はありません。')
 
     def copy_selected(self):
@@ -12553,12 +12657,18 @@ class DualApp(tk.Tk):
         self.split_history = dict(data.get('split_history', {}))
         states=data['groups']
         states=states[:1] or [{'version':1,'active':[],'band_signs':{}}]
-        states[0].update(angle_enabled=False,angle_step_degrees='1',spatial_settings={'enabled':False})
         # Preserve any registered sub-band by promoting it to its basic band.
         def base_name(name):
             return re.sub(r' \[\d+/\d+\]$', '', name).split(' / ')[0]
-        states[0]['active']=list({base_name(x) for x in states[0].get('active',[])})
-        states[0]['band_signs']={base_name(k):v for k,v in states[0].get('band_signs',{}).items()}
+        if not any(n > 1 for n in normalize_parts(data.get('band_parts', {})).values()):
+            old_modes = states[0].get('band_signs', {})
+            promoted = {}
+            for name in states[0].get('active', []):
+                base = base_name(name)
+                promoted.setdefault(base, set()).update(registered_signs(name, old_modes))
+            states[0]['active'] = list(promoted)
+            states[0]['band_signs'] = {name: SIGN_MODE[tuple(sign for sign in (1, -1) if sign in signs)]
+                                       for name, signs in promoted.items()}
         old_ultrasound = ["音波：超音波（20kHz超〜1MHz未満）","音波：高周波超音波（1MHz〜1GHz未満）","音波：極超音波（1GHz〜1THz未満）","音波：テラヘルツ音響波（1〜10THz）","音波：高周波フォノン（THz帯・仮想）","音波：極超音波（1GHz以上）"]
         new_ultrasound = '音波：超音波（20kHz超・上限なし）'
         active=states[0]['active']
@@ -12570,7 +12680,7 @@ class DualApp(tk.Tk):
         notes=[v for k,v in self.band_memos.items() if v and any(n in k for n in old_ultrasound)]
         if notes: self.band_memos.setdefault(self.memo_key(SOUND_BANDS[-1]),' / '.join(dict.fromkeys(notes)))
         PARENT_SPLITS.clear(); rebuild_parents()
-        parts={b[1]:1 for b in BASE_PARENTS}
+        parts=normalize_parts(data.get('band_parts', {}))
         self.parts=dict(parts); self.split_history={}
         self._dirty_groups=set()
         tabs=ttk.Notebook(self); tabs.pack(fill='both',expand=True,padx=3,pady=3)
@@ -12606,10 +12716,12 @@ class DualApp(tk.Tk):
         for g in self.groups:
             ttk.Button(bar,text='全登録',command=lambda g=g:g.register_group(None)).pack(side='left',padx=3)
             ttk.Button(bar,text='全解除',command=g.clear_all).pack(side='left',padx=3)
+        ttk.Button(bar, text='帯域分割数', command=self.groups[0].edit_band_parts).pack(side='left', padx=3)
+        ttk.Button(bar, text='選択帯域の内訳', command=self.toggle_band_details).pack(side='left', padx=3)
         self.filter_var=tk.StringVar(value='すべて')
         self.summary_var=tk.StringVar(); ttk.Label(shared,textvariable=self.summary_var).pack(anchor='w',pady=1)
         ttk.Label(shared,text='1Hz基本波・仮想登録（重複含む）').pack(anchor='w')
-        ttk.Label(shared,text='↑↓ 移動 / ←→・Space 登録解除').pack(anchor='w')
+        ttk.Label(shared,text='↑↓ 移動 / Space・1 正 / 2 負').pack(anchor='w')
         left=ttk.LabelFrame(shared,text='基本帯域｜メモはF2',padding=4)
         left.pack(fill='both',expand=True)
         em=ttk.LabelFrame(left,text='電磁波',padding=2)
@@ -12624,8 +12736,9 @@ class DualApp(tk.Tk):
         self.shared_sound=self.make_shared_table(sound,True)
         self.shared_sound.configure(height=7)
         self.shared_parent.configure(height=10)
-        hidden=ttk.Frame(self)
-        self.shared_bands=self.make_shared_table(hidden,False)
+        self.band_details = ttk.LabelFrame(shared, text='分割帯域', padding=2)
+        self.shared_bands = self.make_shared_table(self.band_details, False)
+        self.shared_bands.configure(height=4)
         self.rebuild_shared()
         self.build_body_panel(body_tab)
         self.linked_rates_label=tk.StringVar()
@@ -15077,11 +15190,11 @@ class DualApp(tk.Tk):
 
     def make_shared_table(self,master,parent):
         frame=ttk.Frame(master); frame.pack(fill='both',expand=True)
-        cols=('g1','name','memo') if parent else ('g1','group','name','start','end')
+        cols=('g1','negative','name','memo') if parent else ('g1','negative','group','name','start','end')
         t=ttk.Treeview(frame,columns=cols,show='headings',height=8,selectmode='browse')
-        labels={'g1':'登録','g2':'G2 登録','g3':'G3 登録','name':'元の帯域' if parent else '帯域','count':'分割数','group':'分類','start':'開始 Hz','end':'終了未満 Hz','memo':'メモ（F2）'}
+        labels={'g1':'正 / 0','negative':'負','g2':'G2 登録','g3':'G3 登録','name':'元の帯域' if parent else '帯域','count':'分割数','group':'分類','start':'開始 Hz','end':'終了未満 Hz','memo':'メモ（F2）'}
         for c in cols:
-            t.heading(c,text=labels[c]); t.column(c,width=48 if c in ('g1','g2','g3','count','group') else (105 if parent else 120),minwidth=35,stretch=c in ('name','start','end','memo'),anchor='center' if c in ('g1','g2','g3','count') else 'w')
+            t.heading(c,text=labels[c]); t.column(c,width=48 if c in ('g1','negative','g2','g3','count','group') else (105 if parent else 120),minwidth=35,stretch=c in ('name','start','end','memo'),anchor='center' if c in ('g1','negative','g2','g3','count') else 'w')
         y=ttk.Scrollbar(frame,orient='vertical',command=t.yview); y.pack(side='right',fill='y')
         t.pack(side='left',fill='both',expand=True); t.configure(yscrollcommand=y.set)
         for mask,(label,color) in {1: ('G1', '#BBD9FF'), 2: ('G2', '#FFD3A3'), 4: ('G3', '#BCE8BD'), 3: ('G1＋G2', '#DCC5FA'), 5: ('G1＋G3', '#A4E5E8'), 6: ('G2＋G3', '#FFF09A'), 7: ('G1＋G2＋G3', '#F4B4CD'), 0: ('未登録', '#EEEEEE')}.items():
@@ -15098,6 +15211,7 @@ class DualApp(tk.Tk):
         for key,edge in (('Home',0),('End',-1)):
             t.bind(f'<{key}>',lambda e,i=edge:self.shared_edge(e,i))
         t.bind('<space>',lambda e:self.shared_key(e,parent,0))
+        t.bind('<Key-2>',lambda e:self.shared_key(e,parent,0,-1))
         for key,group in (('Left',0),('Right',0),('1',0)):
             t.bind(f'<{key}>',lambda e,g=group:self.shared_key(e,parent,g))
         for key,delta in (('Up',-1),('Down',1)):
@@ -15112,7 +15226,7 @@ class DualApp(tk.Tk):
     def edit_band_memo(self,event):
         t=event.widget
         if event.keysym != 'F2':
-            if t.identify_column(event.x) != '#3': return
+            if t.identify_column(event.x) != '#4': return
             iid=t.identify_row(event.y)
         else:
             iid=t.focus()
@@ -15144,7 +15258,7 @@ class DualApp(tk.Tk):
         selected_iid = None
         for i,b in enumerate(ORIGINAL_BANDS):
             tree=self.shared_sound if b[0]=='音波' else self.shared_other if b[0] in ('力学波','重力波','物質波','プラズマ波','スピン波','熱波','反応・興奮波') else t
-            tree.insert('', 'end',iid=str(i),values=('',b[1],self.band_memos.get(self.memo_key(b),'')))
+            tree.insert('', 'end',iid=str(i),values=('','',b[1],self.band_memos.get(self.memo_key(b),'')))
             if b[1] == name: selected_iid = str(i)
         self.populate_bands()
         t.yview_moveto(y)
@@ -15154,6 +15268,23 @@ class DualApp(tk.Tk):
             tree.focus(selected_iid)
             tree.see(selected_iid)
 
+    def change_parts(self, parts):
+        self.parts = normalize_parts(parts)
+        build_bands(self.parts)
+        g = self.groups[0]
+        g.sync_parts(self.parts)
+        g.save()
+        self.rebuild_shared()
+        g.rebuild_detail_parts()
+
+    def toggle_band_details(self):
+        if self.band_details.winfo_manager():
+            self.band_details.pack_forget()
+            return
+        self.filter_var.set(self.part_name_var.get())
+        self.band_details.pack(fill='both', expand=True)
+        self.populate_bands()
+
     def show_all_bands(self):
         if len(BANDS)>20000:
             messagebox.showinfo('表示制限','20,000帯域を超える場合は親帯域ごとに表示してください。',parent=self); return
@@ -15161,25 +15292,33 @@ class DualApp(tk.Tk):
 
     def populate_bands(self):
         self.shared_bands.delete(*self.shared_bands.get_children())
-        for i,b in enumerate(BANDS):
+        for i,b in enumerate(BANDS if self.band_details.winfo_manager() else ()):
             if self.filter_var.get() != 'すべて' and BAND_PARENT[b[1]] != self.filter_var.get(): continue
-            self.shared_bands.insert('', 'end',iid=str(i),values=('',b[0],b[1],format_hz(band_ticks(b[2])),'上限なし（記号）' if b[3] is None else format_hz(band_ticks(b[3]))),tags=('reg_0',))
+            self.shared_bands.insert('', 'end',iid=str(i),values=('','',b[0],b[1],format_hz(band_ticks(b[2])),'上限なし（記号）' if b[3] is None else format_hz(band_ticks(b[3]))),tags=('reg_0',))
         self.refresh_shared()
 
     def refresh_shared(self):
         if getattr(self,'_syncing',False) or not hasattr(self,'shared_bands') or len(self.groups)!=1: return
         self.summary_var.set(f'表示：{self.filter_var.get()}　｜　登録 {len(self.groups[0].active):,} / {len(BANDS):,}')
-        for g in self.groups:
-            c=f'g{g.group}'
-            for i,b in enumerate(ORIGINAL_BANDS):
-                members=g.parent_members[b[1]]; n=sum(x in g.active for x in members)
-                tree=self.shared_sound if b[0]=='音波' else self.shared_other if self.shared_other.exists(str(i)) else self.shared_parent
-                tree.set(str(i),c,('☑' if n==len(members) else '◩' if n else '☐')+f' {n}/{len(members)}')
-            for iid in self.shared_bands.get_children(): self.shared_bands.set(iid,c,'☑' if BANDS[int(iid)][1] in g.active else '☐')
+        g = self.groups[0]
+        for tree in (self.shared_parent,self.shared_sound,self.shared_other,):
+            for iid in tree.get_children():
+                name = ORIGINAL_BANDS[int(iid)][1]
+                self.update_band_checks(tree, iid, g.parent_members[name])
+        for iid in self.shared_bands.get_children():
+            self.update_band_checks(self.shared_bands, iid, [BANDS[int(iid)][1]])
 
-        for t in (self.shared_parent,self.shared_sound,self.shared_other,self.shared_bands):
-            for iid in t.get_children():
-                self.update_row_color(t,iid)
+    def update_band_checks(self, tree, iid, names):
+        g = self.groups[0]
+        for col, sign in (('g1', 1), ('negative', -1)):
+            if sign == -1 and names == [STATIC_BAND]:
+                tree.set(iid, col, '—')
+                continue
+            count = sum(sign in g.signs(name) for name in names)
+            mark = '☑' if count == len(names) else '◩' if count else '☐'
+            tree.set(iid, col, mark + (f' {count}/{len(names)}' if len(names) > 1 else ''))
+        registered = any(g.signs(name) for name in names)
+        tree.item(iid, tags=(f'reg_{int(registered)}',))
 
     def shared_edge(self,event,edge):
         t=event.widget; rows=t.get_children()
@@ -15194,7 +15333,12 @@ class DualApp(tk.Tk):
         iid=t.identify_row(event.y); col=t.identify_column(event.x)
         if not iid or not t.exists(iid): return 'break'
         t.focus_set(); t.selection_set(iid); t.focus(iid)
-        if col=='#1' or (parent and col=='#2'):
+        if parent:
+            self.part_name_var.set(ORIGINAL_BANDS[int(iid)][1])
+            if self.band_details.winfo_manager():
+                self.filter_var.set(self.part_name_var.get())
+                self.populate_bands()
+        if col in ('#1', '#2') or (parent and col=='#3'):
             t._band_press=(iid,col)
         return 'break'
 
@@ -15205,10 +15349,10 @@ class DualApp(tk.Tk):
         iid,col=pressed
         if t.identify_region(event.x,event.y)=='cell' and t.identify_row(event.y)==iid and t.identify_column(event.x)==col and t.exists(iid):
             t.selection_set(iid); t.focus(iid); t.focus_set()
-            self.toggle_shared(parent,iid,0)
+            self.toggle_shared(parent, iid, 0, -1 if col == '#2' else 1)
         return 'break'
 
-    def shared_key(self,event,parent,group):
+    def shared_key(self,event,parent,group,sign=1):
         t=event.widget
         selected=t.selection()
         iid=selected[0] if selected else t.focus()
@@ -15217,7 +15361,7 @@ class DualApp(tk.Tk):
             if not rows: return 'break'
             iid=rows[0]
         t.selection_set(iid); t.focus(iid); t.see(iid)
-        self.toggle_shared(parent,iid,group)
+        self.toggle_shared(parent,iid,group,sign)
         return 'break'
 
     def shared_move(self,event,parent,delta):
@@ -15229,45 +15373,28 @@ class DualApp(tk.Tk):
         t.selection_set(iid); t.focus(iid); t.see(iid)
         if parent:
             name=ORIGINAL_BANDS[int(iid)][1]
-            if name!='静的 0Hz':
-                self.part_name_var.set(name)
-            pass
+            self.part_name_var.set(name)
+            if self.band_details.winfo_manager():
+                self.filter_var.set(name)
+                self.populate_bands()
         return 'break'
 
-    def toggle_shared(self,parent,iid,group):
-        g=self.groups[group]
-        names=g.parent_members[ORIGINAL_BANDS[int(iid)][1]] if parent else [BANDS[int(iid)][1]]
-        if all(n in g.active for n in names): g.active.difference_update(names)
-        else: g.active.update(names)
+    def toggle_shared(self, parent, iid, group, sign):
+        g = self.groups[group]
+        names = g.parent_members[ORIGINAL_BANDS[int(iid)][1]] if parent else [BANDS[int(iid)][1]]
+        if sign == -1 and names == [STATIC_BAND]:
+            return
+        remove = all(sign in g.signs(name) for name in names)
+        for name in names:
+            signs = set(g.signs(name))
+            g.set_signs(name, signs - {sign} if remove else signs | {sign})
         try:
             g.save()
-        except (ValueError,OSError) as exc:
+        except (ValueError, OSError) as exc:
+            g.reset_page()
             g.status.set(f"帯域は変更済み・保存エラー: {exc}")
-        g.page=0
-        self._dirty_groups.add(g.group)
-        self.summary_var.set(f'表示：{self.filter_var.get()}　｜　登録 {len(self.groups[0].active):,} / {len(BANDS):,}')
-        parent_name=ORIGINAL_BANDS[int(iid)][1] if parent else BAND_PARENT[BANDS[int(iid)][1]]
-        pi=str(next(i for i,b in enumerate(ORIGINAL_BANDS) if b[1]==parent_name))
-        members=g.parent_members[parent_name]
-        n=sum(x in g.active for x in members)
-        c=f'g{g.group}'
-        tree=self.shared_sound if self.shared_sound.exists(pi) else self.shared_other if self.shared_other.exists(pi) else self.shared_parent
-        tree.set(pi,c,('☑' if n==len(members) else '◩' if n else '☐')+f' {n}/{len(members)}')
-        self.update_row_color(tree,pi)
-        if parent:
-            rows=(str(i) for i,b in enumerate(BANDS) if BAND_PARENT[b[1]]==parent_name)
-        else:
-            rows=(iid,)
-        for row in rows:
-            if self.shared_bands.exists(row):
-                self.shared_bands.set(row,c,'☑' if BANDS[int(row)][1] in g.active else '☐')
-                self.update_row_color(self.shared_bands,row)
-        self.refresh_visible_group()
-
-    def update_row_color(self,t,iid):
-        mask=sum(1<<i for i in range(1) if not t.set(iid,f'g{i+1}').startswith('☐'))
-        t.item(iid,tags=(f'reg_{mask}',))
-
+            return
+        g.reset_page()
 
     def persist(self):
         if len(self.groups)!=1: return
@@ -15735,6 +15862,8 @@ class CloudDualApp(DualApp):
         g=self.groups[0]; w=g._wave_selected
         names=[WAVEFORM_NAMES[i] for i in sorted(w.indices)]
         f=dict(bit=g.bit_index_var.get(),bands=[b[1] for b in BANDS if b[1] in g.active],waves=[],composite=[],modes=[n for n,v in self.sound_mode_vars.items() if v.get()],special=[n for n,v in self.special_wave_vars.items() if v.get()],continuous=self.continuous_var.get())
+        f['band_parts'] = {name: n for name, n in self.parts.items() if n > 1}
+        f['band_signs'] = {name: SIGN_MODE[g.signs(name)] for name in f['bands'] if name != STATIC_BAND}
         validate_bit_index(f['bit'])
         def num(x):
             v=float(x); return int(v) if v.is_integer() else v
@@ -15747,8 +15876,24 @@ class CloudDualApp(DualApp):
 
     def cloud_apply(self,v):
         f=json.loads(v['frequency']); rates=json.loads(v['rates']); bit=validate_bit_index(f['bit'])
-        bands={ '音波：超音波（20kHz超・上限なし）' if n in ["音波：超音波（20kHz超〜1MHz未満）","音波：高周波超音波（1MHz〜1GHz未満）","音波：極超音波（1GHz〜1THz未満）","音波：テラヘルツ音響波（1〜10THz）","音波：高周波フォノン（THz帯・仮想）","音波：極超音波（1GHz以上）"] else n for n in f['bands'] }; waves=set(); composite=set(); modes=set()
-        if not bands <= {b[1] for b in BANDS} or not (waves|composite)<=set(WAVEFORM_NAMES) or not modes<=set(self.sound_mode_vars): raise ValueError('未対応の分類があります')
+        old_ultrasound = ["音波：超音波（20kHz超〜1MHz未満）","音波：高周波超音波（1MHz〜1GHz未満）","音波：極超音波（1GHz〜1THz未満）","音波：テラヘルツ音響波（1〜10THz）","音波：高周波フォノン（THz帯・仮想）","音波：極超音波（1GHz以上）"]
+        aliases = dict.fromkeys(old_ultrasound, '音波：超音波（20kHz超・上限なし）')
+        modes_by_band = f.get('band_signs') or {}
+        sign_sets = {}
+        for name in f['bands']:
+            sign_sets.setdefault(aliases.get(name, name), set()).update(registered_signs(name, modes_by_band))
+        bands = set(sign_sets)
+        waves = set()
+        composite = set()
+        modes = set()
+        parts = normalize_parts(f.get('band_parts') or {})
+        def valid_band(label):
+            m = re.fullmatch(r'(.*) \[(\d+)/(\d+)\]', label)
+            if m:
+                name, index, count = m.groups()
+                return parts.get(name) == int(count) and 1 <= int(index) <= int(count)
+            return parts.get(label) == 1
+        if not all(map(valid_band, bands)) or not (waves|composite)<=set(WAVEFORM_NAMES) or not modes<=set(self.sound_mode_vars): raise ValueError('未対応の分類があります')
         if composite and (len(composite)<2 or (waves and waves!=composite)): raise ValueError('Windows版では個別波形と合成波の構成を共通にしてください')
         if len(rates)==3: rates=list(rates)+[[100,0]]
         if len(rates)!=4: raise ValueError('グループ数が不正です')
@@ -15764,7 +15909,16 @@ class CloudDualApp(DualApp):
                     if r is None or Decimal(r['reflection'])!=Decimal(str(row[2])): raise ValueError('透過設定が不正です')
             else: raise ValueError('透過設定が不正です')
             checked.append(normalize_material_rates(r))
-        g=self.groups[0]; g.active=bands; g.bit_index_var.set(bit)
+        g = self.groups[0]
+        parts_changed = parts != self.parts
+        if parts_changed:
+            self.parts = parts
+            build_bands(parts)
+            g.sync_parts(parts)
+        g.active = bands
+        g.band_signs = {name: SIGN_MODE[tuple(sign for sign in (1, -1) if sign in signs)]
+                        for name, signs in sign_sets.items() if name != STATIC_BAND}
+        g.bit_index_var.set(bit)
         g.state_data.update(composite_wave=bool(composite),individual_wave=bool(waves))
         g._wave_selected=SelectedWaves(False,[i for i,n in enumerate(WAVEFORM_NAMES) if n in (waves|composite)],bool(composite),bool(waves))
         for name,var in self.sound_mode_vars.items(): var.set(name in modes)
@@ -15779,7 +15933,13 @@ class CloudDualApp(DualApp):
                     if k in panel.edit_rates: panel.edit_rates[k].set(value)
             finally: panel.loading_editor=False
             panel.apply_body()
-        g.save(); self.rebuild_shared(); g.refresh(); self.title('XWAV - クラウド受信済み')
+        g.save()
+        self.rebuild_shared()
+        if parts_changed:
+            g.rebuild_detail_parts()
+        else:
+            g.reset_page()
+        self.title('XWAV - クラウド受信済み')
 
 if __name__ == '__main__':
     CloudDualApp().mainloop()
