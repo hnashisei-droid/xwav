@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 193
+APP_VERSION = 194
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'  # 元アプリのデータは変更しない
@@ -11310,6 +11310,77 @@ def strip_diffraction(width, wavelength, angle):
     return intensity, first_zero
 
 
+PROPAGATION_FLAGS = (
+    ('enabled', '空間伝搬モード'),
+    ('omni', '全方向伝搬'),
+    ('diffraction', '自動回折'),
+    ('reflection', '多重反射'),
+    ('transmission', '多層透過'),
+    ('scattering', '散乱'),
+    ('refraction', '屈折'),
+    ('phase', '位相変化'),
+)
+
+
+def normalize_propagation(raw):
+    raw = raw if isinstance(raw, dict) else {}
+    result = {name: raw.get(name, name == 'omni') is True for name, _ in PROPAGATION_FLAGS}
+    for key, maximum in (('layers', 8), ('bounces', 6)):
+        value = raw.get(key, 2)
+        result[key] = value if type(value) is int and 1 <= value <= maximum else 2
+    return result
+
+
+def propagation_bins(settings, details, transmission, reflection):
+    """Relative power and phase at 36 equal sectors of one virtual receiver ring."""
+    bins = 36
+    power = [0.0] * bins
+    real = [0.0] * bins
+    imag = [0.0] * bins
+    layers = settings['layers'] if settings['transmission'] else 0
+    reflect = reflection if settings['reflection'] else 0
+    transmit = transmission if layers else 1 - reflect
+    phase = math.radians(float(details['phase'])) if settings['phase'] else 0
+    scatter = float(details['scattering']) / 100 if settings['scattering'] else 0
+    shift = float(details['refraction']) / 10 if settings['refraction'] else 0
+    kernel = [(0, 1.0)]
+    if settings['diffraction']:
+        width = float(details['obstacle_width'])
+        wavelength = float(details['diffraction_wavelength'])
+        samples = [(i, strip_diffraction(width, wavelength, abs(i)*10)[0]) for i in range(-9, 10)]
+        total = sum(weight for _, weight in samples)
+        kernel = [(i, weight / total) for i, weight in samples]
+
+    directions = range(bins) if settings['omni'] else (0,)
+    def send(amount, turn, phase_angle):
+        if not amount:
+            return
+        unit = amount / len(directions)
+        diffuse = amount * scatter / bins
+        weights = [diffuse] * bins
+        for source in directions:
+            for delta, fraction in kernel:
+                target = (source + delta + turn + shift) % bins
+                lower = int(target)
+                part = target - lower
+                value = unit * (1 - scatter) * fraction
+                weights[lower % bins] += value * (1 - part)
+                weights[(lower + 1) % bins] += value * part
+        c, sine = math.cos(phase_angle), math.sin(phase_angle)
+        for i, weight in enumerate(weights):
+            power[i] += weight
+            real[i] += weight * c
+            imag[i] += weight * sine
+
+    send(transmit ** max(1, layers), 0, phase * max(1, layers))
+    pool = reflect * sum(transmit ** i for i in range(max(1, layers)))
+    for bounce in range(1, settings['bounces'] + 1):
+        send(pool * (1 - reflect), 18 + 4*(bounce-1), phase + (math.pi*bounce if settings['phase'] else 0))
+        pool *= reflect
+    angles = [math.degrees(math.atan2(y, x)) % 360 if math.hypot(x, y) > 1e-12 else None for x, y in zip(real, imag)]
+    return power, angles
+
+
 class MaterialGroupPanel(ttk.Frame):
     def __init__(self, parent, owner, index, settings):
         super().__init__(parent, padding=2)
@@ -11456,6 +11527,7 @@ class MaterialGroupPanel(ttk.Frame):
             except (TypeError, ValueError, OverflowError):
                 valid = False
             result[key] = str(v) if valid else default
+        result['propagation'] = normalize_propagation(values.get('propagation'))
         result['wide_diffraction_preset_v1'] = values.get('wide_diffraction_preset_v1') is True
         return result
 
@@ -11528,6 +11600,7 @@ class MaterialGroupPanel(ttk.Frame):
                 messagebox.showerror('入力エラー','設定範囲内の有限数を入力してください。',parent=win)
                 return
             next_details = self.normalize_wave_details({
+                **self.wave_details,
                 **{k: v.get() for k, v in fields.items()},
                 'diffraction_mode': mode.get(),
                 'wide_diffraction_preset_v1': True,
@@ -11539,6 +11612,9 @@ class MaterialGroupPanel(ttk.Frame):
                 return
             self.wave_details = next_details
             self.body_settings['wave_details'] = dict(next_details)
+            refresh = getattr(self, '_refresh_propagation', None)
+            if refresh:
+                refresh()
             win.destroy()
         ttk.Button(win,text='保存',command=save).grid(row=11,column=0,pady=8)
         def reset():
@@ -11546,6 +11622,96 @@ class MaterialGroupPanel(ttk.Frame):
                 fields[key].set(default)
             mode.set(WIDE_DIFFRACTION_PRESET['diffraction_mode'])
         ttk.Button(win,text='初期値',command=reset).grid(row=11,column=1,pady=8)
+        ttk.Button(win, text='空間伝搬モード', command=self.open_propagation).grid(row=12, columnspan=2, sticky='ew', padx=8, pady=4)
+
+    def open_propagation(self):
+        current = getattr(self, '_propagation_window', None)
+        if current is not None and current.winfo_exists():
+            current.lift()
+            return
+        win = tk.Toplevel(self)
+        self._propagation_window = win
+        win.title(f'G{self.index+1} 空間伝搬モード（仮想）')
+        win.transient(self.winfo_toplevel())
+        controls = ttk.Frame(win, padding=8)
+        controls.pack(fill='x')
+        settings = self.wave_details['propagation']
+        flags = {key: tk.BooleanVar(value=settings[key]) for key, _ in PROPAGATION_FLAGS}
+        for i, (key, label) in enumerate(PROPAGATION_FLAGS):
+            ttk.Checkbutton(controls, text=label, variable=flags[key]).grid(row=i//2, column=i%2, sticky='w')
+        counts = {}
+        for row, (key, label, maximum) in enumerate((('layers','層数',8),('bounces','最大反射回数',6)), 4):
+            ttk.Label(controls, text=label).grid(row=row, column=0, sticky='w')
+            counts[key] = tk.StringVar(value=str(settings[key]))
+            ttk.Combobox(controls, textvariable=counts[key], values=tuple(range(1, maximum+1)),
+                         state='readonly', width=4).grid(row=row, column=1, sticky='w')
+        ttk.Label(win, text='2D仮想受信円・10°刻み。線の長さは方向別の相対値。保存済みの波の詳細とグループの透過率・反射率を使用。',
+                  padding=6, wraplength=370).pack(fill='x')
+        canvas = tk.Canvas(win, width=320, height=230, background='#f3f6f9', highlightthickness=0)
+        canvas.pack()
+        summary = tk.StringVar()
+        ttk.Label(win, textvariable=summary, padding=6, wraplength=370).pack(fill='x')
+        pending = None
+        def render():
+            settings = self.wave_details['propagation']
+            canvas.delete('all')
+            cx, cy, radius = 160, 115, 92
+            canvas.create_oval(cx-radius, cy-radius, cx+radius, cy+radius, outline='#9aa8b7')
+            canvas.create_text(cx+radius+12, cy, text='0°', fill='#233044')
+            if not settings['enabled']:
+                summary.set('空間伝搬 OFF')
+                return
+            t = float(self.common_rates['transmission']) / 100
+            r = float(self.common_rates['reflection']) / 100
+            power, angles = propagation_bins(settings, self.wave_details, t, r)
+            scale = max(power, default=0)
+            palette = ('#0a6880', '#284fad', '#77398f', '#ae3a54', '#a45e09', '#39804c')
+            if self.body_enabled.get() and scale:
+                for i, value in enumerate(power):
+                    if value <= 0:
+                        continue
+                    angle = math.radians(i*10)
+                    distance = radius * math.sqrt(value / scale)
+                    color = palette[int(angles[i] / 60) % 6] if settings['phase'] and angles[i] is not None else palette[0]
+                    canvas.create_line(cx, cy, cx+distance*math.cos(angle), cy-distance*math.sin(angle), fill=color, width=2)
+            total = sum(power) if self.body_enabled.get() else 0
+            maximum = power.index(scale)
+            peak = f'｜最大 {maximum*10}°・{scale:.2%}' if total else ''
+            phase = f'｜色：位相（最大方向 {angles[maximum]:.1f}°）' if settings['phase'] and total and angles[maximum] is not None else ''
+            summary.set(f'仮想到達率 {total:.2%}{peak}{phase}')
+
+        def flush():
+            nonlocal pending
+            if pending is not None:
+                win.after_cancel(pending)
+                pending = None
+            try:
+                self.write_wave_details(self.wave_details)
+            except OSError as exc:
+                summary.set('自動保存エラー：' + str(exc))
+            else:
+                render()
+        def changed(*_):
+            nonlocal pending
+            updated = {key: var.get() for key, var in flags.items()}
+            updated.update({key: int(var.get()) for key, var in counts.items()})
+            self.wave_details['propagation'] = normalize_propagation(updated)
+            self.body_settings['wave_details'] = dict(self.wave_details)
+            if pending is not None:
+                win.after_cancel(pending)
+            pending = win.after(200, flush)
+        def close():
+            if pending is not None:
+                flush()
+            win.destroy()
+        self._flush_propagation = flush
+        win.protocol('WM_DELETE_WINDOW', close)
+        win.bind('<Destroy>', lambda event: setattr(self, '_flush_propagation', None) if event.widget is win else None)
+        for var in (*flags.values(), *counts.values()):
+            var.trace_add('write', changed)
+        self._refresh_propagation = render
+        win.bind('<Destroy>', lambda event: setattr(self, '_refresh_propagation', None) if event.widget is win else None, add='+')
+        render()
 
     def material_snapshot(self):
         return {n:{'enabled':self.material_data[n]['enabled'],'rates':dict(self.common_rates if True else self.material_data[n]['rates'] if self.index==1 else {'transmission':'100','absorption':'0','reflection':'0'})} for n in self.material_names if n in self.material_data}
@@ -12012,6 +12178,9 @@ class MaterialGroupPanel(ttk.Frame):
             if True: self.body_settings.update(folders=self.folders,folder_map=self.folder_map,closed_folders=list(self.closed_folders),merge_aliases=dict(self.merge_aliases),folder_aliases=dict(self.folder_aliases))
             self.body_settings['wave_details']=dict(self.wave_details)
             self.persist()
+            refresh = getattr(self, '_refresh_propagation', None)
+            if refresh:
+                refresh()
             self.body_result.set(f'有効 {len(names) if self.body_enabled.get() else 0}/{len(names)}件：'+('透過/吸収/反射 '+ '/'.join(self.common_rates.values())+'%' if self.body_enabled.get() else 'グループOFF'))
         except (ValueError,TypeError,OSError,OverflowError): self.body_result.set('設定または保存を確認してください')
 
@@ -14698,6 +14867,9 @@ class DualApp(tk.Tk):
 
     def close(self):
         for panel in self.material_panels:
+            flush = getattr(panel, '_flush_propagation', None)
+            if flush:
+                flush()
             if panel._body_job is not None:
                 panel.after_cancel(panel._body_job); panel.apply_body()
         try:

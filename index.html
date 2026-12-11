@@ -21,6 +21,19 @@ const diffractionFields=[
   ['diffraction_wavelength','波長 (m)',0.01,0,Infinity],
   ['diffraction_angle','観測角 (°)',45,0,90],
 ];
+const propagationFlags=[
+  ['enabled','空間伝搬モード'],['omni','全方向伝搬'],['diffraction','自動回折'],
+  ['reflection','多重反射'],['transmission','多層透過'],['scattering','散乱'],
+  ['refraction','屈折'],['phase','位相変化'],
+];
+function normalizePropagation(raw){
+  const flags=Object.fromEntries(propagationFlags.map(([key])=>[key,(raw?.[key]===undefined?key==='omni':raw[key]===true)]));
+  for(const [key,max] of [['layers',8],['bounces',6]]){
+    const value=raw?.[key];
+    flags[key]=Number.isInteger(value)&&value>=1&&value<=max?value:2;
+  }
+  return flags;
+}
 const waveDetailFields=[...detailSpec,...diffractionFields];
 function validWaveDetail(key,value,lo,hi){
   return Number.isFinite(value)&&value>=lo&&value<=hi&&
@@ -30,12 +43,14 @@ let waveDetails=Array.from({length:4},()=>({
   ...Object.fromEntries(waveDetailFields.map(([key,label,fallback])=>[key,fallback])),
   diffraction_mode:diffractionModes[1],
   wide_diffraction_preset_v1:true,
+  propagation:normalizePropagation(),
 }));
 try{
   const saved=JSON.parse(localStorage.getItem('xwav-wave-details'));
   let migrated=false;
   waveDetails.forEach((group,i)=>{
     const previous=saved?.[i];
+    group.propagation=normalizePropagation(previous?.propagation);
     const hasPreset=previous?.wide_diffraction_preset_v1===true;
     const fields=hasPreset?waveDetailFields:detailSpec;
     for(const [key,label,fallback,lo,hi] of fields){
@@ -53,6 +68,116 @@ function stripDiffraction(width,wavelength,angle){
     intensity:x===0?100:x>1e8?0:100*(Math.sin(x)/x)**2,
     zero:wavelength<=width?Math.asin(wavelength/width)*180/Math.PI:null,
   };
+}
+function propagationBins(settings,details,transmission,reflection){
+  const bins=36,power=Array(bins).fill(0),real=Array(bins).fill(0),imag=Array(bins).fill(0);
+  const layers=settings.transmission?settings.layers:0, passes=Math.max(1,layers);
+  const reflect=settings.reflection?reflection:0,transmit=layers?transmission:1-reflect;
+  const phase=settings.phase?details.phase*Math.PI/180:0;
+  const scatter=settings.scattering?details.scattering/100:0,shift=settings.refraction?details.refraction/10:0;
+  let kernel=[[0,1]];
+  if(settings.diffraction){
+    const samples=Array.from({length:19},(_,j)=>[j-9,stripDiffraction(
+      details.obstacle_width,details.diffraction_wavelength,Math.abs(j-9)*10).intensity]);
+    const total=samples.reduce((sum,[,weight])=>sum+weight,0);
+    kernel=samples.map(([j,weight])=>[j,weight/total]);
+  }
+  const directions=settings.omni?bins:1;
+  function send(amount,turn,phaseAngle){
+    if(!amount)return;
+    const unit=amount/directions,weights=Array(bins).fill(amount*scatter/bins);
+    for(let source=0;source<directions;source++){
+      for(const [delta,fraction] of kernel){
+        const target=((source+delta+turn+shift)%bins+bins)%bins;
+        const lower=Math.floor(target),part=target-lower,value=unit*(1-scatter)*fraction;
+        weights[lower]+=value*(1-part);
+        weights[(lower+1)%bins]+=value*part;
+      }
+    }
+    const c=Math.cos(phaseAngle),sine=Math.sin(phaseAngle);
+    for(let i=0;i<bins;i++){
+      power[i]+=weights[i];real[i]+=weights[i]*c;imag[i]+=weights[i]*sine;
+    }
+  }
+  send(transmit**passes,0,phase*passes);
+  let pool=0;
+  for(let i=0;i<passes;i++)pool+=reflect*transmit**i;
+  for(let bounce=1;bounce<=settings.bounces;bounce++){
+    send(pool*(1-reflect),18+4*(bounce-1),phase+(settings.phase?Math.PI*bounce:0));
+    pool*=reflect;
+  }
+  const angles=real.map((x,i)=>Math.hypot(x,imag[i])>1e-12?(Math.atan2(imag[i],x)*180/Math.PI+360)%360:null);
+  return {power,angles};
+}
+
+const propagationRefresh=[];
+function propagationPanel(group){
+  const panel=el('details');
+  panel.append(el('summary','空間伝搬モード'));
+  const controls=el('div'),settings=waveDetails[group].propagation;
+  controls.className='rates';
+  for(const [key,title] of propagationFlags){
+    const label=el('label'),input=el('input');
+    input.type='checkbox';input.checked=settings[key];
+    label.append(input,document.createTextNode(title));controls.append(label);
+    input.onchange=()=>change(key,input.checked);
+  }
+  for(const [key,title,max] of [['layers','層数',8],['bounces','最大反射回数',6]]){
+    const label=el('label',title),select=el('select');
+    for(let value=1;value<=max;value++){
+      const option=el('option',String(value));option.value=value;select.append(option);
+    }
+    select.value=settings[key];select.onchange=()=>change(key,Number(select.value));
+    label.append(select);controls.append(label);
+  }
+  panel.append(controls,el('small','2D仮想受信円・10°刻み。線の長さは方向別の相対値。保存済みの波の詳細とグループの透過率・反射率を使用。'));
+  const canvas=el('canvas'),summary=el('output'),saveStatus=el('small');
+  canvas.width=320;canvas.height=230;canvas.style.maxWidth='100%';
+  canvas.setAttribute('aria-label','方向別の仮想到達率');
+  summary.style.display='block';summary.setAttribute('aria-live','polite');
+  saveStatus.setAttribute('aria-live','polite');
+  panel.append(canvas,summary,saveStatus);
+  let frame;
+  function schedule(){
+    if(!panel.open||frame!==undefined)return;
+    frame=requestAnimationFrame(()=>{frame=undefined;render()});
+  }
+  function change(key,value){
+    waveDetails[group].propagation={...waveDetails[group].propagation,[key]:value};
+    try{
+      localStorage.setItem('xwav-wave-details',JSON.stringify(waveDetails));
+      saveStatus.textContent='';
+    }catch{saveStatus.textContent='自動保存できませんでした。'}
+    schedule();
+  }
+  function render(){
+    const p=waveDetails[group].propagation,ctx=canvas.getContext('2d');
+    if(!ctx)return;
+    const cx=160,cy=115,radius=92;
+    ctx.fillStyle='#f3f6f9';ctx.fillRect(0,0,320,230);
+    ctx.beginPath();ctx.arc(cx,cy,radius,0,2*Math.PI);ctx.strokeStyle='#9aa8b7';ctx.stroke();
+    ctx.fillStyle='#233044';ctx.fillText('0°',cx+radius+5,cy+3);
+    if(!p.enabled){summary.textContent='空間伝搬 OFF';return;}
+    const {transmission,reflection}=linkedMaterialRates()[group];
+    const {power,angles}=propagationBins(p,waveDetails[group],transmission/100,reflection/100);
+    const scale=Math.max(...power);
+    const palette=['#0a6880','#284fad','#77398f','#ae3a54','#a45e09','#39804c'];
+    if(enabled[group]&&scale){
+      for(let i=0;i<power.length;i++){
+        if(power[i]<=0)continue;
+        const angle=i*Math.PI/18,distance=radius*Math.sqrt(power[i]/scale);
+        ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+distance*Math.cos(angle),cy-distance*Math.sin(angle));
+        ctx.strokeStyle=palette[p.phase&&angles[i]!==null?Math.floor(angles[i]/60)%6:0];ctx.lineWidth=2;ctx.stroke();
+      }
+    }
+    const total=enabled[group]?power.reduce((sum,value)=>sum+value,0):0;
+    const maximum=power.indexOf(scale),peak=total?'｜最大 '+maximum*10+'°・'+(scale*100).toFixed(2)+'%':'';
+    const phase=p.phase&&total&&angles[maximum]!==null?'｜色：位相（最大方向 '+angles[maximum].toFixed(1)+'°）':'';
+    summary.textContent='仮想到達率 '+(total*100).toFixed(2)+'%'+peak+phase;
+  }
+  panel.addEventListener('toggle',schedule);
+  propagationRefresh[group]=schedule;
+  return panel;
 }
 function waveDetailPanel(i){
   const panel=el('details');
@@ -117,17 +242,18 @@ function waveDetailPanel(i){
     try{
       const all=waveDetails.map((group,j)=>j===i?next:group);
       localStorage.setItem('xwav-wave-details',JSON.stringify(all));
-      waveDetails=all;note.textContent='保存済み（仮想設定）';
+      waveDetails=all;note.textContent='保存済み（仮想設定）';propagationRefresh[i]?.();
     }catch{note.textContent='ブラウザ保存不可'}
   };
   reset.onclick=()=>{
     for(const [key,label,fallback] of waveDetailFields)inputs[key].value=fallback;
     mode.value=diffractionModes[1];preview();
   };
+  panel.append(propagationPanel(i));
   preview();
   return panel;
 }
-function setup(){catalog.forEach((g,i)=>{const p=el('section');p.className='panel';p.append(el('h2',names[i]));const count=el('small');counts.push(count);p.append(count);const row=el('div');row.className='rates';const fields=['透過 %','吸収 %','反射 %'].map((name,j)=>{const l=el('label',name),n=el('input');n.type='text';n.inputMode='decimal';n.autocomplete='off';n.spellcheck=false;n.value=j===2?remaining(...rates[i]):rates[i][j];n.readOnly=j===2;l.append(n);row.append(l);return n});fields.slice(0,2).forEach((n,j)=>n.addEventListener('change',()=>{let v=Math.max(0,Math.min(100,Number(n.value.trim().replace(/．/g,'.').replace(',','.'))||0));rates[i][j]=v;rates[i][1-j]=Math.min(rates[i][1-j],remaining(v,0));fields[0].value=rates[i][0];fields[1].value=rates[i][1];fields[2].value=remaining(...rates[i]);refreshLinkedRates();try{localStorage.setItem('xwav-rates',JSON.stringify(rates))}catch{ $('status').textContent='ブラウザ保存不可'}}));const toggle=el('input');toggle.type='checkbox';toggle.checked=enabled[i];const lab=el('label','有効 ');lab.append(toggle);p.append(lab);const refresh=()=>{fields.forEach(n=>n.disabled=!enabled[i]);fields[0].value=enabled[i]?rates[i][0]:0;fields[1].value=enabled[i]?rates[i][1]:0;fields[2].value=enabled[i]?remaining(...rates[i]):0};toggle.onchange=()=>{enabled[i]=toggle.checked;localStorage.setItem('xwav-enabled',JSON.stringify(enabled));refresh();refreshLinkedRates()};refresh();p.append(row);p.append(waveDetailPanel(i));const list=el('div');list.className='items';lists.push(list);p.append(list);$('groups').append(p)});render()}
+function setup(){catalog.forEach((g,i)=>{const p=el('section');p.className='panel';p.append(el('h2',names[i]));const count=el('small');counts.push(count);p.append(count);const row=el('div');row.className='rates';const fields=['透過 %','吸収 %','反射 %'].map((name,j)=>{const l=el('label',name),n=el('input');n.type='text';n.inputMode='decimal';n.autocomplete='off';n.spellcheck=false;n.value=j===2?remaining(...rates[i]):rates[i][j];n.readOnly=j===2;l.append(n);row.append(l);return n});fields.slice(0,2).forEach((n,j)=>n.addEventListener('change',()=>{let v=Math.max(0,Math.min(100,Number(n.value.trim().replace(/．/g,'.').replace(',','.'))||0));rates[i][j]=v;rates[i][1-j]=Math.min(rates[i][1-j],remaining(v,0));fields[0].value=rates[i][0];fields[1].value=rates[i][1];fields[2].value=remaining(...rates[i]);refreshLinkedRates();propagationRefresh[i]?.();try{localStorage.setItem('xwav-rates',JSON.stringify(rates))}catch{ $('status').textContent='ブラウザ保存不可'}}));const toggle=el('input');toggle.type='checkbox';toggle.checked=enabled[i];const lab=el('label','有効 ');lab.append(toggle);p.append(lab);const refresh=()=>{fields.forEach(n=>n.disabled=!enabled[i]);fields[0].value=enabled[i]?rates[i][0]:0;fields[1].value=enabled[i]?rates[i][1]:0;fields[2].value=enabled[i]?remaining(...rates[i]):0};toggle.onchange=()=>{enabled[i]=toggle.checked;localStorage.setItem('xwav-enabled',JSON.stringify(enabled));refresh();refreshLinkedRates();propagationRefresh[i]?.()};refresh();p.append(row);p.append(waveDetailPanel(i));const list=el('div');list.className='items';lists.push(list);p.append(list);$('groups').append(p)});render()}
 const normalizeMaterialName=s=>s.normalize('NFKC').toLowerCase();
 let renderJob;
 function render(){const q=normalizeMaterialName($('q').value.trim());let total=0;catalog.forEach((g,i)=>{const list=lists[i];list.replaceChildren();let n=0,budget=100;for(const [folder,items] of Object.entries(g)){const matches=!q||normalizeMaterialName(folder).includes(q)?items:items.filter(x=>normalizeMaterialName(x).includes(q));if(!matches.length)continue;n+=matches.length;const d=el('details');d.open=!!q&&matches.length<=budget;if(d.open)budget-=matches.length;d.append(el('summary',folder+' ('+matches.length+')'));const ul=el('ul');let offset=0;const more=el('button','さらに100件表示');more.type='button';const load=()=>{more.remove();for(const item of matches.slice(offset,offset+100))ul.append(el('li',item));offset+=100;if(offset<matches.length)ul.append(more)};more.onclick=load;d.addEventListener('toggle',()=>{if(d.open&&!offset)load()});if(d.open)load();d.append(ul);list.append(d)}counts[i].textContent=n+' 項目';total+=n});$('count').textContent=total+' 項目'}
