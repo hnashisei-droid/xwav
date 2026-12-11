@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 186
+APP_VERSION = 187
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'  # 元アプリのデータは変更しない
@@ -277,6 +277,32 @@ STATIC_BAND = '静的 0Hz'
 
 def registered_signs(name, modes):
     return (1,) if name == STATIC_BAND else BAND_SIGNS.get(modes.get(name), (1, -1))
+
+
+def normalize_resonance(settings):
+    if not isinstance(settings, dict):
+        settings = {}
+    result = {'enabled': settings.get('enabled') is True}
+    for key, default in (('frequency', 440), ('bandwidth', 20)):
+        try:
+            raw = settings.get(key, default)
+            value = 0 if isinstance(raw, bool) else float(raw)
+        except (TypeError, ValueError, OverflowError):
+            value = 0
+        result[key] = value if math.isfinite(value) and value > 0 else default
+    return result
+
+
+def resonance_response(frequency, settings):
+    distance = abs(abs(frequency) - settings['frequency'])
+    if distance == 0:
+        return 1.0
+    bandwidth = settings['bandwidth']
+    if distance > bandwidth:
+        ratio = bandwidth / distance / 2
+        return ratio * ratio / (1 + ratio * ratio)
+    ratio = 2 * (distance / bandwidth)
+    return 1 / (1 + ratio * ratio)
 
 
 def band_ticks(v):
@@ -11058,6 +11084,7 @@ class App(ttk.Frame):
         self.coordinator = coordinator
         # self.title('XWAV DEPTH・可変分割・基本24波形・仮想待機')
         self.state_data = state
+        self.resonance = normalize_resonance(state.get('resonance'))
         self.state_data.pop('wave_growth_level', None)
         saved_active = set(self.state_data.get('active', []))
         self.band_parts = self.state_data.get('band_parts', {})
@@ -11163,6 +11190,7 @@ class App(ttk.Frame):
         stepbar.pack(fill='x', pady=1)
         ttk.Label(stepbar, text='周波数登録方式：上部で選択').pack(side='left')
         self.step_info = tk.StringVar(value='1 Hz')
+        ttk.Button(stepbar, text='共鳴設定', command=self.open_resonance).pack(side='left', padx=4)
         ttk.Button(stepbar, text='位相・空間・高調波', command=self.open_waiting_options).pack(side='left', padx=4)
 
         info = ttk.LabelFrame(root, text='現在の設定情報', padding=2)
@@ -11199,8 +11227,8 @@ class App(ttk.Frame):
         ttk.Button(controls, text='選択行コピー', command=self.copy_selected).pack(side='left', padx=4)
         listing = ttk.Frame(bottom)
         listing.pack(fill='both', expand=True)
-        self.tree = ttk.Treeview(listing, displaycolumns=('number','band','hz','wave','state'), columns=('number','band','hz','wave','phase','azimuth','elevation','polarization','surface','state'), show='headings', selectmode='browse', height=4)
-        for col, label, width in [('number','番号',90),('band','分類・帯域',125),('hz','周波数（Hz）',155),('wave','波形',70),('phase','位相',65),('azimuth','方位角',65),('elevation','仰角',65),('polarization','偏波角',110),('surface','波面形状',140),('state','状態',65)]:
+        self.tree = ttk.Treeview(listing, displaycolumns=('number','band','hz','wave','state'), columns=('number','band','hz','wave','phase','azimuth','elevation','polarization','surface','state','resonance'), show='headings', selectmode='browse', height=4)
+        for col, label, width in [('number','番号',90),('band','分類・帯域',125),('hz','周波数（Hz）',155),('wave','波形',70),('phase','位相',65),('azimuth','方位角',65),('elevation','仰角',65),('polarization','偏波角',110),('surface','波面形状',140),('state','状態',65),('resonance','共鳴応答',80)]:
             self.tree.heading(col, text=label)
             self.tree.column(col, width=width, anchor='w', stretch=col=='hz')
         self.tree.tag_configure('pos', background='#e7f2ff')
@@ -11293,6 +11321,7 @@ class App(ttk.Frame):
         self.state_data['band_parts'] = self.band_parts
         self.state_data = {**self.state_data, 'version':1, 'angle_enabled':self.angle_enabled.get(), 'waiting_waveforms':self._wave_selected.serialize(), 'active': [b[1] for b in BANDS if b[1] in self.active], 'band_signs':self.band_signs, 'frequency_step_hz':self.symbolic_step or storage_fixed(self.step), 'angle_step_degrees':self.symbolic_angle or storage_fixed(self.angle_step), 'bit_index_expression':validate_bit_index(self.bit_index_var.get()), 'harmonic_enabled':self.harmonic_enabled.get(), 'harmonic_count':self.harmonic_count, 'harmonic_step':self.harmonic_step, 'compact_multiplier_initialized':True, 'phase_degrees':{'start':0,'end_exclusive':360,'step':self.symbolic_angle or storage_fixed(self.angle_step),'per_frequency':self.angle_enabled.get()}, 'magnetic_direction':{'enabled':bool(self.spatial.get('enabled')), 'azimuth':self.spatial.get('azimuth'), 'elevation':self.spatial.get('elevation')}}
         self.state_data['spatial_settings'] = self.spatial
+        self.state_data['resonance'] = dict(self.resonance)
         for obsolete in ('remote_key','custom_wave_components','bit_audio_enabled','tone_peak_percent','output_gain_db','output_gain_unit','wobble_enabled','wobble_rate_hz','wobble_depth_percent'):
             self.state_data.pop(obsolete, None)
         self.coordinator.sync_common_settings()
@@ -11312,6 +11341,57 @@ class App(ttk.Frame):
             else: self.apply_harmonics()
         except (ValueError, OSError) as exc:
             messagebox.showerror('巨大化エラー', str(exc))
+
+    def open_resonance(self):
+        win = tk.Toplevel(self)
+        win.title('仮想共鳴設定')
+        win.transient(self.winfo_toplevel())
+        win.grab_set()
+        enabled = tk.BooleanVar(value=self.resonance['enabled'])
+        ttk.Checkbutton(win, text='共鳴を有効にする', variable=enabled).grid(row=0, columnspan=2, sticky='w', padx=6)
+        fields = {}
+        for row, (key, label, value) in enumerate((
+            ('frequency', '共鳴周波数 (Hz)', self.resonance['frequency']),
+            ('bandwidth', '半値全幅 (Hz)', self.resonance['bandwidth']),
+            ('probe', '確認する周波数 (Hz)', self.resonance['frequency']),
+        ), 1):
+            ttk.Label(win, text=label).grid(row=row, column=0, sticky='w', padx=6)
+            fields[key] = tk.StringVar(value=str(value))
+            ttk.Entry(win, textvariable=fields[key], width=16).grid(row=row, column=1, padx=6, pady=2)
+        response = tk.StringVar()
+        ttk.Label(win, textvariable=response).grid(row=4, columnspan=2, padx=6)
+        def read_settings():
+            frequency = float(fields['frequency'].get())
+            bandwidth = float(fields['bandwidth'].get())
+            if not all(math.isfinite(v) and v > 0 for v in (frequency, bandwidth)):
+                raise ValueError('共鳴周波数と半値全幅は正の有限値を入力してください。')
+            return {'enabled': enabled.get(), 'frequency': frequency, 'bandwidth': bandwidth}
+        def preview(*_):
+            try:
+                settings = read_settings()
+                probe = float(fields['probe'].get())
+                if not math.isfinite(probe):
+                    raise ValueError()
+                value = resonance_response(probe, settings) if settings['enabled'] else 0
+                response.set(f'相対応答 {value:.2%}' if settings['enabled'] else '共鳴 OFF')
+            except ValueError:
+                response.set('周波数と半値全幅を確認してください。')
+        def save():
+            old = self.resonance
+            try:
+                self.resonance = read_settings()
+                self.save()
+            except (ValueError, OSError) as exc:
+                self.resonance = old
+                self.state_data['resonance'] = dict(old)
+                messagebox.showerror('共鳴設定エラー', str(exc), parent=win)
+                return
+            self.reset_page()
+            win.destroy()
+        for variable in (*fields.values(), enabled):
+            variable.trace_add('write', preview)
+        preview()
+        ttk.Button(win, text='保存', command=save).grid(row=5, column=1, pady=6)
 
     def open_waiting_options(self):
         win = tk.Toplevel(self)
@@ -11763,6 +11843,8 @@ class App(ttk.Frame):
 
         lines = [f'{mode} | 波形 {wave_label}種類 | 登録帯域 {len(self.active)}/{len(BANDS)}',
                  '1Hz刻みの周波数登録']
+        if self.resonance['enabled']:
+            lines.append(f"仮想共鳴 {self.resonance['frequency']:g} Hz | 半値全幅 {self.resonance['bandwidth']:g} Hz")
         if self.spatial.get('enabled'):
             for key, name in (('azimuth','方位角'),('elevation','仰角'),('polarization','偏波角')):
                 a,b,step = self.spatial[key]
@@ -11773,6 +11855,17 @@ class App(ttk.Frame):
             pass
         return '\n'.join(lines)
 
+    def waiting_resonance(self, magnitude):
+        if not self.resonance['enabled'] or magnitude == 0:
+            return '—'
+        if magnitude is None:
+            return '記号'
+        try:
+            hz = magnitude / SCALE
+        except OverflowError:
+            return '≈0%'
+        return f'{resonance_response(hz, self.resonance):.2%}'
+
     def refresh(self):
         self.coordinator.refresh_shared()
         columns = ['number', 'band', 'hz', 'wave']
@@ -11780,6 +11873,8 @@ class App(ttk.Frame):
             columns.append('phase')
         if self.spatial.get('enabled'):
             columns.extend(('azimuth', 'elevation', 'polarization', 'surface'))
+        if self.resonance['enabled']:
+            columns.append('resonance')
         self.tree.configure(displaycolumns=(*columns, 'state'))
         if self.coordinator.continuous_var.get():
             bands=[b for b in BANDS if b[1] in self.active and self.scope.get() in ('すべて',b[0],b[1]) and (b[1]=='静的 0Hz' or self.effective_waves().count())]
@@ -11794,7 +11889,7 @@ class App(ttk.Frame):
                     hz = f'(-{upper}, {"-" if b[2] else ""}{lower}' + (']' if b[2] else ')') + ' Hz'
                 else:
                     hz = ('[' if b[2] else '(') + f'{lower}, {upper}) Hz'
-                self.tree.insert('', 'end', values=(str(i),b[1],hz,'静的成分' if b[1]=='静的 0Hz' else ' / '.join(self.effective_waves()[k] for k in range(self.effective_waves().count())),'なし','なし','なし','なし','なし','連続区間'),tags=('pos',))
+                self.tree.insert('', 'end', values=(str(i),b[1],hz,'静的成分' if b[1]=='静的 0Hz' else ' / '.join(self.effective_waves()[k] for k in range(self.effective_waves().count())),'なし','なし','なし','なし','なし','連続区間',self.waiting_resonance(0 if b[1] == STATIC_BAND else None)),tags=('pos',))
             self.status.set('完全連続（Δf→0・仮想）｜登録総数：'+self.symbolic_total(bands))
             self.page_info.set(f'連続区間：{len(intervals)}件'); self.page=0
             return
@@ -11833,7 +11928,9 @@ class App(ttk.Frame):
                 wave_index, sign_index = divmod(variant, len(signs))
                 sign = signs[sign_index]
                 wave = '静的成分' if b[1] == STATIC_BAND else wave_names[wave_index]
+                magnitude = None
                 if b[1] == '静的 0Hz':
+                    magnitude = 0
                     if freq_index: break
                     hz, phase, azimuth, elevation = '0', 'なし', 'なし', 'なし'
                 elif b[3] is None:
@@ -11849,6 +11946,7 @@ class App(ttk.Frame):
                     first = band_first(b, self.step)
                     tick = first + freq_index * self.step
                     if tick >= band_ticks(b[3]): break
+                    magnitude = tick
                     hz = format_hz(sign * tick)
                     phase, azimuth, elevation = '0°（代表）', 'なし', 'なし'
                 if b[3] is None or self.symbolic_step and b[1] != STATIC_BAND:
@@ -11864,7 +11962,7 @@ class App(ttk.Frame):
                 harmonic_label = 'なし（0Hz）' if b[1] == '静的 0Hz' else (self.harmonic_description() if self.harmonic_enabled.get() else '基本波のみ')
                 self.tree.insert('', 'end', values=(str(index + 1),
                     b[0] + ' / ' + b[1], hz, wave, phase, azimuth, elevation, pol, surface,
-                    '静的成分' if b[1] == STATIC_BAND else harmonic_label if self.harmonic_enabled.get() else '1Hz刻み'), tags=('pos',))
+                    '静的成分' if b[1] == STATIC_BAND else harmonic_label if self.harmonic_enabled.get() else '1Hz刻み', self.waiting_resonance(magnitude)), tags=('pos',))
             self.page_info.set('記号プレビュー：' + b[1] + ' | ページ ' +
                 str(self.page + 1) + (' | 150件ずつ（位相は代表値のみ）' if self.angle_enabled.get() else ' | 150件ずつ（位相OFF）'))
             return
@@ -11902,7 +12000,7 @@ class App(ttk.Frame):
                     else:
                         sub = (entry // wave_count) % angle_combinations
                         phase = f'{format_angle((sub * self.angle_step * (hz // SCALE)) % (360 * ANGLE_SCALE))}°'
-                    self.tree.insert('', 'end', values=(f'{offset+idx+1:,}', f'{b[0]} / {b[1]}', format_hz(signs[sign_index] * hz), wave, phase, azimuth, elevation, 'なし', 'なし', '1Hz刻み' if hz else '静的成分'), tags=('pos',))
+                    self.tree.insert('', 'end', values=(f'{offset+idx+1:,}', f'{b[0]} / {b[1]}', format_hz(signs[sign_index] * hz), wave, phase, azimuth, elevation, 'なし', 'なし', '1Hz刻み' if hz else '静的成分', self.waiting_resonance(hz)), tags=('pos',))
             offset += block
             if offset >= end: break
 
@@ -15862,6 +15960,7 @@ class CloudDualApp(DualApp):
         g=self.groups[0]; w=g._wave_selected
         names=[WAVEFORM_NAMES[i] for i in sorted(w.indices)]
         f=dict(bit=g.bit_index_var.get(),bands=[b[1] for b in BANDS if b[1] in g.active],waves=[],composite=[],modes=[n for n,v in self.sound_mode_vars.items() if v.get()],special=[n for n,v in self.special_wave_vars.items() if v.get()],continuous=self.continuous_var.get())
+        f['resonance'] = dict(g.resonance)
         f['band_parts'] = {name: n for name, n in self.parts.items() if n > 1}
         f['band_signs'] = {name: SIGN_MODE[g.signs(name)] for name in f['bands'] if name != STATIC_BAND}
         validate_bit_index(f['bit'])
@@ -15919,6 +16018,8 @@ class CloudDualApp(DualApp):
         g.band_signs = {name: SIGN_MODE[tuple(sign for sign in (1, -1) if sign in signs)]
                         for name, signs in sign_sets.items() if name != STATIC_BAND}
         g.bit_index_var.set(bit)
+        if 'resonance' in f:
+            g.resonance = normalize_resonance(f['resonance'])
         g.state_data.update(composite_wave=bool(composite),individual_wave=bool(waves))
         g._wave_selected=SelectedWaves(False,[i for i,n in enumerate(WAVEFORM_NAMES) if n in (waves|composite)],bool(composite),bool(waves))
         for name,var in self.sound_mode_vars.items(): var.set(name in modes)

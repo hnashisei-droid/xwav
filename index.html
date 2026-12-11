@@ -30,9 +30,26 @@ const bandMode=(plus,minus)=>plus&&minus?'両方':plus?'正のみ':'負のみ';
 function bandLabels(name,parts){
   return parts[name]>1?Array.from({length:parts[name]},(_,i)=>name+' ['+(i+1)+'/'+parts[name]+']'):[name];
 }
+function normalizeResonance(settings){
+  const number=(raw,fallback)=>{
+    const value=typeof raw==='number'||typeof raw==='string'?Number(raw):NaN;
+    return Number.isFinite(value)&&value>0?value:fallback;
+  };
+  return {enabled:settings?.enabled===true,frequency:number(settings?.frequency,440),bandwidth:number(settings?.bandwidth,20)};
+}
+function resonanceResponse(frequency,settings){
+  const distance=Math.abs(Math.abs(frequency)-settings.frequency);
+  if(distance===0)return 1;
+  if(distance>settings.bandwidth){
+    const ratio=settings.bandwidth/distance/2;
+    return ratio*ratio/(1+ratio*ratio);
+  }
+  const ratio=2*(distance/settings.bandwidth);
+  return 1/(1+ratio*ratio);
+}
 function normalizeFrequency(f){
   const out={bit:f.bit,continuous:f.continuous===true,bands:[],band_parts:{},band_signs:{},waves:[],composite:[],modes:[],
-    special:[...new Set(Array.isArray(f.special)?f.special:['波形指定なし'])]};
+    resonance:normalizeResonance(f.resonance),special:[...new Set(Array.isArray(f.special)?f.special:['波形指定なし'])]};
   for(const name of defs.bands){
     const n=f.band_parts?.[name];
     if(name!==staticBand&&Number.isInteger(n)&&n>1&&n<=10000)out.band_parts[name]=n;
@@ -144,6 +161,48 @@ for(const [key,title] of Object.entries({bands:'基本帯域（52）',special:'�
   none.onclick=()=>selectAll(false);
   $('freqLists').append(p);
 }
+const resonancePanel=el('div');
+resonancePanel.className='panel';
+resonancePanel.append(el('h2','仮想共鳴設定'));
+const resonanceEnabled=el('input');
+resonanceEnabled.type='checkbox';
+resonanceEnabled.checked=fstate.resonance.enabled;
+const enabledLabel=el('label');
+enabledLabel.append(resonanceEnabled,document.createTextNode('共鳴を有効にする'));
+resonancePanel.append(enabledLabel);
+const resonanceInputs={};
+for(const [key,label,initial] of [
+  ['frequency','共鳴周波数 (Hz)',fstate.resonance.frequency],
+  ['bandwidth','半値全幅 (Hz)',fstate.resonance.bandwidth],
+  ['probe','確認する周波数 (Hz)',fstate.resonance.frequency],
+]){
+  const field=el('label',label);
+  field.style.display='block';
+  const input=el('input');
+  input.type='number';input.step='any';input.value=initial;
+  field.append(input);resonancePanel.append(field);resonanceInputs[key]=input;
+}
+const resonanceOutput=el('output');
+resonanceOutput.setAttribute('aria-live','polite');
+resonancePanel.append(resonanceOutput);
+function updateResonance(persist){
+  const frequency=resonanceInputs.frequency.valueAsNumber;
+  const bandwidth=resonanceInputs.bandwidth.valueAsNumber;
+  const probe=resonanceInputs.probe.valueAsNumber;
+  if(!Number.isFinite(frequency)||!Number.isFinite(bandwidth)||frequency<=0||bandwidth<=0){
+    resonanceOutput.textContent='共鳴周波数と半値全幅に正の値を入力してください。';
+    return;
+  }
+  const settings={enabled:resonanceEnabled.checked,frequency,bandwidth};
+  if(persist){fstate.resonance=settings;saveFreq()}
+  resonanceOutput.textContent=!settings.enabled?'共鳴 OFF':Number.isFinite(probe)?
+    '相対応答 '+(100*resonanceResponse(probe,settings)).toFixed(2)+'%':'確認する周波数を入力してください。';
+}
+resonanceEnabled.onchange=()=>updateResonance(true);
+resonanceInputs.frequency.oninput=resonanceInputs.bandwidth.oninput=()=>updateResonance(true);
+resonanceInputs.probe.oninput=()=>updateResonance(false);
+updateResonance(false);
+$('freqLists').append(resonancePanel);
 $('freqTab').onclick=()=>{$('freq').hidden=false;$('mat').hidden=true};$('matTab').onclick=()=>{$('freq').hidden=true;$('mat').hidden=false};$('export').onclick=()=>{const u=URL.createObjectURL(new Blob([JSON.stringify({frequency:fstate,rates:rates.map(([transmission,absorption])=>({transmission,absorption,reflection:remaining(transmission,absorption)}))},null,2)],{type:'application/json'}));const a=el('a');a.href=u;a.download='xwav-web-settings.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};const groupTabs=[...$('groupTabs').children];let selectedGroup=0;function selectGroup(i){selectedGroup=i;groupTabs.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));[...$('groups').children].forEach((p,j)=>p.classList.toggle('selected-group',i===j))}groupTabs.forEach((b,i)=>b.onclick=()=>selectGroup(i));new MutationObserver(()=>selectGroup(selectedGroup)).observe($('groups'),{childList:true});selectGroup(0);</script><script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {getAuth,signInWithEmailAndPassword,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
