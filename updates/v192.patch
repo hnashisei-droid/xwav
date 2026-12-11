@@ -1,0 +1,108 @@
+diff --git a/XWAV_Windows.pyw b/XWAV_Windows.pyw
+index fb98819..596f860 100644
+--- a/XWAV_Windows.pyw
++++ b/XWAV_Windows.pyw
+@@ -27 +27 @@ from pathlib import Path
+-APP_VERSION = 191
++APP_VERSION = 192
+@@ -11286,0 +11287,19 @@ def derived_material_rates(t, a):
++DIFFRACTION_MODES = ('固定回折', '障害物幅から計算', '広帯域・多尺度回折')
++
++
++def strip_diffraction(width, wavelength, angle):
++    """Normalized far-field intensity of the diffracted component from a thin strip."""
++    if not all(math.isfinite(v) for v in (width, wavelength, angle)) or width <= 0 or wavelength <= 0 or not 0 <= angle <= 90:
++        raise ValueError('幅・波長は正の有限値、観測角は 0〜90° を入力してください。')
++    sine = math.sin(math.radians(angle))
++    x = math.pi * (width * sine / wavelength)
++    if not x:
++        intensity = 100.0
++    elif x > 1e8:
++        intensity = 0.0  # The envelope is below the display precision.
++    else:
++        intensity = 100 * (math.sin(x) / x) ** 2
++    first_zero = math.degrees(math.asin(wavelength / width)) if wavelength <= width else None
++    return intensity, first_zero
++
++
+@@ -11395,0 +11415,6 @@ class MaterialGroupPanel(ttk.Frame):
++    DIFFRACTION_FIELDS = (
++        ('obstacle_width', '障害物幅 (m)', '0.1'),
++        ('diffraction_wavelength', '波長 (m)', '0.01'),
++        ('diffraction_angle', '観測角 (°)', '10'),
++    )
++
+@@ -11409 +11434,8 @@ class MaterialGroupPanel(ttk.Frame):
+-        result['diffraction_mode'] = mode if mode in ('固定回折','広帯域・多尺度回折') else '固定回折'
++        result['diffraction_mode'] = mode if mode in DIFFRACTION_MODES else DIFFRACTION_MODES[0]
++        for key, _, default in cls.DIFFRACTION_FIELDS:
++            try:
++                v = float(values.get(key, default))
++                valid = math.isfinite(v) and (0 <= v <= 90 if key == 'diffraction_angle' else v > 0)
++            except (TypeError, ValueError, OverflowError):
++                valid = False
++            result[key] = str(v) if valid else default
+@@ -11417,3 +11449,5 @@ class MaterialGroupPanel(ttk.Frame):
+-        fields = {}
+-        for i,(key,label,default,lo,hi) in enumerate(self.WAVE_DETAILS):
+-            ttk.Label(win,text=label).grid(row=i,column=0,sticky='w',padx=8,pady=3)
++        fields, entries = {}, {}
++        definitions = [(k, label, default) for k, label, default, _, _ in self.WAVE_DETAILS]
++        for i, (key, label, _) in enumerate(definitions + list(self.DIFFRACTION_FIELDS)):
++            row = i if i < len(definitions) else i + 1
++            ttk.Label(win, text=label).grid(row=row, column=0, sticky='w', padx=8, pady=3)
+@@ -11421,5 +11455,34 @@ class MaterialGroupPanel(ttk.Frame):
+-            ttk.Entry(win,textvariable=fields[key],width=18).grid(row=i,column=1,padx=8,pady=3)
+-        mode = tk.StringVar(value=self.wave_details.get('diffraction_mode','固定回折'))
+-        ttk.Label(win,text='回折方式').grid(row=6,column=0,sticky='w',padx=8)
+-        ttk.Combobox(win,textvariable=mode,values=('固定回折','広帯域・多尺度回折'),state='readonly',width=22).grid(row=6,column=1,padx=8,pady=3)
+-        ttk.Label(win,text='多尺度：1nm〜100mの代表寸法を等対数間隔で評価する仮想モデル。現在は方式の保存のみ。',wraplength=320).grid(row=7,column=0,columnspan=2,padx=8,pady=5)
++            entries[key] = ttk.Entry(win, textvariable=fields[key], width=18)
++            entries[key].grid(row=row, column=1, padx=8, pady=3)
++        mode = tk.StringVar(value=self.wave_details['diffraction_mode'])
++        ttk.Label(win, text='回折方式').grid(row=6, column=0, sticky='w', padx=8)
++        ttk.Combobox(win, textvariable=mode, values=DIFFRACTION_MODES, state='readonly', width=22).grid(row=6, column=1, padx=8, pady=3)
++        result = tk.StringVar()
++        ttk.Label(win, textvariable=result, wraplength=370, justify='left').grid(row=10, columnspan=2, sticky='w', padx=8, pady=5)
++
++        def preview(*_):
++            choice = mode.get()
++            for key, _, _ in self.DIFFRACTION_FIELDS:
++                enabled = choice != DIFFRACTION_MODES[0] and (key != 'obstacle_width' or choice == DIFFRACTION_MODES[1])
++                entries[key].configure(state='normal' if enabled else 'disabled')
++            if choice == DIFFRACTION_MODES[0]:
++                result.set('固定回折では入力した回折強度を保存します。')
++                return
++            try:
++                wavelength = float(fields['diffraction_wavelength'].get())
++                angle = float(fields['diffraction_angle'].get())
++                if choice == DIFFRACTION_MODES[1]:
++                    intensity, zero = strip_diffraction(float(fields['obstacle_width'].get()), wavelength, angle)
++                    minimum = f'{zero:.4g}°' if zero is not None else '0〜90°に無し'
++                    result.set(f'相対回折強度：{intensity:.2f}%｜最初の暗点：{minimum}\n薄い帯状障害物の遠方回折。正面の回折成分を100%とします。')
++                else:
++                    values = [strip_diffraction(10.0**i, wavelength, angle)[0] for i in range(-9, 3)]
++                    result.set(f'相対回折強度：{min(values):.2f}〜{max(values):.2f}%\n薄い帯状障害物を1 nm〜100 mの12寸法で試算。')
++            except (ValueError, OverflowError):
++                result.set('幅と波長は正の有限値、観測角は0〜90°を入力してください。')
++
++        mode.trace_add('write', preview)
++        for key, _, _ in self.DIFFRACTION_FIELDS:
++            fields[key].trace_add('write', preview)
++        preview()
++
+@@ -11431,0 +11495,3 @@ class MaterialGroupPanel(ttk.Frame):
++                if mode.get() != DIFFRACTION_MODES[0]:
++                    width = float(fields['obstacle_width'].get()) if mode.get() == DIFFRACTION_MODES[1] else 1
++                    strip_diffraction(width, float(fields['diffraction_wavelength'].get()), float(fields['diffraction_angle'].get()))
+@@ -11448 +11514 @@ class MaterialGroupPanel(ttk.Frame):
+-        ttk.Button(win,text='保存',command=save).grid(row=8,column=0,pady=8)
++        ttk.Button(win,text='保存',command=save).grid(row=11,column=0,pady=8)
+@@ -11450,3 +11516,4 @@ class MaterialGroupPanel(ttk.Frame):
+-            for k,l,d,lo,hi in self.WAVE_DETAILS: fields[k].set(d)
+-            mode.set('固定回折')
+-        ttk.Button(win,text='初期値',command=reset).grid(row=8,column=1,pady=8)
++            for key, _, default in definitions + list(self.DIFFRACTION_FIELDS):
++                fields[key].set(default)
++            mode.set(DIFFRACTION_MODES[0])
++        ttk.Button(win,text='初期値',command=reset).grid(row=11,column=1,pady=8)

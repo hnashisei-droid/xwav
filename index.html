@@ -15,9 +15,111 @@ function linkedMaterialRates(band){return rates.map(([transmission,absorption],i
 function refreshLinkedRates(){ $('linkedRates').textContent='電磁波・音波 共通（仮想） T/A/R%：'+linkedMaterialRates().map((r,i)=>`G${i+1}: ${r.transmission}/${r.absorption}/${r.reflection}`).join(' / ')}
 refreshLinkedRates();
 const detailSpec=[['scattering','散乱率 (%)',0,0,100],['refraction','屈折角 (°)',0,-180,180],['diffraction','回折強度 (%)',0,0,100],['reemission','再放射率 (%)',0,0,100],['phase','位相変化 (°)',0,0,359],['resonance','共振倍率',1,0,Infinity]];
-let waveDetails=Array.from({length:4},()=>Object.fromEntries(detailSpec.map(([k,l,d])=>[k,d])));
-try{const saved=JSON.parse(localStorage.getItem('xwav-wave-details'));waveDetails.forEach((g,i)=>detailSpec.forEach(([k,l,d,lo,hi])=>{const v=saved?.[i]?.[k];if(typeof v==='number'&&Number.isFinite(v)&&v>=lo&&v<=hi)g[k]=v}))}catch{}
-function waveDetailPanel(i){const panel=el('details');panel.append(el('summary','波の詳細設定'));const row=el('div');row.className='rates';const inputs={};detailSpec.forEach(([k,l,d,lo,hi])=>{const label=el('label',l),n=el('input');n.type='number';n.step='any';n.min=lo;if(Number.isFinite(hi))n.max=hi;n.value=waveDetails[i][k];inputs[k]=n;label.append(n);row.append(label)});panel.append(row);const note=el('small','仮想設定の保存のみ。実際の波の出力には反映しません。');panel.append(note);const save=el('button','保存');save.onclick=()=>{const next={};for(const [k,l,d,lo,hi] of detailSpec){const n=inputs[k],v=n.valueAsNumber;if(!Number.isFinite(v)||v<lo||v>hi){note.textContent=l+'：範囲内の数値を入力してください';return}next[k]=v}try{const all=waveDetails.map((g,j)=>j===i?next:g);localStorage.setItem('xwav-wave-details',JSON.stringify(all));waveDetails=all;note.textContent='保存済み（仮想設定）'}catch{note.textContent='ブラウザ保存不可'}};const reset=el('button','初期値');reset.onclick=()=>detailSpec.forEach(([k,l,d])=>inputs[k].value=d);panel.append(save,reset);return panel}
+const diffractionModes=['固定回折','障害物幅から計算','広帯域・多尺度回折'];
+const diffractionFields=[
+  ['obstacle_width','障害物幅 (m)',0.1,0,Infinity],
+  ['diffraction_wavelength','波長 (m)',0.01,0,Infinity],
+  ['diffraction_angle','観測角 (°)',10,0,90],
+];
+const waveDetailFields=[...detailSpec,...diffractionFields];
+function validWaveDetail(key,value,lo,hi){
+  return Number.isFinite(value)&&value>=lo&&value<=hi&&
+    (!(key==='obstacle_width'||key==='diffraction_wavelength')||value>0);
+}
+let waveDetails=Array.from({length:4},()=>({
+  ...Object.fromEntries(waveDetailFields.map(([key,label,fallback])=>[key,fallback])),
+  diffraction_mode:diffractionModes[0],
+}));
+try{
+  const saved=JSON.parse(localStorage.getItem('xwav-wave-details'));
+  waveDetails.forEach((group,i)=>{
+    for(const [key,label,fallback,lo,hi] of waveDetailFields){
+      const value=saved?.[i]?.[key];
+      if(validWaveDetail(key,value,lo,hi))group[key]=value;
+    }
+    if(diffractionModes.includes(saved?.[i]?.diffraction_mode))group.diffraction_mode=saved[i].diffraction_mode;
+  });
+}catch{}
+function stripDiffraction(width,wavelength,angle){
+  const x=Math.PI*(width*Math.sin(angle*Math.PI/180)/wavelength);
+  return {
+    intensity:x===0?100:x>1e8?0:100*(Math.sin(x)/x)**2,
+    zero:wavelength<=width?Math.asin(wavelength/width)*180/Math.PI:null,
+  };
+}
+function waveDetailPanel(i){
+  const panel=el('details');
+  panel.append(el('summary','波の詳細設定'));
+  const form=el('div'),inputs={};
+  form.className='rates';
+  panel.append(form);
+  function addField([key,label,fallback,lo,hi]){
+    const name=el('label',label),input=el('input');
+    input.type='number';input.step='any';input.min=lo;
+    if(Number.isFinite(hi))input.max=hi;
+    input.value=waveDetails[i][key];
+    inputs[key]=input;name.append(input);form.append(name);
+  }
+  detailSpec.forEach(addField);
+  const modeLabel=el('label','回折方式'),mode=el('select');
+  for(const name of diffractionModes){
+    const option=el('option',name);option.value=name;mode.append(option);
+  }
+  mode.value=waveDetails[i].diffraction_mode;
+  modeLabel.append(mode);form.append(modeLabel);
+  diffractionFields.forEach(addField);
+  const result=el('output'),note=el('small'),save=el('button','保存'),reset=el('button','初期値');
+  result.style.display='block';
+  result.setAttribute('aria-live','polite');
+  note.setAttribute('aria-live','polite');
+  panel.append(result,save,reset,note);
+  function preview(){
+    const fixed=mode.value===diffractionModes[0],automatic=mode.value===diffractionModes[1];
+    inputs.obstacle_width.disabled=!automatic;
+    inputs.diffraction_wavelength.disabled=inputs.diffraction_angle.disabled=fixed;
+    if(fixed){result.textContent='固定回折では入力した回折強度を保存します。';return}
+    for(const [key,label,fallback,lo,hi] of diffractionFields){
+      if(!inputs[key].disabled&&!validWaveDetail(key,inputs[key].valueAsNumber,lo,hi)){
+        result.textContent=label+'：範囲内の数値を入力してください';return;
+      }
+    }
+    const wavelength=inputs.diffraction_wavelength.valueAsNumber,angle=inputs.diffraction_angle.valueAsNumber;
+    if(automatic){
+      const {intensity,zero}=stripDiffraction(inputs.obstacle_width.valueAsNumber,wavelength,angle);
+      const minimum=zero===null?'0〜90°に無し':Number(zero.toPrecision(4))+'°';
+      result.textContent='相対回折強度：'+intensity.toFixed(2)+'%｜最初の暗点：'+minimum+
+        '。薄い帯状障害物の遠方回折。正面の回折成分を100%とします。';
+    }else{
+      const values=Array.from({length:12},(_,idx)=>stripDiffraction(10**(idx-9),wavelength,angle).intensity);
+      result.textContent='相対回折強度：'+Math.min(...values).toFixed(2)+'〜'+Math.max(...values).toFixed(2)+
+        '%。薄い帯状障害物を1 nm〜100 mの12寸法で試算。';
+    }
+  }
+  mode.onchange=preview;
+  for(const [key] of diffractionFields)inputs[key].oninput=preview;
+  save.onclick=()=>{
+    const next={...waveDetails[i],diffraction_mode:mode.value};
+    for(const [key,label,fallback,lo,hi] of waveDetailFields){
+      const value=inputs[key].valueAsNumber;
+      if(!validWaveDetail(key,value,lo,hi)){
+        if(inputs[key].disabled)continue;
+        note.textContent=label+'：範囲内の数値を入力してください';return;
+      }
+      next[key]=value;
+    }
+    try{
+      const all=waveDetails.map((group,j)=>j===i?next:group);
+      localStorage.setItem('xwav-wave-details',JSON.stringify(all));
+      waveDetails=all;note.textContent='保存済み（仮想設定）';
+    }catch{note.textContent='ブラウザ保存不可'}
+  };
+  reset.onclick=()=>{
+    for(const [key,label,fallback] of waveDetailFields)inputs[key].value=fallback;
+    mode.value=diffractionModes[0];preview();
+  };
+  preview();
+  return panel;
+}
 function setup(){catalog.forEach((g,i)=>{const p=el('section');p.className='panel';p.append(el('h2',names[i]));const count=el('small');counts.push(count);p.append(count);const row=el('div');row.className='rates';const fields=['透過 %','吸収 %','反射 %'].map((name,j)=>{const l=el('label',name),n=el('input');n.type='text';n.inputMode='decimal';n.autocomplete='off';n.spellcheck=false;n.value=j===2?remaining(...rates[i]):rates[i][j];n.readOnly=j===2;l.append(n);row.append(l);return n});fields.slice(0,2).forEach((n,j)=>n.addEventListener('change',()=>{let v=Math.max(0,Math.min(100,Number(n.value.trim().replace(/．/g,'.').replace(',','.'))||0));rates[i][j]=v;rates[i][1-j]=Math.min(rates[i][1-j],remaining(v,0));fields[0].value=rates[i][0];fields[1].value=rates[i][1];fields[2].value=remaining(...rates[i]);refreshLinkedRates();try{localStorage.setItem('xwav-rates',JSON.stringify(rates))}catch{ $('status').textContent='ブラウザ保存不可'}}));const toggle=el('input');toggle.type='checkbox';toggle.checked=enabled[i];const lab=el('label','有効 ');lab.append(toggle);p.append(lab);const refresh=()=>{fields.forEach(n=>n.disabled=!enabled[i]);fields[0].value=enabled[i]?rates[i][0]:0;fields[1].value=enabled[i]?rates[i][1]:0;fields[2].value=enabled[i]?remaining(...rates[i]):0};toggle.onchange=()=>{enabled[i]=toggle.checked;localStorage.setItem('xwav-enabled',JSON.stringify(enabled));refresh();refreshLinkedRates()};refresh();p.append(row);p.append(waveDetailPanel(i));const list=el('div');list.className='items';lists.push(list);p.append(list);$('groups').append(p)});render()}
 function render(){const q=$('q').value.trim().normalize('NFKC').toLowerCase();let total=0;catalog.forEach((g,i)=>{const list=lists[i];list.replaceChildren();let n=0;for(const [folder,items] of Object.entries(g)){const norm=s=>s.normalize('NFKC').toLowerCase();const matches=items.filter(x=>!q||norm(folder).includes(q)||norm(x).includes(q));if(!matches.length)continue;n+=matches.length;const d=el('details');d.open=!!q&&matches.length<=100;d.append(el('summary',folder+' ('+matches.length+')'));const ul=el('ul');let offset=0;const more=el('button','さらに100件表示');more.type='button';const load=()=>{more.remove();for(const item of matches.slice(offset,offset+100))ul.append(el('li',item));offset+=100;if(offset<matches.length)ul.append(more)};more.onclick=load;d.addEventListener('toggle',()=>{if(d.open&&!offset)load()});if(d.open)load();d.append(ul);list.append(d)}counts[i].textContent=n+' 項目';total+=n});$('count').textContent=total+' 項目'}
 $('q').addEventListener('input',render);$('clear').onclick=()=>{$('q').value='';render()};$('export').onclick=()=>{const u=URL.createObjectURL(new Blob([JSON.stringify({waveDetails,rates:rates.map(([transmission,absorption])=>({transmission,absorption,reflection:remaining(transmission,absorption)}))},null,2)],{type:'application/json'}));const a=el('a');a.href=u;a.download='xwav-web-settings.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
