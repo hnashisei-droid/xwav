@@ -1,0 +1,33 @@
+diff --git a/XWAV_Windows.pyw b/XWAV_Windows.pyw
+index bb530b8..8dc7c9f 100644
+--- a/XWAV_Windows.pyw
++++ b/XWAV_Windows.pyw
+@@ -27 +27 @@ from pathlib import Path
+-APP_VERSION = 194
++APP_VERSION = 195
+@@ -10946,0 +10947 @@ DEFAULT_WAVES = BASIC_WAVES[:3]
++WAVE_CHOICES = (*BASIC_WAVES, '波形なし')
+@@ -10971 +10972 @@ def legacy_basic_waves(state):
+-    return tuple(name for name in BASIC_WAVES if name in selected)
++    return tuple(name for name in WAVE_CHOICES if name in selected)
+@@ -11001 +11002 @@ class App(ttk.Frame):
+-        self.basic_wave_vars = {name: tk.BooleanVar(value=name in legacy_basic_waves(state)) for name in BASIC_WAVES}
++        self.basic_wave_vars = {name: tk.BooleanVar(value=name in legacy_basic_waves(state)) for name in WAVE_CHOICES}
+@@ -11018 +11019 @@ class App(ttk.Frame):
+-        wait_bar = ttk.LabelFrame(root, text='波形（8種類）', padding=3)
++        wait_bar = ttk.LabelFrame(root, text='波形', padding=3)
+@@ -11105 +11106 @@ class App(ttk.Frame):
+-            waiting_waveforms={'fixed24': True, 'indices': [BASIC_WAVES.index(name) for name in waves]},
++            waiting_waveforms={'fixed24': True, 'indices': [BASIC_WAVES.index(name) for name in waves if name in BASIC_WAVES]},
+@@ -12229 +12230,2 @@ class DualApp(tk.Tk):
+-            states[0]['basic_waves'] = list(DEFAULT_WAVES) if '波形指定なし' in old_special else [name for name in BASIC_WAVES if name in old_special]
++            states[0]['basic_waves'] = [name for name in WAVE_CHOICES
++                                         if name in old_special or ('波形指定なし' in old_special and name in DEFAULT_WAVES)]
+@@ -15200 +15202 @@ class CloudDualApp(DualApp):
+-                 basic_waves=waves, waves=waves, composite=[], modes=[n for n,v in self.sound_mode_vars.items() if v.get()],
++                 basic_waves=waves, waves=[name for name in waves if name in BASIC_WAVES], composite=[], modes=[n for n,v in self.sound_mode_vars.items() if v.get()],
+@@ -15219 +15221,3 @@ class CloudDualApp(DualApp):
+-                waves = DEFAULT_WAVES if '波形指定なし' in f['special'] else f['special']
++                waves = f['special']
++                if '波形指定なし' in waves:
++                    waves = (*DEFAULT_WAVES, *waves)

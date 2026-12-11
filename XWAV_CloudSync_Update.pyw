@@ -10935,6 +10935,7 @@ class SelectedWaves:
 
 BASIC_WAVES = tuple(WAVEFORM_NAMES[:8])
 DEFAULT_WAVES = BASIC_WAVES[:3]
+WAVE_CHOICES = (*BASIC_WAVES, '波形なし')
 
 
 def base_band_name(name):
@@ -10959,7 +10960,7 @@ def legacy_basic_waves(state):
             return BASIC_WAVES
         catalog = WAVEFORM_NAMES if selected.get('fixed24') else _LEGACY_WAVES
         selected = [catalog[i] for i in selected.get('indices', ()) if type(i) is int and 0 <= i < len(catalog)]
-    return tuple(name for name in BASIC_WAVES if name in selected)
+    return tuple(name for name in WAVE_CHOICES if name in selected)
 
 
 def normalize_harmonics(settings):
@@ -10989,7 +10990,7 @@ class App(ttk.Frame):
             })
         except ValueError:
             self.harmonics = normalize_harmonics({})
-        self.basic_wave_vars = {name: tk.BooleanVar(value=name in legacy_basic_waves(state)) for name in BASIC_WAVES}
+        self.basic_wave_vars = {name: tk.BooleanVar(value=name in legacy_basic_waves(state)) for name in WAVE_CHOICES}
         self.harmonic_enabled = tk.BooleanVar(value=self.harmonics['enabled'])
         self.harmonic_count_var = tk.StringVar(value=self.harmonics['count'])
         self.harmonic_step_var = tk.StringVar(value=self.harmonics['step'])
@@ -11006,7 +11007,7 @@ class App(ttk.Frame):
     def _make_ui(self):
         root = ttk.Frame(self, padding=5)
         root.pack(fill='both', expand=True)
-        wait_bar = ttk.LabelFrame(root, text='波形（8種類）', padding=3)
+        wait_bar = ttk.LabelFrame(root, text='波形', padding=3)
         wait_bar.pack(fill='x', pady=2)
         for i, (name, var) in enumerate(self.basic_wave_vars.items()):
             ttk.Checkbutton(wait_bar, text=name, variable=var, command=self.save_wave_selection).grid(
@@ -11093,7 +11094,7 @@ class App(ttk.Frame):
         waves = self.selected_waves()
         self.state_data.update(
             version=1, basic_waves=list(waves),
-            waiting_waveforms={'fixed24': True, 'indices': [BASIC_WAVES.index(name) for name in waves]},
+            waiting_waveforms={'fixed24': True, 'indices': [BASIC_WAVES.index(name) for name in waves if name in BASIC_WAVES]},
             active=[b[1] for b in BANDS if b[1] in self.active],
             band_signs={name: SIGN_MODE[self.signs(name)] for name in self.active if name != STATIC_BAND},
             bit_index_expression=FIXED_BIT_INDEX,
@@ -12336,7 +12337,7 @@ class CloudDualApp(DualApp):
         g = self.groups[0]
         waves = list(g.selected_waves())
         f = dict(bit=FIXED_BIT_INDEX, bands=[b[1] for b in BANDS if b[1] in g.active],
-                 basic_waves=waves, waves=waves, composite=[], modes=[n for n,v in self.sound_mode_vars.items() if v.get()],
+                 basic_waves=waves, waves=[name for name in waves if name in BASIC_WAVES], composite=[], modes=[n for n,v in self.sound_mode_vars.items() if v.get()],
                  continuous=True, harmonics=dict(g.harmonics), resonance=dict(REGISTERED_RESONANCE))
         f['band_signs'] = {name: SIGN_MODE[g.signs(name)] for name in f['bands'] if name != STATIC_BAND}
         def num(x):
@@ -12353,7 +12354,9 @@ class CloudDualApp(DualApp):
         if waves is None:
             waves = f.get('waves') or f.get('composite')
             if not waves and 'special' in f:
-                waves = DEFAULT_WAVES if '波形指定なし' in f['special'] else f['special']
+                waves = f['special']
+                if '波形指定なし' in waves:
+                    waves = (*DEFAULT_WAVES, *waves)
         harmonics = normalize_harmonics(f['harmonics']) if 'harmonics' in f else None
         modes = set(f.get('modes', ()))
         if len(rates)!=3: raise ValueError('グループ数が不正です')

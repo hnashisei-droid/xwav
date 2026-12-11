@@ -280,17 +280,18 @@ const oldUltrasound=["音波：超音波（20kHz超〜1MHz未満）","音波：�
 const bandMode=(plus,minus)=>plus&&minus?'両方':plus?'正のみ':'負のみ';
 const basicWaves=['正弦波','矩形波','三角波','余弦波','上昇のこぎり波','下降のこぎり波','パルス波','インパルス波（近似）'];
 const defaultWaves=basicWaves.slice(0,3);
+const waveChoices=[...basicWaves,'波形なし'];
 function normalizeFrequency(f){
   let selected=f.basic_waves;
   if(!Array.isArray(selected)){
     selected=Array.isArray(f.waves)&&f.waves.length?f.waves:
       Array.isArray(f.composite)&&f.composite.length?f.composite:
-      Array.isArray(f.special)&&!f.special.includes('波形指定なし')?f.special:defaultWaves;
+      Array.isArray(f.special)?(f.special.includes('波形指定なし')?[...defaultWaves,...f.special]:f.special):defaultWaves;
   }
-  const waves=basicWaves.filter(name=>selected.includes(name));
+  const waves=waveChoices.filter(name=>selected.includes(name));
   const old=f.harmonics;
   const harmonics={enabled:old?.enabled===true,count:String(old?.count??'1'),step:String(old?.step??'1')};
-  const out={bit:'0',continuous:true,bands:[],band_signs:{},basic_waves:waves,waves,composite:[],
+  const out={bit:'0',continuous:true,bands:[],band_signs:{},basic_waves:waves,waves:waves.filter(name=>basicWaves.includes(name)),composite:[],
     modes:Array.isArray(f.modes)?f.modes:[],harmonics,resonance:{enabled:true,mode:'registered'}};
   const active=new Map(),valid=new Set(bands);
   for(const name of Array.isArray(f.bands)?f.bands:[]){
@@ -319,8 +320,8 @@ function saveFreq(){
 }
 {
   const p=el('div');p.className='panel';
-  p.append(el('h2','波形（8種類）'),el('p','完全連続（Δf→0）'));
-  const choices=basicWaves.map(name=>{
+  p.append(el('h2','波形'),el('p','完全連続（Δf→0）'));
+  const choices=waveChoices.map(name=>{
     const label=el('label'),input=el('input');
     input.type='checkbox';input.checked=fstate.basic_waves.includes(name);
     label.append(input,document.createTextNode(name));p.append(label);
@@ -328,7 +329,7 @@ function saveFreq(){
   });
   for(const [,input] of choices)input.onchange=()=>{
     fstate.basic_waves=choices.filter(([,checkbox])=>checkbox.checked).map(([name])=>name);
-    fstate.waves=fstate.basic_waves;
+    fstate.waves=fstate.basic_waves.filter(name=>basicWaves.includes(name));
     saveFreq();
     updateResonance();
   };
