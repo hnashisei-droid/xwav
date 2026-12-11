@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 192
+APP_VERSION = 193
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'  # 元アプリのデータは変更しない
@@ -11285,6 +11285,13 @@ def derived_material_rates(t, a):
 
 
 DIFFRACTION_MODES = ('固定回折', '障害物幅から計算', '広帯域・多尺度回折')
+WIDE_DIFFRACTION_PRESET = {
+    'diffraction_mode': DIFFRACTION_MODES[1],
+    'obstacle_width': '0.001',
+    'diffraction_wavelength': '0.01',
+    'diffraction_angle': '45',
+    'wide_diffraction_preset_v1': True,
+}
 
 
 def strip_diffraction(width, wavelength, angle):
@@ -11347,13 +11354,21 @@ class MaterialGroupPanel(ttk.Frame):
         self.rate_defaults.update({k:str(v) for k,v in old.get('common_rates',{}).items() if k in self.rate_defaults})
         self.rate_defaults=normalize_material_rates(self.rate_defaults)
         self.common_rates=dict(self.rate_defaults)
-        self.wave_details = self.normalize_wave_details(old.get('wave_details', {}))
+        detail_path = self.owner.path.with_name('wave_details_g%d.json' % (self.index+1))
+        self.wave_detail_path = detail_path
+        raw_details = old.get('wave_details', {})
         try:
-            detail_path = self.owner.path.with_name('wave_details_g%d.json' % (self.index+1))
             if detail_path.exists():
-                self.wave_details = self.normalize_wave_details(json.loads(detail_path.read_text(encoding='utf-8')))
-        except (OSError, ValueError, TypeError):
+                raw_details = json.loads(detail_path.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
             pass
+        self.wave_details = self.normalize_wave_details(raw_details)
+        if not isinstance(raw_details, dict) or raw_details.get('wide_diffraction_preset_v1') is not True:
+            self.wave_details.update(WIDE_DIFFRACTION_PRESET)
+            try:
+                self.write_wave_details(self.wave_details)
+            except OSError as exc:
+                self._wave_detail_save_error = str(exc)
         ttk.Checkbutton(parent,text=f'G{self.index+1} 全体を有効',variable=self.body_enabled,command=self.apply_body).pack(anchor='w',pady=1)
         ratebar=ttk.Frame(parent); ratebar.pack(fill='x')
         self.edit_rates={k:tk.StringVar(value=self.common_rates[k]) for k in ('transmission','absorption','reflection')}
@@ -11409,13 +11424,15 @@ class MaterialGroupPanel(ttk.Frame):
         finally:
             self._initial_material_render=False
         self.apply_body()
+        if getattr(self, '_wave_detail_save_error', None):
+            self.body_result.set('回折設定を保存できません：' + self._wave_detail_save_error)
 
     WAVE_DETAILS = (('scattering','散乱率 (%)','0',0,100),('refraction','屈折角 (°)','0',-180,180),('diffraction','回折強度 (%)','0',0,100),('reemission','再放射率 (%)','0',0,100),('phase','位相変化 (°)','0',0,359),('resonance','共振倍率','1',0,None))
 
     DIFFRACTION_FIELDS = (
-        ('obstacle_width', '障害物幅 (m)', '0.1'),
-        ('diffraction_wavelength', '波長 (m)', '0.01'),
-        ('diffraction_angle', '観測角 (°)', '10'),
+        ('obstacle_width', '障害物幅 (m)', WIDE_DIFFRACTION_PRESET['obstacle_width']),
+        ('diffraction_wavelength', '波長 (m)', WIDE_DIFFRACTION_PRESET['diffraction_wavelength']),
+        ('diffraction_angle', '観測角 (°)', WIDE_DIFFRACTION_PRESET['diffraction_angle']),
     )
 
     @classmethod
@@ -11439,13 +11456,25 @@ class MaterialGroupPanel(ttk.Frame):
             except (TypeError, ValueError, OverflowError):
                 valid = False
             result[key] = str(v) if valid else default
+        result['wide_diffraction_preset_v1'] = values.get('wide_diffraction_preset_v1') is True
         return result
 
+    def write_wave_details(self, details):
+        path = self.wave_detail_path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix('.tmp')
+        tmp.write_text(json.dumps(details, ensure_ascii=False), encoding='utf-8')
+        os.replace(tmp, path)
+
     def open_wave_details(self):
+        current = getattr(self, '_wave_details_window', None)
+        if current is not None and current.winfo_exists():
+            current.lift()
+            return
         win = tk.Toplevel(self)
+        self._wave_details_window = win
         win.title(f'G{self.index+1} 波の詳細設定（仮想）')
         win.transient(self.winfo_toplevel())
-        # Non-modal: never block the main window during background collection.
         fields, entries = {}, {}
         definitions = [(k, label, default) for k, label, default, _, _ in self.WAVE_DETAILS]
         for i, (key, label, _) in enumerate(definitions + list(self.DIFFRACTION_FIELDS)):
@@ -11498,13 +11527,13 @@ class MaterialGroupPanel(ttk.Frame):
             except (InvalidOperation, ValueError):
                 messagebox.showerror('入力エラー','設定範囲内の有限数を入力してください。',parent=win)
                 return
-            next_details = self.normalize_wave_details(dict({k:v.get() for k,v in fields.items()},diffraction_mode=mode.get()))
+            next_details = self.normalize_wave_details({
+                **{k: v.get() for k, v in fields.items()},
+                'diffraction_mode': mode.get(),
+                'wide_diffraction_preset_v1': True,
+            })
             try:
-                detail_path = self.owner.path.with_name('wave_details_g%d.json' % (self.index+1))
-                detail_path.parent.mkdir(parents=True,exist_ok=True)
-                tmp = detail_path.with_suffix('.tmp')
-                tmp.write_text(json.dumps(next_details,ensure_ascii=False),encoding='utf-8')
-                os.replace(tmp,detail_path)
+                self.write_wave_details(next_details)
             except OSError as exc:
                 messagebox.showerror('保存エラー',str(exc),parent=win)
                 return
@@ -11515,7 +11544,7 @@ class MaterialGroupPanel(ttk.Frame):
         def reset():
             for key, _, default in definitions + list(self.DIFFRACTION_FIELDS):
                 fields[key].set(default)
-            mode.set(DIFFRACTION_MODES[0])
+            mode.set(WIDE_DIFFRACTION_PRESET['diffraction_mode'])
         ttk.Button(win,text='初期値',command=reset).grid(row=11,column=1,pady=8)
 
     def material_snapshot(self):
@@ -11535,6 +11564,8 @@ class MaterialGroupPanel(ttk.Frame):
         self.row_names={}
         self.folder_rows={}
         self.pending_material_rows={}
+        self.loading_material_folders = set()
+        row_budget = 500
         q=query.strip().casefold()
         self.search_active=bool(q)
         visible=0
@@ -11549,13 +11580,14 @@ class MaterialGroupPanel(ttk.Frame):
             names = grouped.get(f, [])
             if not names: continue
             # Large categories start collapsed and populate only when opened.
-            expanded=(bool(q) or f not in self.closed_folders) and len(names)<=500 and not getattr(self,'_initial_material_render',False)
+            expanded=(bool(q) or f not in self.closed_folders) and len(names)<=row_budget and not getattr(self,'_initial_material_render',False)
             parent=tree.insert('', 'end',text=f+' ('+str(len(names))+')',open=expanded)
             self.folder_rows[parent]=f
             if not expanded:
                 self.pending_material_rows[parent]=names
                 tree.insert(parent,'end',text='展開して表示')
             else:
+                row_budget -= len(names)
                 for n in names:
                     iid=tree.insert(parent,'end',text=self.material_display_name(n),values=(n,*self.material_data[n]['rates'].values()))
                     self.row_names[iid]=n
@@ -11604,15 +11636,33 @@ class MaterialGroupPanel(ttk.Frame):
         if not sel: return None
         return self.folder_rows.get(sel[0]) or self.folder_map.get(self.row_names.get(sel[0]))
 
+    def material_folder_batch(self, parent, offset=0, immediate=False):
+        tree = self.material_tree
+        names = self.pending_material_rows.get(parent)
+        if names is None or not tree.exists(parent):
+            return
+        if offset == 0:
+            children = tree.get_children(parent)
+            for iid in children:
+                self.row_names.pop(iid, None)
+            tree.delete(*children)
+        end = len(names) if immediate else min(offset + 100, len(names))
+        for n in names[offset:end]:
+            iid = tree.insert(parent, 'end', text=self.material_display_name(n),
+                              values=(n, *self.material_data[n]['rates'].values()))
+            self.row_names[iid] = n
+        if end == len(names):
+            self.pending_material_rows.pop(parent, None)
+            self.loading_material_folders.discard(parent)
+        else:
+            self.after(10, lambda: self.material_folder_batch(parent, end))
+
     def folder_open(self,opened):
         tree=self.material_tree
         parent=tree.focus()
-        if opened and parent in self.pending_material_rows:
-            names=self.pending_material_rows.pop(parent)
-            tree.delete(*tree.get_children(parent))
-            for n in names:
-                iid=tree.insert(parent,'end',text=self.material_display_name(n),values=(n,*self.material_data[n]['rates'].values()))
-                self.row_names[iid]=n
+        if opened and parent in self.pending_material_rows and parent not in self.loading_material_folders:
+            self.loading_material_folders.add(parent)
+            self.material_folder_batch(parent)
         if getattr(self,'search_active',False): return
         f=self.folder_rows.get(self.material_tree.focus())
         if f:
@@ -11660,7 +11710,7 @@ class MaterialGroupPanel(ttk.Frame):
         for parent, pending in list(self.pending_material_rows.items()):
             if names.intersection(pending):
                 self.material_tree.focus(parent)
-                self.folder_open(True)
+                self.material_folder_batch(parent, immediate=True)
                 self.material_tree.item(parent,open=True)
         ids=[i for i,n in self.row_names.items() if n in names]
         if ids:

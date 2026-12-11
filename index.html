@@ -17,9 +17,9 @@ refreshLinkedRates();
 const detailSpec=[['scattering','散乱率 (%)',0,0,100],['refraction','屈折角 (°)',0,-180,180],['diffraction','回折強度 (%)',0,0,100],['reemission','再放射率 (%)',0,0,100],['phase','位相変化 (°)',0,0,359],['resonance','共振倍率',1,0,Infinity]];
 const diffractionModes=['固定回折','障害物幅から計算','広帯域・多尺度回折'];
 const diffractionFields=[
-  ['obstacle_width','障害物幅 (m)',0.1,0,Infinity],
+  ['obstacle_width','障害物幅 (m)',0.001,0,Infinity],
   ['diffraction_wavelength','波長 (m)',0.01,0,Infinity],
-  ['diffraction_angle','観測角 (°)',10,0,90],
+  ['diffraction_angle','観測角 (°)',45,0,90],
 ];
 const waveDetailFields=[...detailSpec,...diffractionFields];
 function validWaveDetail(key,value,lo,hi){
@@ -28,17 +28,24 @@ function validWaveDetail(key,value,lo,hi){
 }
 let waveDetails=Array.from({length:4},()=>({
   ...Object.fromEntries(waveDetailFields.map(([key,label,fallback])=>[key,fallback])),
-  diffraction_mode:diffractionModes[0],
+  diffraction_mode:diffractionModes[1],
+  wide_diffraction_preset_v1:true,
 }));
 try{
   const saved=JSON.parse(localStorage.getItem('xwav-wave-details'));
+  let migrated=false;
   waveDetails.forEach((group,i)=>{
-    for(const [key,label,fallback,lo,hi] of waveDetailFields){
-      const value=saved?.[i]?.[key];
+    const previous=saved?.[i];
+    const hasPreset=previous?.wide_diffraction_preset_v1===true;
+    const fields=hasPreset?waveDetailFields:detailSpec;
+    for(const [key,label,fallback,lo,hi] of fields){
+      const value=previous?.[key];
       if(validWaveDetail(key,value,lo,hi))group[key]=value;
     }
-    if(diffractionModes.includes(saved?.[i]?.diffraction_mode))group.diffraction_mode=saved[i].diffraction_mode;
+    if(hasPreset&&diffractionModes.includes(previous.diffraction_mode))group.diffraction_mode=previous.diffraction_mode;
+    if(!hasPreset)migrated=true;
   });
+  if(migrated)localStorage.setItem('xwav-wave-details',JSON.stringify(waveDetails));
 }catch{}
 function stripDiffraction(width,wavelength,angle){
   const x=Math.PI*(width*Math.sin(angle*Math.PI/180)/wavelength);
@@ -115,15 +122,31 @@ function waveDetailPanel(i){
   };
   reset.onclick=()=>{
     for(const [key,label,fallback] of waveDetailFields)inputs[key].value=fallback;
-    mode.value=diffractionModes[0];preview();
+    mode.value=diffractionModes[1];preview();
   };
   preview();
   return panel;
 }
 function setup(){catalog.forEach((g,i)=>{const p=el('section');p.className='panel';p.append(el('h2',names[i]));const count=el('small');counts.push(count);p.append(count);const row=el('div');row.className='rates';const fields=['透過 %','吸収 %','反射 %'].map((name,j)=>{const l=el('label',name),n=el('input');n.type='text';n.inputMode='decimal';n.autocomplete='off';n.spellcheck=false;n.value=j===2?remaining(...rates[i]):rates[i][j];n.readOnly=j===2;l.append(n);row.append(l);return n});fields.slice(0,2).forEach((n,j)=>n.addEventListener('change',()=>{let v=Math.max(0,Math.min(100,Number(n.value.trim().replace(/．/g,'.').replace(',','.'))||0));rates[i][j]=v;rates[i][1-j]=Math.min(rates[i][1-j],remaining(v,0));fields[0].value=rates[i][0];fields[1].value=rates[i][1];fields[2].value=remaining(...rates[i]);refreshLinkedRates();try{localStorage.setItem('xwav-rates',JSON.stringify(rates))}catch{ $('status').textContent='ブラウザ保存不可'}}));const toggle=el('input');toggle.type='checkbox';toggle.checked=enabled[i];const lab=el('label','有効 ');lab.append(toggle);p.append(lab);const refresh=()=>{fields.forEach(n=>n.disabled=!enabled[i]);fields[0].value=enabled[i]?rates[i][0]:0;fields[1].value=enabled[i]?rates[i][1]:0;fields[2].value=enabled[i]?remaining(...rates[i]):0};toggle.onchange=()=>{enabled[i]=toggle.checked;localStorage.setItem('xwav-enabled',JSON.stringify(enabled));refresh();refreshLinkedRates()};refresh();p.append(row);p.append(waveDetailPanel(i));const list=el('div');list.className='items';lists.push(list);p.append(list);$('groups').append(p)});render()}
-function render(){const q=$('q').value.trim().normalize('NFKC').toLowerCase();let total=0;catalog.forEach((g,i)=>{const list=lists[i];list.replaceChildren();let n=0;for(const [folder,items] of Object.entries(g)){const norm=s=>s.normalize('NFKC').toLowerCase();const matches=items.filter(x=>!q||norm(folder).includes(q)||norm(x).includes(q));if(!matches.length)continue;n+=matches.length;const d=el('details');d.open=!!q&&matches.length<=100;d.append(el('summary',folder+' ('+matches.length+')'));const ul=el('ul');let offset=0;const more=el('button','さらに100件表示');more.type='button';const load=()=>{more.remove();for(const item of matches.slice(offset,offset+100))ul.append(el('li',item));offset+=100;if(offset<matches.length)ul.append(more)};more.onclick=load;d.addEventListener('toggle',()=>{if(d.open&&!offset)load()});if(d.open)load();d.append(ul);list.append(d)}counts[i].textContent=n+' 項目';total+=n});$('count').textContent=total+' 項目'}
-$('q').addEventListener('input',render);$('clear').onclick=()=>{$('q').value='';render()};$('export').onclick=()=>{const u=URL.createObjectURL(new Blob([JSON.stringify({waveDetails,rates:rates.map(([transmission,absorption])=>({transmission,absorption,reflection:remaining(transmission,absorption)}))},null,2)],{type:'application/json'}));const a=el('a');a.href=u;a.download='xwav-web-settings.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
-fetch('catalog.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error(r.status);return r.json()}).then(data=>{catalog=data;setup()}).catch(e=>{$('status').textContent='分類データの読み込み失敗: '+e.message});
+const normalizeMaterialName=s=>s.normalize('NFKC').toLowerCase();
+let renderJob;
+function render(){const q=normalizeMaterialName($('q').value.trim());let total=0;catalog.forEach((g,i)=>{const list=lists[i];list.replaceChildren();let n=0,budget=100;for(const [folder,items] of Object.entries(g)){const matches=!q||normalizeMaterialName(folder).includes(q)?items:items.filter(x=>normalizeMaterialName(x).includes(q));if(!matches.length)continue;n+=matches.length;const d=el('details');d.open=!!q&&matches.length<=budget;if(d.open)budget-=matches.length;d.append(el('summary',folder+' ('+matches.length+')'));const ul=el('ul');let offset=0;const more=el('button','さらに100件表示');more.type='button';const load=()=>{more.remove();for(const item of matches.slice(offset,offset+100))ul.append(el('li',item));offset+=100;if(offset<matches.length)ul.append(more)};more.onclick=load;d.addEventListener('toggle',()=>{if(d.open&&!offset)load()});if(d.open)load();d.append(ul);list.append(d)}counts[i].textContent=n+' 項目';total+=n});$('count').textContent=total+' 項目'}
+$('q').addEventListener('input',()=>{
+  clearTimeout(renderJob);renderJob=setTimeout(render,180);
+});
+$('clear').onclick=()=>{clearTimeout(renderJob);$('q').value='';render()};$('export').onclick=()=>{const u=URL.createObjectURL(new Blob([JSON.stringify({waveDetails,rates:rates.map(([transmission,absorption])=>({transmission,absorption,reflection:remaining(transmission,absorption)}))},null,2)],{type:'application/json'}));const a=el('a');a.href=u;a.download='xwav-web-settings.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
+let catalogLoad;
+function loadCatalog(){
+  if(catalogLoad)return;
+  $('status').textContent='分類データを読み込み中';
+  catalogLoad=fetch('catalog.json',{cache:'no-cache'}).then(response=>{
+    if(!response.ok)throw Error(response.status);
+    return response.json();
+  }).then(data=>{catalog=data;setup();$('status').textContent=''}).catch(error=>{
+    catalogLoad=null;
+    $('status').textContent='分類データの読み込み失敗: '+error.message;
+  });
+}
 const bands=["静的 0Hz","0Hz超〜3Hz未満","ELF","SLF","ULF","VLF","LF","MF","HF","VHF","UHF","SHF","EHF","遠赤外線 FIR","中赤外線 MIR","近赤外線 NIR","赤色","橙色","黄色","緑色","青色","藍色","紫色","UVA","UVB","UVC","EUV","軟X線","硬X線","γ線","超高周波γ線 3×10^20〜10^30Hz","超高周波γ線 10^30〜10^100Hz","超高周波γ線 10^100〜10^1000Hz","超高周波γ線 10^1000Hz以上（上限なし）","音波：超低周波音（20Hz未満）","音波：可聴音（20Hz〜20kHz）","音波：超音波（20kHz超・上限なし）","力学波：弾性波","力学波：地震波","力学波：水面波","力学波：内部波","力学波：衝撃波","重力波：時空の変動","物質波：電子波","物質波：中性子波","物質波：原子波","プラズマ波：電子波","プラズマ波：イオン波","スピン波：磁性体","熱波：温度変動","反応・興奮波：化学波","反応・興奮波：神経興奮波"];
 const staticBand='静的 0Hz';
 const ultrasound='音波：超音波（20kHz超・上限なし）';
@@ -273,7 +296,7 @@ function updateResonance(){
   $('resonanceSummary').textContent='仮想共鳴：登録済み全帯域（'+count+' 帯域・符号）';
 }
 updateResonance();
-$('freqTab').onclick=()=>{$('freq').hidden=false;$('mat').hidden=true};$('matTab').onclick=()=>{$('freq').hidden=true;$('mat').hidden=false};$('export').onclick=()=>{const u=URL.createObjectURL(new Blob([JSON.stringify({frequency:fstate,rates:rates.map(([transmission,absorption])=>({transmission,absorption,reflection:remaining(transmission,absorption)}))},null,2)],{type:'application/json'}));const a=el('a');a.href=u;a.download='xwav-web-settings.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};const groupTabs=[...$('groupTabs').children];let selectedGroup=0;function selectGroup(i){selectedGroup=i;groupTabs.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));[...$('groups').children].forEach((p,j)=>p.classList.toggle('selected-group',i===j))}groupTabs.forEach((b,i)=>b.onclick=()=>selectGroup(i));new MutationObserver(()=>selectGroup(selectedGroup)).observe($('groups'),{childList:true});selectGroup(0);</script><script type="module">
+$('freqTab').onclick=()=>{$('freq').hidden=false;$('mat').hidden=true};$('matTab').onclick=()=>{$('freq').hidden=true;$('mat').hidden=false;loadCatalog()};$('export').onclick=()=>{const u=URL.createObjectURL(new Blob([JSON.stringify({frequency:fstate,rates:rates.map(([transmission,absorption])=>({transmission,absorption,reflection:remaining(transmission,absorption)}))},null,2)],{type:'application/json'}));const a=el('a');a.href=u;a.download='xwav-web-settings.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};const groupTabs=[...$('groupTabs').children];let selectedGroup=0;function selectGroup(i){selectedGroup=i;groupTabs.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));[...$('groups').children].forEach((p,j)=>p.classList.toggle('selected-group',i===j))}groupTabs.forEach((b,i)=>b.onclick=()=>selectGroup(i));new MutationObserver(()=>selectGroup(selectedGroup)).observe($('groups'),{childList:true});selectGroup(0);</script><script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {getAuth,signInWithEmailAndPassword,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 import {getDatabase,ref,set,get,onValue,update,serverTimestamp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
