@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 187
+APP_VERSION = 188
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'  # 元アプリのデータは変更しない
@@ -282,7 +282,9 @@ def registered_signs(name, modes):
 def normalize_resonance(settings):
     if not isinstance(settings, dict):
         settings = {}
-    result = {'enabled': settings.get('enabled') is True}
+    mode = settings.get('mode', 'single' if 'frequency' in settings else 'registered')
+    result = {'enabled': settings.get('enabled') is True,
+              'mode': 'single' if mode == 'single' else 'registered'}
     for key, default in (('frequency', 440), ('bandwidth', 20)):
         try:
             raw = settings.get(key, default)
@@ -11349,24 +11351,39 @@ class App(ttk.Frame):
         win.grab_set()
         enabled = tk.BooleanVar(value=self.resonance['enabled'])
         ttk.Checkbutton(win, text='共鳴を有効にする', variable=enabled).grid(row=0, columnspan=2, sticky='w', padx=6)
-        fields = {}
+        registered = tk.BooleanVar(value=self.resonance['mode'] == 'registered')
+        ttk.Radiobutton(win, text='登録した全帯域', variable=registered, value=True).grid(row=1, column=0, sticky='w', padx=6)
+        ttk.Radiobutton(win, text='単一の共鳴周波数', variable=registered, value=False).grid(row=1, column=1, sticky='w', padx=6)
+        fields, entries = {}, {}
         for row, (key, label, value) in enumerate((
             ('frequency', '共鳴周波数 (Hz)', self.resonance['frequency']),
             ('bandwidth', '半値全幅 (Hz)', self.resonance['bandwidth']),
             ('probe', '確認する周波数 (Hz)', self.resonance['frequency']),
-        ), 1):
+        ), 2):
             ttk.Label(win, text=label).grid(row=row, column=0, sticky='w', padx=6)
             fields[key] = tk.StringVar(value=str(value))
-            ttk.Entry(win, textvariable=fields[key], width=16).grid(row=row, column=1, padx=6, pady=2)
+            entries[key] = ttk.Entry(win, textvariable=fields[key], width=16)
+            entries[key].grid(row=row, column=1, padx=6, pady=2)
         response = tk.StringVar()
-        ttk.Label(win, textvariable=response).grid(row=4, columnspan=2, padx=6)
+        ttk.Label(win, textvariable=response).grid(row=5, columnspan=2, padx=6)
         def read_settings():
+            if registered.get():
+                return {**self.resonance, 'enabled': enabled.get(), 'mode': 'registered'}
             frequency = float(fields['frequency'].get())
             bandwidth = float(fields['bandwidth'].get())
             if not all(math.isfinite(v) and v > 0 for v in (frequency, bandwidth)):
                 raise ValueError('共鳴周波数と半値全幅は正の有限値を入力してください。')
-            return {'enabled': enabled.get(), 'frequency': frequency, 'bandwidth': bandwidth}
+            return {'enabled': enabled.get(), 'mode': 'single', 'frequency': frequency, 'bandwidth': bandwidth}
         def preview(*_):
+            for entry in entries.values():
+                entry.configure(state='disabled' if registered.get() else 'normal')
+            if not enabled.get():
+                response.set('共鳴 OFF')
+                return
+            if registered.get():
+                count = sum(len(self.signs(name)) for name in self.active if name != STATIC_BAND)
+                response.set(f'共鳴対象：{count:,} 帯域・符号の組合せ（登録周波数で 100%）' if count else '共鳴対象の登録なし')
+                return
             try:
                 settings = read_settings()
                 probe = float(fields['probe'].get())
@@ -11388,10 +11405,10 @@ class App(ttk.Frame):
                 return
             self.reset_page()
             win.destroy()
-        for variable in (*fields.values(), enabled):
+        for variable in (*fields.values(), enabled, registered):
             variable.trace_add('write', preview)
         preview()
-        ttk.Button(win, text='保存', command=save).grid(row=5, column=1, pady=6)
+        ttk.Button(win, text='保存', command=save).grid(row=6, column=1, pady=6)
 
     def open_waiting_options(self):
         win = tk.Toplevel(self)
@@ -11843,7 +11860,9 @@ class App(ttk.Frame):
 
         lines = [f'{mode} | 波形 {wave_label}種類 | 登録帯域 {len(self.active)}/{len(BANDS)}',
                  '1Hz刻みの周波数登録']
-        if self.resonance['enabled']:
+        if self.resonance['enabled'] and self.resonance['mode'] == 'registered':
+            lines.append('仮想共鳴：登録した全帯域・選択した符号（0 Hz を除く）')
+        elif self.resonance['enabled']:
             lines.append(f"仮想共鳴 {self.resonance['frequency']:g} Hz | 半値全幅 {self.resonance['bandwidth']:g} Hz")
         if self.spatial.get('enabled'):
             for key, name in (('azimuth','方位角'),('elevation','仰角'),('polarization','偏波角')):
@@ -11858,6 +11877,8 @@ class App(ttk.Frame):
     def waiting_resonance(self, magnitude):
         if not self.resonance['enabled'] or magnitude == 0:
             return '—'
+        if self.resonance['mode'] == 'registered':
+            return '100.00%'
         if magnitude is None:
             return '記号'
         try:
@@ -11890,7 +11911,7 @@ class App(ttk.Frame):
                 else:
                     hz = ('[' if b[2] else '(') + f'{lower}, {upper}) Hz'
                 self.tree.insert('', 'end', values=(str(i),b[1],hz,'静的成分' if b[1]=='静的 0Hz' else ' / '.join(self.effective_waves()[k] for k in range(self.effective_waves().count())),'なし','なし','なし','なし','なし','連続区間',self.waiting_resonance(0 if b[1] == STATIC_BAND else None)),tags=('pos',))
-            self.status.set('完全連続（Δf→0・仮想）｜登録総数：'+self.symbolic_total(bands))
+            self.status.set(self.waiting_status('完全連続（Δf→0・仮想）') + '\n登録総数：' + self.symbolic_total(bands))
             self.page_info.set(f'連続区間：{len(intervals)}件'); self.page=0
             return
         if not self.effective_waves().count() and '静的 0Hz' not in self.active:

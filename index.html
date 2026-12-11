@@ -35,7 +35,8 @@ function normalizeResonance(settings){
     const value=typeof raw==='number'||typeof raw==='string'?Number(raw):NaN;
     return Number.isFinite(value)&&value>0?value:fallback;
   };
-  return {enabled:settings?.enabled===true,frequency:number(settings?.frequency,440),bandwidth:number(settings?.bandwidth,20)};
+  const mode=settings?.mode??(settings?.frequency!==undefined?'single':'registered');
+  return {enabled:settings?.enabled===true,mode:mode==='single'?'single':'registered',frequency:number(settings?.frequency,440),bandwidth:number(settings?.bandwidth,20)};
 }
 function resonanceResponse(frequency,settings){
   const distance=Math.abs(Math.abs(frequency)-settings.frequency);
@@ -152,6 +153,7 @@ for(const [key,title] of Object.entries({bands:'基本帯域（52）',special:'�
       }
     }
     saveFreq();
+    if(key==='bands')updateResonance(false);
   }
   function selectAll(checked){
     for(const {plus,minus} of boxes){plus.checked=checked;if(minus)minus.checked=checked}
@@ -170,6 +172,15 @@ resonanceEnabled.checked=fstate.resonance.enabled;
 const enabledLabel=el('label');
 enabledLabel.append(resonanceEnabled,document.createTextNode('共鳴を有効にする'));
 resonancePanel.append(enabledLabel);
+const targetLabel=el('label','共鳴対象 ');
+targetLabel.style.display='block';
+const resonanceMode=el('select');
+for(const [value,title] of [['registered','登録した全帯域'],['single','単一の共鳴周波数']]){
+  const option=el('option',title);option.value=value;resonanceMode.append(option);
+}
+resonanceMode.value=fstate.resonance.mode;
+targetLabel.append(resonanceMode);
+resonancePanel.append(targetLabel);
 const resonanceInputs={};
 for(const [key,label,initial] of [
   ['frequency','共鳴周波数 (Hz)',fstate.resonance.frequency],
@@ -186,6 +197,19 @@ const resonanceOutput=el('output');
 resonanceOutput.setAttribute('aria-live','polite');
 resonancePanel.append(resonanceOutput);
 function updateResonance(persist){
+  const mode=resonanceMode.value;
+  const registered=mode==='registered';
+  for(const input of Object.values(resonanceInputs))input.disabled=registered;
+  if(registered){
+    if(persist){
+      fstate.resonance={...fstate.resonance,enabled:resonanceEnabled.checked,mode};
+      saveFreq();
+    }
+    const count=fstate.bands.reduce((sum,name)=>sum+(name===staticBand?0:fstate.band_signs[name]==='両方'?2:1),0);
+    resonanceOutput.textContent=!resonanceEnabled.checked?'共鳴 OFF':count?
+      '共鳴対象：'+count+' 帯域・符号の組合せ（登録周波数で 100%）':'共鳴対象の登録なし';
+    return;
+  }
   const frequency=resonanceInputs.frequency.valueAsNumber;
   const bandwidth=resonanceInputs.bandwidth.valueAsNumber;
   const probe=resonanceInputs.probe.valueAsNumber;
@@ -193,12 +217,12 @@ function updateResonance(persist){
     resonanceOutput.textContent='共鳴周波数と半値全幅に正の値を入力してください。';
     return;
   }
-  const settings={enabled:resonanceEnabled.checked,frequency,bandwidth};
+  const settings={enabled:resonanceEnabled.checked,mode,frequency,bandwidth};
   if(persist){fstate.resonance=settings;saveFreq()}
   resonanceOutput.textContent=!settings.enabled?'共鳴 OFF':Number.isFinite(probe)?
     '相対応答 '+(100*resonanceResponse(probe,settings)).toFixed(2)+'%':'確認する周波数を入力してください。';
 }
-resonanceEnabled.onchange=()=>updateResonance(true);
+resonanceEnabled.onchange=resonanceMode.onchange=()=>updateResonance(true);
 resonanceInputs.frequency.oninput=resonanceInputs.bandwidth.oninput=()=>updateResonance(true);
 resonanceInputs.probe.oninput=()=>updateResonance(false);
 updateResonance(false);
