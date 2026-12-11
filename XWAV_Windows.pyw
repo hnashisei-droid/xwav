@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 188
+APP_VERSION = 189
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'  # 元アプリのデータは変更しない
@@ -11576,6 +11576,20 @@ class App(ttk.Frame):
 
 
 
+    def set_all_for_sign(self, sign, checked):
+        for _, name, _, _ in BANDS:
+            if name == STATIC_BAND:
+                continue
+            signs = set(self.signs(name))
+            self.set_signs(name, signs | {sign} if checked else signs - {sign})
+        try:
+            self.save()
+        except (ValueError, OSError) as exc:
+            self.reset_page()
+            self.status.set(f'帯域は変更済み・保存エラー: {exc}')
+            return
+        self.reset_page()
+
     def clear_all(self):
         if messagebox.askyesno('確認', '全帯域の待機登録をすべて解除しますか？\n元のXWAV登録データには影響しません。'):
             self.active.clear()
@@ -12835,6 +12849,12 @@ class DualApp(tk.Tk):
         for g in self.groups:
             ttk.Button(bar,text='全登録',command=lambda g=g:g.register_group(None)).pack(side='left',padx=3)
             ttk.Button(bar,text='全解除',command=g.clear_all).pack(side='left',padx=3)
+        sign_bar = ttk.Frame(shared)
+        sign_bar.pack(fill='x', pady=(0, 4))
+        for sign, label in ((1, '正'), (-1, '負')):
+            for checked, action in ((True, '全登録'), (False, '全解除')):
+                ttk.Button(sign_bar, text=f'{label}：{action}',
+                           command=lambda s=sign, c=checked: self.groups[0].set_all_for_sign(s, c)).pack(side='left', padx=3)
         ttk.Button(bar, text='帯域分割数', command=self.groups[0].edit_band_parts).pack(side='left', padx=3)
         ttk.Button(bar, text='選択帯域の内訳', command=self.toggle_band_details).pack(side='left', padx=3)
         self.filter_var=tk.StringVar(value='すべて')

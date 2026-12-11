@@ -159,6 +159,22 @@ for(const [key,title] of Object.entries({bands:'基本帯域（52）',special:'�
     for(const {plus,minus} of boxes){plus.checked=checked;if(minus)minus.checked=checked}
     readBoxes();
   }
+  if(key==='bands'){
+    const signBar=el('div');
+    bar.after(signBar);
+    for(const [sign,label] of [['plus','正'],['minus','負']]){
+      for(const [checked,action] of [[true,'全登録'],[false,'全解除']]){
+        const button=el('button',label+'：'+action);
+        button.onclick=()=>{
+          for(const box of boxes){
+            if(box.minus)box[sign].checked=checked;
+          }
+          readBoxes();
+        };
+        signBar.append(button);
+      }
+    }
+  }
   all.onclick=()=>selectAll(true);
   none.onclick=()=>selectAll(false);
   $('freqLists').append(p);
