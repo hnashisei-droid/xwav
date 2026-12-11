@@ -1,0 +1,251 @@
+diff --git a/XWAV_Windows.pyw b/XWAV_Windows.pyw
+index 3ba8bad..fb98819 100644
+--- a/XWAV_Windows.pyw
++++ b/XWAV_Windows.pyw
+@@ -27 +27 @@ from pathlib import Path
+-APP_VERSION = 190
++APP_VERSION = 191
+@@ -187,26 +187,2 @@ def registered_signs(name, modes):
+-def normalize_resonance(settings):
+-    if not isinstance(settings, dict):
+-        settings = {}
+-    mode = settings.get('mode', 'single' if 'frequency' in settings else 'registered')
+-    result = {'enabled': settings.get('enabled') is True,
+-              'mode': 'single' if mode == 'single' else 'registered'}
+-    for key, default in (('frequency', 440), ('bandwidth', 20)):
+-        try:
+-            raw = settings.get(key, default)
+-            value = 0 if isinstance(raw, bool) else float(raw)
+-        except (TypeError, ValueError, OverflowError):
+-            value = 0
+-        result[key] = value if math.isfinite(value) and value > 0 else default
+-    return result
+-
+-
+-def resonance_response(frequency, settings):
+-    distance = abs(abs(frequency) - settings['frequency'])
+-    if distance == 0:
+-        return 1.0
+-    bandwidth = settings['bandwidth']
+-    if distance > bandwidth:
+-        ratio = bandwidth / distance / 2
+-        return ratio * ratio / (1 + ratio * ratio)
+-    ratio = 2 * (distance / bandwidth)
+-    return 1 / (1 + ratio * ratio)
++FIXED_BIT_INDEX = '0'
++REGISTERED_RESONANCE = {'enabled': True, 'mode': 'registered'}
+@@ -10969 +10945 @@ class SelectedWaves:
+-BASIC_WAVES = ('正弦波', '矩形波', '三角波', '余弦波')
++BASIC_WAVES = tuple(WAVEFORM_NAMES[:8])
+@@ -11013 +10988,0 @@ class App(ttk.Frame):
+-        self.resonance = normalize_resonance(state.get('resonance'))
+@@ -11033,8 +11007,0 @@ class App(ttk.Frame):
+-        saved_bit_index = str(self.state_data.get('bit_index_expression', 'DEPTH[1000000000000](10{1000000}10)'))
+-        if saved_bit_index == 'DEPTH[1000000000000](10{1000000}10)':
+-            saved_bit_index = 'DEPTH[DEPTH[DEPTH[DEPTH[DEPTH[1000000000000](10{1000000}10)](10{1000000}10)](10{1000000}10)](10{1000000}10)](10{1000000}10)'
+-        try:
+-            saved_bit_index = validate_bit_index(compact_depthrepeat(saved_bit_index))
+-        except ValueError:
+-            pass
+-        self.bit_index_var = coordinator.groups[0].bit_index_var if coordinator.groups else tk.StringVar(value=saved_bit_index)
+@@ -11051,11 +11018 @@ class App(ttk.Frame):
+-        if self.group == 1:
+-            bit_bar = ttk.Frame(self.coordinator.common_bit_frame)
+-            bit_bar.pack(fill='x', pady=1)
+-            bit_entry = ttk.Entry(bit_bar, textvariable=self.bit_index_var, width=20)
+-            bit_entry.pack(side='left', fill='x', expand=True, padx=3)
+-            bit_entry.bind('<Return>', lambda event: self.apply_bit_index())
+-            ttk.Button(bit_bar, text='bit指数保存', command=self.apply_bit_index).pack(side='left', padx=3)
+-            self.growth_count_var = tk.StringVar(value='1')
+-        else:
+-            self.growth_count_var = self.coordinator.groups[0].growth_count_var
+-        wait_bar = ttk.LabelFrame(root, text='基本4波形', padding=3)
++        wait_bar = ttk.LabelFrame(root, text='波形（8種類）', padding=3)
+@@ -11063,2 +11020,4 @@ class App(ttk.Frame):
+-        for name, var in self.basic_wave_vars.items():
+-            ttk.Checkbutton(wait_bar, text=name, variable=var, command=self.save_wave_selection).pack(side='left', padx=3)
++        for i, (name, var) in enumerate(self.basic_wave_vars.items()):
++            ttk.Checkbutton(wait_bar, text=name, variable=var, command=self.save_wave_selection).grid(
++                row=i//2, column=i%2, sticky='w', padx=3)
++
+@@ -11070 +11028,0 @@ class App(ttk.Frame):
+-        ttk.Button(stepbar, text='共鳴設定', command=self.open_resonance).pack(side='left', padx=4)
+@@ -11125,59 +11082,0 @@ class App(ttk.Frame):
+-    @staticmethod
+-    def _read_multiplier(value):
+-        try:
+-            return validate_registration_multiplier(value)
+-        except ValueError:
+-            return DEFAULT_MULTIPLIER
+-
+-    def _select_all_multiplier(self, event):
+-        # マウスの通常のカーソル移動処理より後に全選択する。
+-        event.widget.after_idle(lambda w=event.widget: w.selection_range(0, 'end'))
+-
+-    def grow_bit_digit(self, mode='digit'):
+-        old = self.bit_index_var.get()
+-        try:
+-            self.bit_index_var.set(grow_bit_index_digit(old, mode))
+-            self.save()
+-            self.coordinator.refresh_common_bit()
+-        except (ValueError, OSError) as exc:
+-            self.bit_index_var.set(old)
+-            messagebox.showerror('bit指数エラー', str(exc))
+-
+-    def increase_growth_digits(self):
+-        try:
+-            self.growth_count_var.set(growth_count_times_ten(self.growth_count_var.get()))
+-        except ValueError as exc:
+-            messagebox.showerror('巨大化回数', str(exc))
+-
+-    def enlarge_bit_index(self):
+-        try:
+-            old = validate_bit_index(self.bit_index_var.get())
+-            sign = '-' if old.startswith('-') else ''
+-            old = old.lstrip('-')
+-            # Zero and fractional values are not positive integer operands.
+-            if not valid_operand(old, MAX_BIT_INDEX_CHARS):
+-                old = '1000000000000'
+-            count = self.growth_count_var.get().strip().replace(',', '').replace('，', '').replace('＾', '^')
+-            if not valid_operand(count, MAX_MULTIPLIER_CHARS):
+-                raise ValueError('巨大化回数は正の整数または10^Nなどの記号式で入力してください。')
+-            if count.isdecimal():
+-                new = validate_bit_index(compact_depthrepeat(old, int(count)))
+-            else:
+-                new = validate_bit_index(f'DEPTHREPEAT[{count}]({old})')
+-            self.bit_index_var.set(sign + new)
+-            self.apply_bit_index()
+-        except (ValueError, OSError) as exc:
+-            messagebox.showerror('bit指数エラー', str(exc))
+-
+-    def apply_bit_index(self):
+-        try:
+-            expression = validate_bit_index(self.bit_index_var.get())
+-            if expression.startswith("DEPTHREPEAT["):
+-                expression = compact_depthrepeat(expression)
+-            self.bit_index_var.set(expression)
+-            self.state_data['bit_index_expression'] = expression
+-            self.save()
+-            self.coordinator.refresh_common_bit()  # 設定情報を維持・再表示
+-        except (ValueError, OSError) as exc:
+-            messagebox.showerror('bit指数エラー', str(exc))
+-
+@@ -11209 +11108 @@ class App(ttk.Frame):
+-            bit_index_expression=validate_bit_index(self.bit_index_var.get()),
++            bit_index_expression=FIXED_BIT_INDEX,
+@@ -11211 +11110 @@ class App(ttk.Frame):
+-            harmonic_step=self.harmonics['step'], resonance=dict(self.resonance),
++            harmonic_step=self.harmonics['step'], resonance=dict(REGISTERED_RESONANCE),
+@@ -11225,66 +11123,0 @@ class App(ttk.Frame):
+-    def open_resonance(self):
+-        win = tk.Toplevel(self)
+-        win.title('仮想共鳴設定')
+-        win.transient(self.winfo_toplevel())
+-        win.grab_set()
+-        enabled = tk.BooleanVar(value=self.resonance['enabled'])
+-        ttk.Checkbutton(win, text='共鳴を有効にする', variable=enabled).grid(row=0, columnspan=2, sticky='w', padx=6)
+-        registered = tk.BooleanVar(value=self.resonance['mode'] == 'registered')
+-        ttk.Radiobutton(win, text='登録した全帯域', variable=registered, value=True).grid(row=1, column=0, sticky='w', padx=6)
+-        ttk.Radiobutton(win, text='単一の共鳴周波数', variable=registered, value=False).grid(row=1, column=1, sticky='w', padx=6)
+-        fields, entries = {}, {}
+-        for row, (key, label, value) in enumerate((
+-            ('frequency', '共鳴周波数 (Hz)', self.resonance['frequency']),
+-            ('bandwidth', '半値全幅 (Hz)', self.resonance['bandwidth']),
+-            ('probe', '確認する周波数 (Hz)', self.resonance['frequency']),
+-        ), 2):
+-            ttk.Label(win, text=label).grid(row=row, column=0, sticky='w', padx=6)
+-            fields[key] = tk.StringVar(value=str(value))
+-            entries[key] = ttk.Entry(win, textvariable=fields[key], width=16)
+-            entries[key].grid(row=row, column=1, padx=6, pady=2)
+-        response = tk.StringVar()
+-        ttk.Label(win, textvariable=response).grid(row=5, columnspan=2, padx=6)
+-        def read_settings():
+-            if registered.get():
+-                return {**self.resonance, 'enabled': enabled.get(), 'mode': 'registered'}
+-            frequency = float(fields['frequency'].get())
+-            bandwidth = float(fields['bandwidth'].get())
+-            if not all(math.isfinite(v) and v > 0 for v in (frequency, bandwidth)):
+-                raise ValueError('共鳴周波数と半値全幅は正の有限値を入力してください。')
+-            return {'enabled': enabled.get(), 'mode': 'single', 'frequency': frequency, 'bandwidth': bandwidth}
+-        def preview(*_):
+-            for entry in entries.values():
+-                entry.configure(state='disabled' if registered.get() else 'normal')
+-            if not enabled.get():
+-                response.set('共鳴 OFF')
+-                return
+-            if registered.get():
+-                count = sum(len(self.signs(name)) for name in self.active if name != STATIC_BAND)
+-                response.set(f'共鳴対象：{count:,} 帯域・符号の組合せ（登録周波数で 100%）' if count else '共鳴対象の登録なし')
+-                return
+-            try:
+-                settings = read_settings()
+-                probe = float(fields['probe'].get())
+-                if not math.isfinite(probe):
+-                    raise ValueError()
+-                value = resonance_response(probe, settings) if settings['enabled'] else 0
+-                response.set(f'相対応答 {value:.2%}' if settings['enabled'] else '共鳴 OFF')
+-            except ValueError:
+-                response.set('周波数と半値全幅を確認してください。')
+-        def save():
+-            old = self.resonance
+-            try:
+-                self.resonance = read_settings()
+-                self.save()
+-            except (ValueError, OSError) as exc:
+-                self.resonance = old
+-                self.state_data['resonance'] = dict(old)
+-                messagebox.showerror('共鳴設定エラー', str(exc), parent=win)
+-                return
+-            self.reset_page()
+-            win.destroy()
+-        for variable in (*fields.values(), enabled, registered):
+-            variable.trace_add('write', preview)
+-        preview()
+-        ttk.Button(win, text='保存', command=save).grid(row=6, column=1, pady=6)
+-
+@@ -11370,4 +11203,3 @@ class App(ttk.Frame):
+-        columns = ('number','band','hz','wave','state')
+-        if self.resonance['enabled']:
+-            columns += ('resonance',)
+-        self.tree.configure(displaycolumns=columns)
++        self.tree.configure(displaycolumns=('number','band','hz','wave','state','resonance'))
++        targets = sum(len(self.signs(name)) for name in self.active if name != STATIC_BAND) if waves else 0
++        self.coordinator.resonance_summary.set(f'仮想共鳴：登録済み全帯域（{targets:,} 帯域・符号）')
+@@ -11381,5 +11212,0 @@ class App(ttk.Frame):
+-        if self.resonance['enabled']:
+-            if self.resonance['mode'] == 'registered':
+-                status.append('仮想共鳴：登録した全帯域・選択した符号（0 Hz を除く）')
+-            else:
+-                status.append(f"仮想共鳴 {self.resonance['frequency']:g} Hz | 半値全幅 {self.resonance['bandwidth']:g} Hz")
+@@ -11407,3 +11234 @@ class App(ttk.Frame):
+-                response = '—'
+-                if self.resonance['enabled']:
+-                    response = '100.00%' if self.resonance['mode'] == 'registered' else '記号'
++                response = '100.00%'
+@@ -12125 +11950,3 @@ class DualApp(tk.Tk):
+-        self.common_bit_frame=ttk.LabelFrame(top,text='bit指数',padding=2); self.common_bit_frame.pack(fill='x')
++        ttk.Label(top, text='BIT指数：0（固定）').pack(anchor='w')
++        self.resonance_summary = tk.StringVar()
++        ttk.Label(top, textvariable=self.resonance_summary).pack(anchor='w')
+@@ -14590,3 +14416,0 @@ class DualApp(tk.Tk):
+-    def refresh_common_bit(self):
+-        for g in self.groups: g.refresh()
+-
+@@ -14751,2 +14574,0 @@ class DualApp(tk.Tk):
+-        value=validate_bit_index(self.groups[0].bit_index_var.get())
+-        for g in self.groups: g.state_data['bit_index_expression']=value
+@@ -15088 +14910 @@ class CloudDualApp(DualApp):
+-        f = dict(bit=g.bit_index_var.get(), bands=[b[1] for b in BANDS if b[1] in g.active],
++        f = dict(bit=FIXED_BIT_INDEX, bands=[b[1] for b in BANDS if b[1] in g.active],
+@@ -15090 +14912 @@ class CloudDualApp(DualApp):
+-                 continuous=True, harmonics=dict(g.harmonics), resonance=dict(g.resonance))
++                 continuous=True, harmonics=dict(g.harmonics), resonance=dict(REGISTERED_RESONANCE))
+@@ -15092 +14913,0 @@ class CloudDualApp(DualApp):
+-        validate_bit_index(f['bit'])
+@@ -15099 +14920 @@ class CloudDualApp(DualApp):
+-        f=json.loads(v['frequency']); rates=json.loads(v['rates']); bit=validate_bit_index(f['bit'])
++        f=json.loads(v['frequency']); rates=json.loads(v['rates'])
+@@ -15129,3 +14949,0 @@ class CloudDualApp(DualApp):
+-        g.bit_index_var.set(bit)
+-        if 'resonance' in f:
+-            g.resonance = normalize_resonance(f['resonance'])
