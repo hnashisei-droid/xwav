@@ -5,7 +5,7 @@ header{padding:8px 12px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 @media(max-width:1050px){body{font-size:13px}#groupTabs{display:flex;gap:5px;margin-bottom:6px}#groupTabs button{flex:1}#groupTabs button[aria-pressed=true]{background:#22354c;color:white}#groups{grid-template-columns:minmax(0,1fr)}#groups>.panel:not(.selected-group){display:none}.items{height:clamp(180px,calc(100dvh - 320px),65vh)}#q{min-width:100px}header>div{display:none}}
 @media(max-width:420px){#freqLists{grid-template-columns:minmax(0,1fr)}#freqLists>.panel{max-height:45vh}}
 
-html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}header{flex:none}main{flex:1;min-height:0;width:100%;overflow:hidden;gap:5px}main>section:not([hidden]){min-height:0}#cloudPanel{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:5px}#cloudPanel h2{font-size:13px;margin:0}#cloudPanel #syncStatus{margin:0;font-size:11px}#cloudPanel input{flex:1;min-width:90px}#mat:not([hidden]),#freq:not([hidden]){flex:1;display:flex;flex-direction:column;min-height:0;overflow:hidden}#mat>.toolbar{flex:none}#groups{gap:4px}#groups>.panel{display:flex;flex-direction:column;min-height:0;padding:10px;gap:4px}#groups .items{height:auto;flex:1;min-height:0;overflow:auto}#groups .rates{flex-wrap:nowrap;gap:3px;margin-bottom:5px}#groups .rates input{min-width:0;width:100%;padding:3px}#groups .rates label{min-width:0;font-size:10px}#groups summary{overflow-wrap:anywhere}#groups h2{font-size:13px}#mat p{flex:none;margin:2px 0;font-size:11px}#freqLists{flex:1;min-height:0;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);overflow:hidden}#freqLists>.panel{max-height:none;min-height:0;overflow:auto}#freq>p{margin:3px 0}main>section:last-child{display:revert}#mat:not([hidden]),#freq:not([hidden]){display:flex} [hidden]{display:none!important}
+html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}header{flex:none}main{flex:1;min-height:0;width:100%;overflow:hidden;gap:5px}main>section:not([hidden]){min-height:0}#mat:not([hidden]),#freq:not([hidden]){flex:1;display:flex;flex-direction:column;min-height:0;overflow:hidden}#mat>.toolbar{flex:none}#groups{gap:4px}#groups>.panel{display:flex;flex-direction:column;min-height:0;padding:10px;gap:4px}#groups .items{height:auto;flex:1;min-height:0;overflow:auto}#groups .rates{flex-wrap:nowrap;gap:3px;margin-bottom:5px}#groups .rates input{min-width:0;width:100%;padding:3px}#groups .rates label{min-width:0;font-size:10px}#groups summary{overflow-wrap:anywhere}#groups h2{font-size:13px}#mat p{flex:none;margin:2px 0;font-size:11px}#freqLists{flex:1;min-height:0;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);overflow:hidden}#freqLists>.panel{max-height:none;min-height:0;overflow:auto}#freq>p{margin:3px 0}main>section:last-child{display:revert}#mat:not([hidden]),#freq:not([hidden]){display:flex} [hidden]{display:none!important}
 #groups .rates{display:grid;grid-template-columns:minmax(0,1fr);gap:3px}#groups .rates label{display:grid;grid-template-columns:3.5em minmax(0,1fr);align-items:center;gap:3px}#groups .rates input{font-size:13px;font-variant-numeric:tabular-nums}
 @media(max-width:720px){
   html,body{height:auto;min-height:100%;overflow:visible}
@@ -51,19 +51,31 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
   #propagationGrid .rates label,.propagation-header label,#propagationGrid summary{min-height:44px}
   #propagationGrid input[type=checkbox]{width:20px;height:20px;margin:0}
   #propagationGrid select{min-height:44px;font-size:16px}
-  .view-tabs button,#cloudPanel button{min-height:44px}
+  .view-tabs button,.cloud-top button,#cloudPanel > summary{min-height:44px}
 }
+.cloud-top{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:7px;flex:none}
+#cloudPanel{border:0;padding:0;min-width:0}
+#cloudPanel > summary{padding:7px 0;overflow-wrap:anywhere}
+#syncStatus{font-size:11px;font-weight:400;color:#526278}
+.cloud-login{display:flex;flex-wrap:wrap;gap:5px}
+.cloud-login input{flex:1;min-width:100px}
+.pc-update{display:grid;justify-items:end;gap:2px}
+#remoteStatus{max-width:14em;text-align:right;overflow-wrap:anywhere}
+@media(max-width:720px){#cloudPanel > summary{padding:12px 0}}
 </style></head><body><header><h1>XWAV Web</h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
-<section class="panel" id="cloudPanel" aria-labelledby="cloudTitle">
-  <h2 id="cloudTitle">クラウド同期</h2>
-  <input id="email" type="email" placeholder="メールアドレス" aria-label="メールアドレス">
-  <input id="password" type="password" placeholder="パスワード" aria-label="パスワード">
-  <button id="login">ログイン</button>
-  <button id="upload" disabled>クラウドへ保存</button>
-  <button id="download" disabled>クラウドから反映</button>
-  <button id="remoteUpdate" disabled>PC版更新確認・自動更新</button>
-  <small id="remoteStatus">PC未確認</small>
-  <p id="syncStatus" role="status">未接続</p>
+<section class="panel cloud-top" aria-label="クラウド同期とPC版更新">
+  <details id="cloudPanel">
+    <summary>クラウド同期 <span id="syncStatus" role="status">未接続</span></summary>
+    <div class="cloud-login">
+      <input id="email" type="email" placeholder="メールアドレス" aria-label="メールアドレス">
+      <input id="password" type="password" placeholder="パスワード" aria-label="パスワード">
+      <button id="login">ログイン</button>
+    </div>
+  </details>
+  <div class="pc-update">
+    <button id="remoteUpdate" disabled>PC版更新</button>
+    <small id="remoteStatus" role="status">PC未確認</small>
+  </div>
 </section>
 <nav class="toolbar view-tabs" aria-label="メイン画面">
   <button id="freqTab" aria-pressed="true">周波数・波形設定</button>
@@ -507,7 +519,7 @@ $('matTab').onclick=()=>showView(true);
 $('export').onclick=()=>{const u=URL.createObjectURL(new Blob([JSON.stringify({frequency:fstate,rates:rates.map(([transmission,absorption])=>({transmission,absorption,reflection:remaining(transmission,absorption)}))},null,2)],{type:'application/json'}));const a=el('a');a.href=u;a.download='xwav-web-settings.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};const groupTabs=[...$('groupTabs').children];let selectedGroup=0;function selectGroup(i){selectedGroup=i;groupTabs.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));[...$('groups').children].forEach((p,j)=>p.classList.toggle('selected-group',i===j))}groupTabs.forEach((b,i)=>b.onclick=()=>selectGroup(i));new MutationObserver(()=>selectGroup(selectedGroup)).observe($('groups'),{childList:true});selectGroup(0);</script><script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {getAuth,signInWithEmailAndPassword,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
-import {getDatabase,ref,set,get,onValue,update,serverTimestamp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
+import {getDatabase,ref,set,onValue,update,serverTimestamp,runTransaction} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
 const app=initializeApp({apiKey:"AIzaSyDBXgzBUuGZeAuNPUOWe9iktIzda79ghsA",authDomain:"xwav-553ad.firebaseapp.com",databaseURL:"https://xwav-553ad-default-rtdb.asia-southeast1.firebasedatabase.app",projectId:"xwav-553ad",storageBucket:"xwav-553ad.firebasestorage.app",messagingSenderId:"148847706357",appId:"1:148847706357:web:f8224010e233d64df485bc"});
 const auth=getAuth(app),db=getDatabase(app),e=id=>document.getElementById(id),status=s=>e('syncStatus').textContent=s;
 function path(){if(!auth.currentUser)throw Error('ログインしてください');return ref(db,'users/'+auth.currentUser.uid+'/settings')}
@@ -548,14 +560,18 @@ function apply(v){
   location.reload();
 }
 
-let sendingKey='';
+let sendingKey='',initialSync=false;
 onAuthStateChanged(auth,u=>{
-  if(unsub)unsub();clearTimeout(timer);ready=false;remoteKey='';sendingKey='';
-  e('upload').disabled=e('download').disabled=!u;e('login').textContent=u?'ログイン済み':'ログイン';
+  if(unsub)unsub();clearTimeout(timer);ready=false;remoteKey='';sendingKey='';initialSync=false;
+  e('login').textContent=u?'ログイン済み':'ログイン';
   status(u?'同期接続中':'未ログイン');if(!u)return;
   unsub=onValue(path(),s=>{
     try{
-      if(!s.exists()){ready=true;remoteKey=key(snapshot());status('初回はクラウドへ保存を押してください');return}
+      if(!s.exists()){
+        ready=true;initialSync=true;remoteKey='';
+        status('初回同期中…');scheduleSync();return;
+      }
+      initialSync=false;
       const v=s.val(),current=snapshot();
       remoteKey=key(v);
       if(remoteKey!==sendingKey&&remoteKey!==key(current)){
@@ -584,7 +600,11 @@ function scheduleSync(){
 async function sendSettings(v){
   busy=true;sendingKey=key(v);
   const sent=sendingKey;
-  try{await set(path(),{...v,updatedAt:Date.now()})}
+  try{
+    const payload={...v,updatedAt:Date.now()};
+    if(initialSync)await runTransaction(path(),current=>current===null?payload:undefined,{applyLocally:false});
+    else await set(path(),payload);
+  }
   finally{
     busy=false;sendingKey='';
     if(key(snapshot())!==sent)scheduleSync();
@@ -593,8 +613,6 @@ async function sendSettings(v){
 
 action('login',async()=>{await signInWithEmailAndPassword(auth,e('email').value,e('password').value);e('password').value=''});
 
-action('upload',async()=>{if(!ready||busy)throw Error('同期確認後に保存してください');await sendSettings(snapshot());status('クラウド保存完了')});
-action('download',async()=>{const s=await get(path());if(!s.exists())throw Error('保存された設定がありません');apply(s.val())});
 let remoteUnsub=null,remoteState=null;
 function remotePath(){return ref(db,'users/'+auth.currentUser.uid+'/remoteUpdate')}
 function showRemote(){const v=remoteState||{},online=!!auth.currentUser&&Date.now()-Number(v.heartbeat||0)<45000;e('remoteUpdate').disabled=!online;const matched=v.requestId&&v.resultId===v.requestId;const done=matched&&Number(v.pcVersion)>Number(v.startVersion)&&(!v.targetVersion||Number(v.pcVersion)>=Number(v.targetVersion));const phase=done?'更新完了':matched?({checking:'更新確認・取得中',installing:'再起動待ち',current:'最新版',error:'更新失敗：'+(v.detail||'詳細なし')}[v.state]||'更新指示受信済み'):v.requestId&&v.ackId!==v.requestId?'更新指示待ち':v.requestId&&v.ackId===v.requestId?'更新指示受信済み':'接続中';e('remoteStatus').textContent=online?'PC v'+v.pcVersion+'・'+phase:'PC未接続'+(matched&&v.state==='installing'?'・再起動待ち':'')}
