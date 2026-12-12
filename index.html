@@ -125,6 +125,10 @@ const propagationFlags=[
   ['enabled','空間伝搬モード'],['omni','全方向伝搬'],['diffraction','自動回折'],
   ['reflection','多重反射'],['transmission','多層透過'],['scattering','散乱'],
   ['refraction','屈折'],
+  ['ionosphere','電離層伝搬'],
+  ['duct','ダクト伝搬'],
+  ['ground','地表波伝搬'],
+  ['troposcatter','対流圏散乱伝搬'],
 ];
 function normalizePropagation(raw){
   const flags=Object.fromEntries(propagationFlags.map(([key])=>[key,(raw?.[key]===undefined?key==='omni':raw[key]===true)]));
@@ -132,6 +136,7 @@ function normalizePropagation(raw){
     const value=raw?.[key];
     flags[key]=Number.isInteger(value)&&value>=1&&value<=max?value:2;
   }
+  for(const [key,def,max] of [['frequency_hz',10000000,1000000000000],['distance_km',100,40000]]){const v=raw?.[key];flags[key]=Number.isInteger(v)&&v>=1&&v<=max?v:def;}
   return flags;
 }
 const waveDetailFields=[...detailSpec,...diffractionFields];
@@ -177,6 +182,13 @@ function stripDiffraction(width,wavelength,angle){
     zero:wavelength<=width?Math.asin(wavelength/width)*180/Math.PI:null,
   };
 }
+function longRangeGain(settings){
+  const f=settings.frequency_hz/1e6,d=settings.distance_km;
+  const fs=Math.max(0,32.44+20*Math.log10(f)+20*Math.log10(d));
+  const losses={ionosphere:fs+8*Math.max(1,Math.ceil(d/2000))+20*Math.abs(Math.log10(f/10)),duct:fs+3+0.005*d+20*Math.abs(Math.log10(f/1000)),ground:fs+0.03*d*Math.sqrt(f)+10*Math.abs(Math.log10(f/0.3)),troposcatter:fs+35+0.02*d+20*Math.abs(Math.log10(f/1000))};
+  const gains=Object.entries(losses).filter(([k])=>settings[k]).map(([,v])=>10**(-v/10));
+  return gains.length?gains.reduce((a,b)=>a+b,0)/gains.length:1;
+}
 function propagationBins(settings,details,transmission,reflection){
   const bins=36,power=Array(bins).fill(0);
   const layers=settings.transmission?settings.layers:0, passes=Math.max(1,layers);
@@ -211,7 +223,7 @@ function propagationBins(settings,details,transmission,reflection){
     send(pool*(1-reflect),18+4*(bounce-1));
     pool*=reflect;
   }
-  return power;
+  return power.map(v=>v*longRangeGain(settings));
 }
 
 const propagationRefresh=[],waveRefresh=[];
@@ -240,6 +252,11 @@ function propagationPanel(group){
     }
     inputs[key]=select;select.onchange=()=>change(key,Number(select.value));
     label.append(select);controls.append(label);
+  }
+  for(const [key,title,choices] of [['frequency_hz','仮想周波数 Hz',[10000,100000,1000000,10000000,100000000,1000000000,10000000000]],['distance_km','距離 km',[1,10,100,500,1000,2000,5000,10000,20000,40000]]]){
+    const label=el('label',title),select=el('select');
+    for(const v of choices){const option=el('option',String(v));option.value=v;select.append(option);}
+    inputs[key]=select;select.onchange=()=>change(key,Number(select.value));label.append(select);controls.append(label);
   }
   panel.append(controls,waveDetailPanel(group),el('small','2D仮想受信円・10°刻み。線の長さは方向別の相対値。保存済みの波の詳細とグループの透過率・反射率を使用。'));
   const canvas=el('canvas'),summary=el('output'),saveStatus=el('small');
@@ -283,7 +300,7 @@ function propagationPanel(group){
     }
     const total=enabled[group]?power.reduce((sum,value)=>sum+value,0):0;
     const maximum=power.indexOf(scale),peak=total?'｜最大 '+maximum*10+'°・'+(scale*100).toFixed(2)+'%':'';
-    summary.textContent='仮想到達率 '+(total*100).toFixed(2)+'%'+peak;
+    summary.textContent='仮想到達率 '+(total*100).toExponential(3)+'%'+peak+'｜伝搬損失 '+(-10*Math.log10(Math.max(longRangeGain(p),1e-300))).toFixed(1)+' dB';
   }
   function refresh(){
     const settings=waveDetails[group].propagation;
