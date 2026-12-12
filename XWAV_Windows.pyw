@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 199
+APP_VERSION = 200
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'  # 元アプリのデータは変更しない
@@ -10943,9 +10943,7 @@ class SelectedWaves:
     def serialize(self): return {'fixed24':True,'indices':sorted(self.indices)}
 
 
-BASIC_WAVES = tuple(WAVEFORM_NAMES[:8])
-DEFAULT_WAVES = BASIC_WAVES[:3]
-WAVE_CHOICES = (*BASIC_WAVES, '波形なし')
+SINE_WAVE = '正弦波'
 
 
 def base_band_name(name):
@@ -10961,16 +10959,6 @@ def promote_bands(names, modes, aliases=None):
         promoted.setdefault(base, set()).update(registered_signs(name, modes))
     return {name: SIGN_MODE[tuple(sign for sign in (1, -1) if sign in signs)]
             for name, signs in promoted.items()}
-
-
-def legacy_basic_waves(state):
-    selected = state.get('basic_waves', state.get('waiting_waveforms', DEFAULT_WAVES))
-    if isinstance(selected, dict):
-        if selected.get('all'):
-            return BASIC_WAVES
-        catalog = WAVEFORM_NAMES if selected.get('fixed24') else _LEGACY_WAVES
-        selected = [catalog[i] for i in selected.get('indices', ()) if type(i) is int and 0 <= i < len(catalog)]
-    return tuple(name for name in WAVE_CHOICES if name in selected)
 
 
 def normalize_harmonics(settings):
@@ -11001,7 +10989,6 @@ class App(ttk.Frame):
             })
         except ValueError:
             self.harmonics = normalize_harmonics({})
-        self.basic_wave_vars = {name: tk.BooleanVar(value=name in legacy_basic_waves(state)) for name in WAVE_CHOICES}
         self.harmonic_enabled = tk.BooleanVar(value=self.harmonics['enabled'])
         self.harmonic_count_var = tk.StringVar(value=self.harmonics['count'])
         self.harmonic_step_var = tk.StringVar(value=self.harmonics['step'])
@@ -11020,17 +11007,8 @@ class App(ttk.Frame):
         root.pack(fill='both', expand=True)
         ttk.Checkbutton(self.coordinator.resonance_controls, text='仮想共鳴', variable=self.resonance_enabled,
                         command=self.save_frequency_selection).pack(side='left', padx=(0, 5))
-        wait_bar = ttk.LabelFrame(root, text='波形', padding=3)
-        wait_bar.pack(fill='x', pady=2)
-        for i, (name, var) in enumerate(self.basic_wave_vars.items()):
-            ttk.Checkbutton(wait_bar, text=name, variable=var, command=self.save_frequency_selection).grid(
-                row=i//2, column=i%2, sticky='w', padx=3)
-
-
+        ttk.Label(root, text='正弦波・完全連続（Δf→0）').pack(anchor='w', pady=(0, 2))
         self.make_harmonic_controls(root)
-        stepbar = ttk.Frame(root)
-        stepbar.pack(fill='x', pady=1)
-        ttk.Label(stepbar, text='完全連続（Δf→0）').pack(side='left')
 
         info = ttk.LabelFrame(root, text='現在の設定情報', padding=2)
         info.pack(fill='x', pady=1)
@@ -11104,10 +11082,9 @@ class App(ttk.Frame):
                     'bit_audio_enabled', 'tone_peak_percent', 'output_gain_db', 'output_gain_unit', 'wobble_enabled',
                     'wobble_rate_hz', 'wobble_phase', 'composite_wave', 'individual_wave'):
             self.state_data.pop(key, None)
-        waves = self.selected_waves()
         self.state_data.update(
-            version=1, basic_waves=list(waves),
-            waiting_waveforms={'fixed24': True, 'indices': [BASIC_WAVES.index(name) for name in waves if name in BASIC_WAVES]},
+            version=1, basic_waves=[SINE_WAVE],
+            waiting_waveforms={'fixed24': True, 'indices': [0]},
             active=[b[1] for b in BANDS if b[1] in self.active],
             band_signs={name: SIGN_MODE[self.signs(name)] for name in self.active if name != STATIC_BAND},
             bit_index_expression=FIXED_BIT_INDEX,
@@ -11118,9 +11095,6 @@ class App(ttk.Frame):
 
     def resonance_settings(self):
         return {'enabled': self.resonance_enabled.get(), 'mode': 'registered'}
-
-    def selected_waves(self):
-        return tuple(name for name, var in self.basic_wave_vars.items() if var.get())
 
     def save_frequency_selection(self):
         try:
@@ -11207,19 +11181,18 @@ class App(ttk.Frame):
 
     def refresh(self):
         self.coordinator.refresh_shared()
-        waves = self.selected_waves()
         resonance = self.resonance_enabled.get()
         columns = ('number', 'band', 'hz', 'wave', 'state')
         if resonance:
             columns += ('resonance',)
-            targets = sum(len(self.signs(name)) for name in self.active if name != STATIC_BAND) if waves else 0
+            targets = sum(len(self.signs(name)) for name in self.active if name != STATIC_BAND)
             self.coordinator.resonance_summary.set(f'ON：登録済み全帯域（{targets:,} 帯域・符号）')
         else:
             self.coordinator.resonance_summary.set('OFF')
         self.tree.configure(displaycolumns=columns)
         scope = self.scope.get()
         intervals = [(band, sign) for band in BANDS
-                     if scope in ('すべて', band[0], band[1]) and (waves or band[1] == STATIC_BAND)
+                     if scope in ('すべて', band[0], band[1])
                      for sign in self.signs(band[1])]
         dynamic = any(band[1] != STATIC_BAND for band, _ in intervals)
         total = '𝔠 = 2^ℵ₀（非可算無限）' if dynamic else str(len(intervals))
@@ -11243,7 +11216,7 @@ class App(ttk.Frame):
                     hz = f'(-{upper}, {"-" if lo else ""}{lower}' + (']' if lo else ')') + ' Hz'
                 else:
                     hz = ('[' if lo else '(') + f'{lower}, {upper}) Hz'
-                wave = ' / '.join(waves)
+                wave = SINE_WAVE
                 state = self.harmonic_description() if self.harmonics['enabled'] else '連続区間'
                 response = '100.00%' if resonance else '—'
             self.tree.insert('', 'end', values=(i, name, hz, wave, state, response), tags=('pos',))
@@ -11469,14 +11442,8 @@ class MaterialGroupPanel(ttk.Frame):
             entry=ttk.Entry(ratebar,textvariable=self.edit_rates[k],width=6,state='readonly' if j==2 else 'normal')
             entry.grid(row=1,column=j,sticky='ew'); ratebar.columnconfigure(j,weight=1)
             if j!=2: entry.bind('<Return>',self.edit_rate_changed); entry.bind('<FocusOut>',self.edit_rate_changed)
-        propagation_bar = ttk.Frame(parent)
-        propagation_bar.pack(fill='x', pady=1)
-        self.propagation_status = tk.StringVar()
-        ttk.Button(propagation_bar, textvariable=self.propagation_status,
-                   command=self.toggle_propagation).pack(side='left', fill='x', expand=True)
-        ttk.Button(propagation_bar, text='伝搬設定', command=self.open_propagation).pack(side='left', padx=3)
-        ttk.Button(propagation_bar, text='波の詳細設定', command=self.open_wave_details).pack(side='left')
-        self.refresh_propagation_button()
+        self.propagation_enabled = tk.BooleanVar(value=self.wave_details['propagation']['enabled'])
+        ttk.Button(parent, text='波の詳細設定', command=self.open_wave_details).pack(fill='x', pady=(0, 4))
 
         controls=ttk.Frame(parent); controls.pack(fill='x',pady=1)
         self.material_count=tk.StringVar()
@@ -11651,9 +11618,13 @@ class MaterialGroupPanel(ttk.Frame):
             mode.set(WIDE_DIFFRACTION_PRESET['diffraction_mode'])
         ttk.Button(win,text='初期値',command=reset).grid(row=11,column=1,pady=8)
 
+    def make_propagation_controls(self, parent):
+        ttk.Checkbutton(parent, text='有効', variable=self.propagation_enabled,
+                        command=self.toggle_propagation).pack(side='left')
+        ttk.Button(parent, text='設定', command=self.open_propagation).pack(side='left', padx=(2, 0))
+
     def refresh_propagation_button(self):
-        enabled = self.wave_details['propagation']['enabled']
-        self.propagation_status.set('空間伝搬：ON → OFF' if enabled else '空間伝搬：OFF → ON')
+        self.propagation_enabled.set(self.wave_details['propagation']['enabled'])
 
     def apply_propagation(self, settings):
         if settings == self.wave_details['propagation']:
@@ -11670,8 +11641,9 @@ class MaterialGroupPanel(ttk.Frame):
     def toggle_propagation(self):
         settings = self.wave_details['propagation']
         try:
-            self.apply_propagation({**settings, 'enabled': not settings['enabled']})
+            self.apply_propagation({**settings, 'enabled': self.propagation_enabled.get()})
         except OSError as exc:
+            self.refresh_propagation_button()
             messagebox.showerror('自動保存エラー', str(exc), parent=self)
 
     def open_propagation(self):
@@ -12261,8 +12233,9 @@ class DualApp(tk.Tk):
         super().__init__()
         self.title(f'XWAV v{APP_VERSION}｜周波数登録 試験版（仮想）')
         screen_width = self.winfo_screenwidth()
-        self.geometry(f'{max(480,screen_width//2-20)}x{max(500,self.winfo_screenheight()-100)}+{screen_width//2}+0')
-        self.minsize(480,500)
+        width = max(640, screen_width//2-20)
+        self.geometry(f'{width}x{max(500,self.winfo_screenheight()-100)}+{max(0, screen_width-width)}+0')
+        self.minsize(640,500)
         self.groups=[]
         self.path=DATA / 'em_material_world_catalog_materials_v3.json'
         old_path=DATA / 'em_material_world_catalog_search_v2.json'
@@ -12295,10 +12268,6 @@ class DualApp(tk.Tk):
         merged = promote_bands(states[0].get('active', ()), states[0].get('band_signs', {}),
                                dict.fromkeys(old_ultrasound, new_ultrasound))
         states[0].update(active=list(merged), band_signs=merged)
-        if 'basic_waves' not in states[0] and 'special_waves' in data:
-            old_special = data['special_waves']
-            states[0]['basic_waves'] = [name for name in WAVE_CHOICES
-                                         if name in old_special or ('波形指定なし' in old_special and name in DEFAULT_WAVES)]
         notes=[v for k,v in self.band_memos.items() if v and any(n in k for n in old_ultrasound)]
         if notes: self.band_memos.setdefault(self.memo_key(SOUND_BANDS[-1]),' / '.join(dict.fromkeys(notes)))
         tabs=ttk.Notebook(self); tabs.pack(fill='both',expand=True,padx=3,pady=3)
@@ -12348,6 +12317,13 @@ class DualApp(tk.Tk):
         self.shared_parent.configure(height=10)
         self.rebuild_shared()
         self.build_body_panel(body_tab)
+        propagation_bar = ttk.LabelFrame(top, text='空間伝搬', padding=3)
+        propagation_bar.pack(fill='x', pady=3)
+        for i, panel in enumerate(self.material_panels):
+            group = ttk.LabelFrame(propagation_bar, text=f'G{i+1}', padding=2)
+            group.grid(row=0, column=i, sticky='ew', padx=1)
+            propagation_bar.columnconfigure(i, weight=1)
+            panel.make_propagation_controls(group)
         self.linked_rates_label=tk.StringVar()
         ttk.Label(top,textvariable=self.linked_rates_label,wraplength=480).pack(fill='x')
         self.refresh_linked_rates()
@@ -12975,11 +12951,13 @@ class DualApp(tk.Tk):
 
         collection_bar = ttk.Frame(parent)
         collection_bar.pack(side='bottom', fill='x', pady=(4, 0))
-        group_tabs = ttk.Notebook(parent)
-        group_tabs.pack(fill='both', expand=True)
+        grid = ttk.Frame(parent)
+        grid.pack(fill='both', expand=True)
+        grid.rowconfigure(0, weight=1)
         for i, label in enumerate(('G1 人体・生物', 'G2 微生物等', 'G3 物質', 'G4 量子')):
-            box = ttk.Frame(group_tabs, padding=5)
-            group_tabs.add(box, text=label)
+            grid.columnconfigure(i, weight=1, uniform='groups')
+            box = ttk.LabelFrame(grid, text=label, padding=3)
+            box.grid(row=0, column=i, sticky='nsew', padx=1)
             panel = MaterialGroupPanel(box, self, i, saved[i])
             self.material_panels.append(panel)
             panel.pack(fill='both', expand=True)
@@ -14532,6 +14510,7 @@ class CloudDualApp(DualApp):
         except (OSError,ValueError,AttributeError): pass
         footer = ttk.Frame(self, padding=4)
         footer.pack(fill='x', before=self.winfo_children()[0])
+        ttk.Button(footer, text='今すぐ同期', command=self.cloud_sync_now).pack(side='left', padx=(0, 4))
         ttk.Button(footer, text='クラウド設定', command=self.open_cloud_settings).pack(side='left')
         ttk.Label(footer, textvariable=self.cloud_status, width=24).pack(side='left', fill='x', expand=True, padx=4)
         ttk.Button(footer, text='更新確認', command=lambda: self.update_check(True)).pack(side='right')
@@ -14711,16 +14690,25 @@ class CloudDualApp(DualApp):
         except OSError: pass
         self.cloud_start(email,password)
 
+    def cloud_sync_now(self):
+        if self.cloud_stop is None or self.cloud_stop.is_set():
+            self.open_cloud_settings()
+            return
+        self.cloud_check(schedule=False)
+        self.cloud_status.set('同期確認中…')
+        self.cloud_wake.set()
+
     def cloud_start(self,email,password,refresh_token=None):
         import threading
         if self.cloud_stop: self.cloud_stop.set()
         self.cloud_password.set(''); self.cloud_status.set('接続中…')
         stop=threading.Event(); self.cloud_stop=stop
+        self.cloud_wake = threading.Event()
         import queue
         self.cloud_out=queue.Queue(maxsize=1); self.cloud_ready=False; self.cloud_baseline=None
-        threading.Thread(target=self.cloud_worker,args=(email,password,stop,self.cloud_out,refresh_token),daemon=True).start()
+        threading.Thread(target=self.cloud_worker,args=(email,password,stop,self.cloud_wake,self.cloud_out,refresh_token),daemon=True).start()
 
-    def cloud_worker(self,email,password,stop,out,refresh_token=None):
+    def cloud_worker(self,email,password,stop,wake,out,refresh_token=None):
         import urllib.request, urllib.parse, urllib.error, time
         api='AIzaSyDBXgzBUuGZeAuNPUOWe9iktIzda79ghsA'
         def request(url,data=None,form=False,method=None):
@@ -14752,7 +14740,7 @@ class CloudDualApp(DualApp):
                 a=request('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+api,dict(email=email.strip(),password=password,returnSecureToken=True)); password=None
                 token=a['idToken']; refresh=a['refreshToken']; uid=a['localId']; expiry=time.monotonic()+int(a['expiresIn'])-120
             self.cloud_queue.put((stop,'token',refresh))
-            last=None; remote_seen=None; heartbeat=0
+            last=None; remote_seen=None; heartbeat=0; manual_check=False
             self.cloud_queue.put((stop,'status','ログイン済み・同期確認中'))
             while not stop.is_set():
                 if time.monotonic()>=expiry:
@@ -14760,7 +14748,9 @@ class CloudDualApp(DualApp):
                     self.cloud_queue.put((stop,'token',refresh))
                 url='https://xwav-553ad-default-rtdb.asia-southeast1.firebasedatabase.app/users/'+urllib.parse.quote(uid,safe='')+'/settings.json?'+urllib.parse.urlencode({'auth':token})
                 v=request(url)
-                if v != last or last is None:
+                changed = v != last or last is None
+                pending = None
+                if changed:
                     self.cloud_queue.put((stop,'data',v)); last=v
                     # Remote changes win over pending local edits.
                     try: out.get_nowait()
@@ -14772,6 +14762,8 @@ class CloudDualApp(DualApp):
                         pending['updatedAt']=int(time.time()*1000)
                         last=request(url,pending,method='PUT')
                         self.cloud_queue.put((stop,'sent',None))
+                if manual_check and not changed and pending is None:
+                    self.cloud_queue.put((stop,'status','同期済み'))
                 try:
                     remote_url=url.replace('/settings.json?', '/remoteUpdate.json?')
                     now=int(time.time()*1000)
@@ -14788,11 +14780,16 @@ class CloudDualApp(DualApp):
                         request(remote_url,{'ackId':remote_seen,'ackAt':now,'state':'checking','resultId':remote_seen,'startVersion':APP_VERSION,'detail':''},method='PATCH')
                         self.cloud_queue.put((stop,'remote_update',None))
                 except Exception: pass  # Remote control must not interrupt normal sync.
-                stop.wait(3)
+                if wake.wait(3):
+                    wake.clear()
+                    self.cloud_queue.put((stop,'status','同期確認中…'))
+                    manual_check = True
+                else:
+                    manual_check = False
         except Exception as exc:
             self.cloud_queue.put((stop,'error',str(exc) if isinstance(exc,RuntimeError) else type(exc).__name__+' '+str(getattr(exc,'reason',exc))[:160]))
 
-    def cloud_check(self):
+    def cloud_check(self, schedule=True):
         import queue
         try:
             while True:
@@ -14823,7 +14820,8 @@ class CloudDualApp(DualApp):
                     except queue.Empty: pass
                     self.cloud_out.put_nowait(current); self.cloud_baseline=current
             except Exception: self.cloud_status.set('設定確認エラー')
-        self.after(300,self.cloud_check)
+        if schedule:
+            self.after(300,self.cloud_check)
 
     def linked_material_rates(self, band=None):
         # Frequency-independent symbolic model shared by every registered band.
@@ -14836,9 +14834,8 @@ class CloudDualApp(DualApp):
 
     def cloud_snapshot(self):
         g = self.groups[0]
-        waves = list(g.selected_waves())
         f = dict(bit=FIXED_BIT_INDEX, bands=[b[1] for b in BANDS if b[1] in g.active],
-                 basic_waves=waves, waves=[name for name in waves if name in BASIC_WAVES], composite=[], modes=[n for n,v in self.sound_mode_vars.items() if v.get()],
+                 basic_waves=[SINE_WAVE], waves=[SINE_WAVE], composite=[], modes=[n for n,v in self.sound_mode_vars.items() if v.get()],
                  continuous=True, harmonics=dict(g.harmonics), resonance=g.resonance_settings())
         f['propagation'] = [panel.wave_details['propagation'] for panel in self.material_panels]
         f['band_signs'] = {name: SIGN_MODE[g.signs(name)] for name in f['bands'] if name != STATIC_BAND}
@@ -14854,13 +14851,6 @@ class CloudDualApp(DualApp):
         bands = promote_bands(f['bands'], f.get('band_signs') or {}, aliases)
         if not bands.keys() <= BAND_NAMES:
             raise ValueError('未対応の帯域があります')
-        waves = f.get('basic_waves')
-        if waves is None:
-            waves = f.get('waves') or f.get('composite')
-            if not waves and 'special' in f:
-                waves = f['special']
-                if '波形指定なし' in waves:
-                    waves = (*DEFAULT_WAVES, *waves)
         harmonics = normalize_harmonics(f['harmonics']) if 'harmonics' in f else None
         modes = set(f.get('modes', ()))
         if len(rates)==3: rates=list(rates)+[[100,0]]
@@ -14887,9 +14877,6 @@ class CloudDualApp(DualApp):
         g.active = set(bands)
         g.resonance_enabled.set(registered_resonance_enabled(f.get('resonance')))
         g.band_signs = bands
-        if waves is not None:
-            for name, var in g.basic_wave_vars.items():
-                var.set(name in waves)
         if harmonics is not None:
             g.set_harmonics(harmonics)
         for name,var in self.sound_mode_vars.items():
