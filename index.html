@@ -64,7 +64,7 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
 .pc-update{display:grid;justify-items:end;gap:2px}
 #remoteStatus{max-width:14em;text-align:right;overflow-wrap:anywhere}
 
-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="208">v208</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
+</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="209">v209</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期とPC版更新">
   <div id="cloudPanel">
     <h2>クラウド同期 <span id="syncStatus" role="status">未接続</span></h2>
@@ -664,10 +664,45 @@ action('login',async()=>{await signInWithEmailAndPassword(auth,e('email').value,
 
 let remoteUnsub=null,remoteState=null;
 function remotePath(){return ref(db,'users/'+auth.currentUser.uid+'/remoteUpdate')}
-function showRemote(){const v=remoteState||{},online=!!auth.currentUser&&Date.now()-Number(v.heartbeat||0)<45000;e('remoteUpdate').disabled=!online;const matched=v.requestId&&v.resultId===v.requestId;const done=matched&&Number(v.pcVersion)>Number(v.startVersion)&&(!v.targetVersion||Number(v.pcVersion)>=Number(v.targetVersion));const phase=done?'更新完了':matched?({checking:'更新確認・取得中',installing:'再起動待ち',current:'最新版',error:'更新失敗：'+(v.detail||'詳細なし')}[v.state]||'更新指示受信済み'):v.requestId&&v.ackId!==v.requestId?'更新指示待ち':v.requestId&&v.ackId===v.requestId?'更新指示受信済み':'接続中';e('remoteStatus').textContent=online?'PC v'+v.pcVersion+'・'+phase:'PC未接続'+(matched&&v.state==='installing'?'・再起動待ち':'')}
-onAuthStateChanged(auth,u=>{if(remoteUnsub)remoteUnsub();remoteState=null;showRemote();if(u)remoteUnsub=onValue(remotePath(),s=>{remoteState=s.val();showRemote()},err=>{e('remoteStatus').textContent='遠隔操作接続不可：'+err.message;e('remoteUpdate').disabled=true})});
+let remoteError='',sendingUpdate=false;
+function remoteView(v,now){
+  const online=Number(v.heartbeat)>0&&now-v.heartbeat<45000;
+  const matched=!!v.requestId&&v.resultId===v.requestId;
+  const age=now-Number(v.requestedAt||0);
+  const done=matched&&Number(v.pcVersion)>Number(v.startVersion)&&
+    (v.state!=='installing'||!v.targetVersion||Number(v.pcVersion)>=Number(v.targetVersion));
+  const active=matched&&!done&&['checking','installing'].includes(v.state);
+  if(!online)return [true,active?'PCとの通信が途切れました。再起動後にPC版でログインしてください':'PC未接続。同じアカウントでPC版にログインしてください'];
+  const prefix='PC v'+v.pcVersion+'・';
+  if(done)return [false,prefix+'更新完了'];
+  if(active){
+    if(age>=120000)return [false,prefix+'完了未確認。PCのダイアログを確認し、必要ならXWAVを再起動してください'];
+    return [true,prefix+(v.state==='installing'?'再起動待ち':'更新確認・取得中')];
+  }
+  if(v.requestId&&!matched)return age<60000?[true,prefix+'更新指示待ち']:[false,prefix+'応答なし。再試行できます'];
+  return [false,prefix+(matched&&v.state==='error'?'更新失敗：'+(v.detail||'詳細なし'):matched&&v.state==='current'?'最新版':'接続中')];
+}
+function showRemote(){
+  const [blocked,message]=auth.currentUser?remoteView(remoteState||{},Date.now()):[true,'ログインしてください'];
+  e('remoteUpdate').disabled=blocked||sendingUpdate;
+  e('remoteStatus').textContent=remoteError||(sendingUpdate?'更新指示を送信中…':message);
+}
+onAuthStateChanged(auth,u=>{
+  if(remoteUnsub)remoteUnsub();
+  remoteState=null;remoteError='';showRemote();
+  if(u)remoteUnsub=onValue(remotePath(),s=>{remoteState=s.val();remoteError='';showRemote()},
+    err=>{remoteState=null;remoteError='遠隔操作接続不可：'+err.message;showRemote()});
+});
 setInterval(showRemote,5000);
-action('remoteUpdate',async()=>{if(!auth.currentUser||!remoteState||Date.now()-Number(remoteState.heartbeat||0)>=45000)throw Error('PC未接続');await update(remotePath(),{requestId:crypto.randomUUID(),requestedAt:serverTimestamp()});e('remoteStatus').textContent='更新指示送信済み'});
+action('remoteUpdate',async()=>{
+  if(sendingUpdate||!auth.currentUser||remoteView(remoteState||{},Date.now())[0])return;
+  sendingUpdate=true;remoteError='';showRemote();
+  try{
+    const requestId=crypto.randomUUID?.()??Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
+    await update(remotePath(),{requestId,requestedAt:serverTimestamp()});
+  }catch(err){remoteError='更新指示の送信失敗：'+err.message}
+  finally{sendingUpdate=false;showRemote()}
+});
 </script><script>
 (()=>{const a=document.getElementById('windowsDownload');const base='https://raw.githubusercontent.com/hnashisei-droid/xwav/main/';let busy=false;const pause=ms=>new Promise(r=>setTimeout(r,ms));async function manifest(){const results=await Promise.allSettled([fetch('https://api.github.com/repos/hnashisei-droid/xwav/contents/windows-version.json?ref=main&t='+Date.now(),{cache:'no-store',headers:{Accept:'application/vnd.github.raw+json'}}).then(r=>{if(!r.ok)throw Error('API');return r.json()}),fetch(base+'windows-version.json?t='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Raw');return r.json()}),fetch('windows-version.json?t='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Pages');return r.json()})]);const m=results.filter(x=>x.status==='fulfilled'&&Number.isInteger(x.value.version)&&x.value.file==='XWAV_Windows.pyw'&&/^[a-f0-9]{64}$/.test(x.value.sha256)).map(x=>x.value).sort((a,b)=>b.version-a.version)[0];if(!m)throw Error('配信情報取得失敗');if(!Number.isInteger(m.version)||m.file!=='XWAV_Windows.pyw'||!/^[a-f0-9]{64}$/.test(m.sha256))throw Error('配信情報不正');return m}async function refresh(){if(busy)return;try{const m=await manifest();if(!busy)a.textContent='Windows版ダウンロード（v'+m.version+'）'}catch{if(!busy)a.textContent='Windows版ダウンロード（再確認）'}}a.removeAttribute('href');a.setAttribute('role','button');a.tabIndex=0;a.style.cursor='pointer';a.onclick=async ev=>{ev.preventDefault();if(busy)return;busy=true;try{let last;for(let i=0;i<3;i++){try{const m=await manifest();a.textContent='v'+m.version+' 検証中…';const urls=[];try{const api=await fetch('https://api.github.com/repos/hnashisei-droid/xwav/commits/main',{cache:'no-store'});if(!api.ok)throw Error('API');const commit=(await api.json()).sha;if(!/^[a-f0-9]{40}$/.test(commit))throw Error('commit');urls.push('https://raw.githubusercontent.com/hnashisei-droid/xwav/'+commit+'/'+m.file)}catch{}urls.push(base+m.file+'?v='+m.version+'&sha='+m.sha256+'&t='+Date.now(),m.file+'?v='+m.version+'&sha='+m.sha256+'&t='+Date.now());let b=null;for(const url of urls){try{const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw Error('取得失敗');const candidate=await r.arrayBuffer();const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',candidate)),x=>x.toString(16).padStart(2,'0')).join('');if(hash!==m.sha256)throw Error('配布ファイル不一致');b=candidate;break}catch{}}if(!b)throw Error('全配信経路で取得・検証失敗');const latest=await manifest();if(latest.version!==m.version||latest.sha256!==m.sha256)throw Error('更新中');const u=URL.createObjectURL(new Blob([b],{type:'application/octet-stream'}));const d=document.createElement('a');d.href=u;d.download='XWAV_Windows_v'+m.version+'.pyw';document.body.append(d);d.click();d.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);a.textContent='Windows版ダウンロード（v'+m.version+'）';return}catch(e){last=e;if(i<2)await pause(1500*(i+1))}}throw last}catch(e){a.textContent='ダウンロード失敗・再試行';alert(e.message)}finally{busy=false}};a.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();a.click()}};refresh();setInterval(refresh,30000);})();
 </script></body></html>

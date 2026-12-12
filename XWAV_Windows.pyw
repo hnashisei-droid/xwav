@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 208
+APP_VERSION = 209
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'  # 元アプリのデータは変更しない
@@ -14592,7 +14592,8 @@ class CloudDualApp(DualApp):
     def update_check(self,manual=False,remote=False):
         import threading, queue
         if getattr(self,'update_running',False):
-            if remote: self.after(1000,lambda:self.update_check(remote=True))
+            if remote: self.update_remote_pending=True
+            if manual: self.update_manual_pending=True
             return
         self.update_running=True
         q=queue.Queue()
@@ -14609,12 +14610,24 @@ class CloudDualApp(DualApp):
                     return m
                 sources=['https://api.github.com/repos/hnashisei-droid/xwav/contents/']+bases
                 errors=[]
+                def read_manifests():
+                    results=queue.Queue()
+                    def read(base):
+                        try: results.put((manifest(base),base,None))
+                        except Exception as exc: results.put((None,base,str(exc)))
+                    for base in sources:
+                        threading.Thread(target=read,args=(base,),daemon=True).start()
+                    deadline=time.monotonic()+10
+                    found=[]
+                    for _ in sources:
+                        try: item,base,error=results.get(timeout=max(0,deadline-time.monotonic()))
+                        except queue.Empty: break
+                        if item: found.append((item,base))
+                        else: errors.append(error)
+                    return found
                 for attempt in range(3):
                     try:
-                        candidates=[]
-                        for base in sources:
-                            try: candidates.append((manifest(base),base))
-                            except Exception as exc: errors.append(str(exc))
+                        candidates=read_manifests()
                         if not candidates: raise ValueError('配信情報取得失敗')
                         m,source=max(candidates,key=lambda x:x[0]['version'])
                         base=source if source in bases else bases[0]
@@ -14624,7 +14637,7 @@ class CloudDualApp(DualApp):
                         pinned=[]
                         try:
                             api='https://api.github.com/repos/hnashisei-droid/xwav/'
-                            with fresh(api,'commits/main',10) as response: commit=json.loads(response.read(2000000))['sha']
+                            with fresh(api,'git/ref/heads/main',8) as response: commit=json.loads(response.read(65536))['object']['sha']
                             if not __import__('re').fullmatch('[a-f0-9]{40}',commit): raise ValueError('固定配信情報不正')
                             fixed='https://raw.githubusercontent.com/hnashisei-droid/xwav/'+commit+'/'
                             if manifest(fixed)!=m: raise ValueError('固定配信情報更新中')
@@ -14636,10 +14649,7 @@ class CloudDualApp(DualApp):
                                 if len(data)>10000000 or hashlib.sha256(data).hexdigest()!=m['sha256']: raise ValueError('更新ファイル検証失敗')
                                 if not __import__('re').search(rb'^APP_VERSION\s*=\s*'+str(m['version']).encode()+rb'\s*$',data,__import__('re').M): raise ValueError('バージョン不一致')
                                 compile(data,m['file'],'exec')
-                                checks=[]
-                                for source in sources:
-                                    try: checks.append(manifest(source))
-                                    except Exception: pass
+                                checks=[item for item,_ in read_manifests()]
                                 if not checks: raise ValueError('配信情報再確認不可')
                                 latest=max(checks,key=lambda x:x['version'])
                                 if latest!=m: raise ValueError('配信更新中')
@@ -14650,8 +14660,12 @@ class CloudDualApp(DualApp):
                 raise ValueError(' / '.join(errors[-6:]))
             except Exception as exc: q.put(('error',str(exc)))
         def poll():
+            nonlocal remote, manual
             try: kind,value=q.get_nowait()
             except queue.Empty: self.after(200,poll); return
+            remote = remote or getattr(self,'update_remote_pending',False)
+            manual = manual or getattr(self,'update_manual_pending',False)
+            self.update_remote_pending=self.update_manual_pending=False
             self.update_running=False
             if kind!='ok':
                 if remote:
@@ -14660,13 +14674,14 @@ class CloudDualApp(DualApp):
                 if manual: messagebox.showinfo('更新確認',f'現在 v{APP_VERSION} / 配信 v{value}：最新版です' if kind=='none' else '更新確認不可: '+value,parent=self)
                 return
             m,data=value
-            if remote: self.remote_result={'state':'installing','targetVersion':m['version'],'detail':''}
+            if remote: self.cloud_status.set('更新ファイル検証済み')
             if not remote and not messagebox.askyesno('XWAV更新',f"現在 v{APP_VERSION} / 配信 v{m['version']} へ更新してアプリを再起動しますか？旧版はバックアップします。",parent=self): return
             import shutil
             target=Path(__file__).resolve(); tmp=target.with_suffix('.update.tmp'); backup=target.with_suffix('.pyw.bak')
             try:
                 tmp.write_bytes(data); shutil.copy2(target,backup); os.replace(tmp,target)
-                self.restart_after_update()
+                if remote: self.remote_result={'state':'installing','targetVersion':m['version'],'detail':''}
+                self.restart_after_update(remote)
 
             except Exception as exc:
                 if remote:
@@ -14676,7 +14691,7 @@ class CloudDualApp(DualApp):
         threading.Thread(target=worker,daemon=True).start(); self.after(200,poll)
 
 
-    def restart_after_update(self):
+    def restart_after_update(self,remote=False):
         import subprocess
         try:
             for panel in self.material_panels:
@@ -14702,7 +14717,10 @@ class CloudDualApp(DualApp):
             )
             subprocess.Popen([sys.executable,'-c',helper,str(os.getpid()),str(Path(__file__).resolve()),str(ROOT)],cwd=str(ROOT))
         except Exception as exc:
-            messagebox.showerror('再起動エラー',str(exc),parent=self)
+            if remote:
+                self.remote_result={'state':'error','targetVersion':APP_VERSION,'detail':'更新済み。PCでXWAVを再起動してください。'+str(exc)[:120]}
+                self.cloud_status.set('手動で再起動してください')
+            messagebox.showerror('再起動エラー','更新済みです。XWAVを手動で再起動してください。\n'+str(exc),parent=self)
             return
         if self.cloud_stop: self.cloud_stop.set()
         self.destroy()
@@ -14820,7 +14838,7 @@ class CloudDualApp(DualApp):
                     if isinstance(cmd,dict) and isinstance(cmd.get('requestId'),str) and type(cmd.get('requestedAt')) is int and 0<=now-cmd['requestedAt']<=60000 and cmd['requestId']!=cmd.get('ackId') and cmd['requestId']!=remote_seen:
                         remote_seen=cmd['requestId']
                         self.remote_result=None
-                        request(remote_url,{'ackId':remote_seen,'ackAt':now,'state':'checking','resultId':remote_seen,'startVersion':APP_VERSION,'detail':''},method='PATCH')
+                        request(remote_url,{'ackId':remote_seen,'ackAt':now,'state':'checking','resultId':remote_seen,'startVersion':APP_VERSION,'targetVersion':None,'detail':''},method='PATCH')
                         self.cloud_queue.put((stop,'remote_update',None))
                 except Exception: pass  # Remote control must not interrupt normal sync.
                 if wake.wait(3):
