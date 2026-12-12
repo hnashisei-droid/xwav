@@ -95,7 +95,8 @@ function linkedMaterialRates(band){return rates.map(([transmission,absorption],i
 function refreshLinkedRates(){ $('linkedRates').textContent='電磁波・音波 共通（仮想） T/A/R%：'+linkedMaterialRates().map((r,i)=>`G${i+1}: ${r.transmission}/${r.absorption}/${r.reflection}`).join(' / ')}
 refreshLinkedRates();
 const detailSpec=[['scattering','散乱率 (%)',0,0,100],['refraction','屈折角 (°)',0,-180,180],['diffraction','回折強度 (%)',0,0,100],['reemission','再放射率 (%)',0,0,100],['phase','位相変化 (°)',0,0,359],['resonance','共振倍率',1,0,Infinity]];
-const diffractionModes=['固定回折','障害物幅から計算','広帯域・多尺度回折'];
+const autoDiffraction='全周波数に自動',autoWidthRatio=0.1;
+const diffractionModes=['固定回折','障害物幅から計算','広帯域・多尺度回折',autoDiffraction];
 const diffractionFields=[
   ['obstacle_width','障害物幅 (m)',0.001,0,Infinity],
   ['diffraction_wavelength','波長 (m)',0.01,0,Infinity],
@@ -122,7 +123,8 @@ function validWaveDetail(key,value,lo,hi){
 }
 let waveDetails=Array.from({length:4},()=>({
   ...Object.fromEntries(waveDetailFields.map(([key,label,fallback])=>[key,fallback])),
-  diffraction_mode:diffractionModes[1],
+  diffraction_mode:autoDiffraction,
+  auto_diffraction_v1:true,
   wide_diffraction_preset_v1:true,
   propagation:normalizePropagation(),
 }));
@@ -139,6 +141,11 @@ try{
       if(validWaveDetail(key,value,lo,hi))group[key]=value;
     }
     if(hasPreset&&diffractionModes.includes(previous.diffraction_mode))group.diffraction_mode=previous.diffraction_mode;
+    if(previous?.auto_diffraction_v1!==true){
+      if(group.diffraction_mode===diffractionModes[1]&&diffractionFields.every(([key,,fallback])=>group[key]===fallback))
+        group.diffraction_mode=autoDiffraction;
+      migrated=true;
+    }
     if(!hasPreset)migrated=true;
   });
   if(migrated)localStorage.setItem('xwav-wave-details',JSON.stringify(waveDetails));
@@ -158,8 +165,9 @@ function propagationBins(settings,details,transmission,reflection){
   const scatter=settings.scattering?details.scattering/100:0,shift=settings.refraction?details.refraction/10:0;
   let kernel=[[0,1]];
   if(settings.diffraction){
-    const samples=Array.from({length:19},(_,j)=>[j-9,stripDiffraction(
-      details.obstacle_width,details.diffraction_wavelength,Math.abs(j-9)*10).intensity]);
+    const automatic=details.diffraction_mode===autoDiffraction;
+    const width=automatic?autoWidthRatio:details.obstacle_width,wavelength=automatic?1:details.diffraction_wavelength;
+    const samples=Array.from({length:19},(_,j)=>[j-9,stripDiffraction(width,wavelength,Math.abs(j-9)*10).intensity]);
     const total=samples.reduce((sum,[,weight])=>sum+weight,0);
     kernel=samples.map(([j,weight])=>[j,weight/total]);
   }
@@ -305,9 +313,14 @@ function waveDetailPanel(i){
   note.setAttribute('aria-live','polite');
   panel.append(result,save,reset,note);
   function preview(){
-    const fixed=mode.value===diffractionModes[0],automatic=mode.value===diffractionModes[1];
-    inputs.obstacle_width.disabled=!automatic;
-    inputs.diffraction_wavelength.disabled=inputs.diffraction_angle.disabled=fixed;
+    const fixed=mode.value===diffractionModes[0],manualWidth=mode.value===diffractionModes[1];
+    const all=mode.value===autoDiffraction;
+    inputs.obstacle_width.disabled=!manualWidth;
+    inputs.diffraction_wavelength.disabled=inputs.diffraction_angle.disabled=fixed||all;
+    inputs.diffraction.disabled=!fixed;
+    for(const key of ['diffraction',...diffractionFields.map(([name])=>name)])
+      inputs[key].parentElement.hidden=inputs[key].disabled;
+    if(all){result.textContent='0 Hz を除く全周波数に適用。仮想障害物幅は波長の1/10。';return}
     if(fixed){result.textContent='固定回折では入力した回折強度を保存します。';return}
     for(const [key,label,fallback,lo,hi] of diffractionFields){
       if(!inputs[key].disabled&&!validWaveDetail(key,inputs[key].valueAsNumber,lo,hi)){
@@ -315,7 +328,7 @@ function waveDetailPanel(i){
       }
     }
     const wavelength=inputs.diffraction_wavelength.valueAsNumber,angle=inputs.diffraction_angle.valueAsNumber;
-    if(automatic){
+    if(manualWidth){
       const {intensity,zero}=stripDiffraction(inputs.obstacle_width.valueAsNumber,wavelength,angle);
       const minimum=zero===null?'0〜90°に無し':Number(zero.toPrecision(4))+'°';
       result.textContent='相対回折強度：'+intensity.toFixed(2)+'%｜最初の暗点：'+minimum+
@@ -346,7 +359,7 @@ function waveDetailPanel(i){
   };
   reset.onclick=()=>{
     for(const [key,label,fallback] of waveDetailFields)inputs[key].value=fallback;
-    mode.value=diffractionModes[1];preview();
+    mode.value=autoDiffraction;preview();
   };
   preview();
   return panel;

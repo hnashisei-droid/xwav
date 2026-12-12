@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 203
+APP_VERSION = 204
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'  # 元アプリのデータは変更しない
@@ -11271,9 +11271,11 @@ def derived_material_rates(t, a):
         return None
 
 
-DIFFRACTION_MODES = ('固定回折', '障害物幅から計算', '広帯域・多尺度回折')
+AUTO_DIFFRACTION = '全周波数に自動'
+AUTO_WIDTH_RATIO = 0.1
+DIFFRACTION_MODES = ('固定回折', '障害物幅から計算', '広帯域・多尺度回折', AUTO_DIFFRACTION)
 WIDE_DIFFRACTION_PRESET = {
-    'diffraction_mode': DIFFRACTION_MODES[1],
+    'diffraction_mode': AUTO_DIFFRACTION,
     'obstacle_width': '0.001',
     'diffraction_wavelength': '0.01',
     'diffraction_angle': '45',
@@ -11333,8 +11335,11 @@ def propagation_bins(settings, details, transmission, reflection):
     shift = float(details['refraction']) / 10 if settings['refraction'] else 0
     kernel = [(0, 1.0)]
     if settings['diffraction']:
-        width = float(details['obstacle_width'])
-        wavelength = float(details['diffraction_wavelength'])
+        if details.get('diffraction_mode') == AUTO_DIFFRACTION:
+            width, wavelength = AUTO_WIDTH_RATIO, 1.0
+        else:
+            width = float(details['obstacle_width'])
+            wavelength = float(details['diffraction_wavelength'])
         samples = [(i, strip_diffraction(width, wavelength, abs(i)*10)[0]) for i in range(-9, 10)]
         total = sum(weight for _, weight in samples)
         kernel = [(i, weight / total) for i, weight in samples]
@@ -11426,6 +11431,7 @@ class MaterialGroupPanel(ttk.Frame):
         self.wave_details = self.normalize_wave_details(raw_details)
         if not isinstance(raw_details, dict) or raw_details.get('wide_diffraction_preset_v1') is not True:
             self.wave_details.update(WIDE_DIFFRACTION_PRESET)
+        if not isinstance(raw_details, dict) or raw_details.get('auto_diffraction_v1') is not True:
             try:
                 self.write_wave_details(self.wave_details)
             except OSError as exc:
@@ -11510,7 +11516,7 @@ class MaterialGroupPanel(ttk.Frame):
                 result[key] = str(v)
             except (InvalidOperation, ValueError, TypeError):
                 result[key] = default
-        mode = values.get('diffraction_mode','固定回折')
+        mode = values.get('diffraction_mode', AUTO_DIFFRACTION)
         result['diffraction_mode'] = mode if mode in DIFFRACTION_MODES else DIFFRACTION_MODES[0]
         for key, _, default in cls.DIFFRACTION_FIELDS:
             try:
@@ -11519,6 +11525,10 @@ class MaterialGroupPanel(ttk.Frame):
             except (TypeError, ValueError, OverflowError):
                 valid = False
             result[key] = str(v) if valid else default
+        if (values.get('auto_diffraction_v1') is not True and mode == DIFFRACTION_MODES[1]
+                and all(float(result[key]) == float(default) for key, _, default in cls.DIFFRACTION_FIELDS)):
+            result['diffraction_mode'] = AUTO_DIFFRACTION
+        result['auto_diffraction_v1'] = True
         result['propagation'] = normalize_propagation(values.get('propagation'))
         result['wide_diffraction_preset_v1'] = values.get('wide_diffraction_preset_v1') is True
         return result
@@ -11534,11 +11544,12 @@ class MaterialGroupPanel(ttk.Frame):
         form = ttk.LabelFrame(parent, text='波の詳細設定', padding=3)
         form.pack(fill='x', pady=(4, 0))
         form.columnconfigure(1, weight=1)
-        fields, entries = {}, {}
+        fields, entries, labels = {}, {}, {}
         definitions = [(k, label, default) for k, label, default, _, _ in self.WAVE_DETAILS]
         for i, (key, label, _) in enumerate(definitions + list(self.DIFFRACTION_FIELDS)):
             row = i if i < len(definitions) else i + 2
-            ttk.Label(form, text=label).grid(row=row, column=0, sticky='w', padx=2, pady=1)
+            labels[key] = ttk.Label(form, text=label)
+            labels[key].grid(row=row, column=0, sticky='w', padx=2, pady=1)
             fields[key] = tk.StringVar(value=self.wave_details[key])
             entries[key] = ttk.Entry(form, textvariable=fields[key], width=7)
             entries[key].grid(row=row, column=1, sticky='ew', padx=2, pady=1)
@@ -11551,8 +11562,20 @@ class MaterialGroupPanel(ttk.Frame):
         def preview(*_):
             choice = mode.get()
             for key, _, _ in self.DIFFRACTION_FIELDS:
-                enabled = choice != DIFFRACTION_MODES[0] and (key != 'obstacle_width' or choice == DIFFRACTION_MODES[1])
-                entries[key].configure(state='normal' if enabled else 'disabled')
+                visible = choice in DIFFRACTION_MODES[1:3] and (key != 'obstacle_width' or choice == DIFFRACTION_MODES[1])
+                for widget in (labels[key], entries[key]):
+                    if visible:
+                        widget.grid()
+                    else:
+                        widget.grid_remove()
+            for widget in (labels['diffraction'], entries['diffraction']):
+                if choice == DIFFRACTION_MODES[0]:
+                    widget.grid()
+                else:
+                    widget.grid_remove()
+            if choice == AUTO_DIFFRACTION:
+                result.set('0 Hz を除く全周波数に適用。仮想障害物幅は波長の1/10。')
+                return
             if choice == DIFFRACTION_MODES[0]:
                 result.set('固定回折では入力した回折強度を保存します。')
                 return
@@ -11577,10 +11600,12 @@ class MaterialGroupPanel(ttk.Frame):
         def save():
             try:
                 for key,label,default,lo,hi in self.WAVE_DETAILS:
+                    if key == 'diffraction' and mode.get() != DIFFRACTION_MODES[0]:
+                        continue
                     v = Decimal(fields[key].get())
                     if not v.is_finite() or v < lo or (hi is not None and v > hi):
                         raise ValueError(label)
-                if mode.get() != DIFFRACTION_MODES[0]:
+                if mode.get() in DIFFRACTION_MODES[1:3]:
                     width = float(fields['obstacle_width'].get()) if mode.get() == DIFFRACTION_MODES[1] else 1
                     strip_diffraction(width, float(fields['diffraction_wavelength'].get()), float(fields['diffraction_angle'].get()))
             except (InvalidOperation, ValueError):
@@ -11591,6 +11616,7 @@ class MaterialGroupPanel(ttk.Frame):
                 **{k: v.get() for k, v in fields.items()},
                 'diffraction_mode': mode.get(),
                 'wide_diffraction_preset_v1': True,
+                'auto_diffraction_v1': True,
             })
             try:
                 self.write_wave_details(next_details)
