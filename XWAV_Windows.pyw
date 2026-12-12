@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 204
+APP_VERSION = 205
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'  # 元アプリのデータは変更しない
@@ -11376,6 +11376,9 @@ def propagation_bins(settings, details, transmission, reflection):
     return power, angles
 
 
+MATERIAL_GROUP_LABELS = ('G1 人体・生物', 'G2 微生物等', 'G3 物質', 'G4 量子', 'G5')
+
+
 class MaterialGroupPanel(ttk.Frame):
     def __init__(self, parent, owner, index, settings):
         super().__init__(parent, padding=2)
@@ -11387,7 +11390,7 @@ class MaterialGroupPanel(ttk.Frame):
     def persist(self):
         self.owner.material_group_states[self.index]=self.body_settings
         self.owner.body_settings={'model':'three_material_override','material_groups':self.owner.material_group_states,'anatomy22_initialized':self.owner.anatomy22_initialized,'world_catalog_v2':True,'materials_catalog_v3':True}
-        if len(self.owner.material_panels)==4 and not getattr(self.owner,'_catalog_batch_save',False):
+        if len(self.owner.material_panels) == len(MATERIAL_GROUP_LABELS) and not getattr(self.owner,'_catalog_batch_save',False):
             self.owner.persist()
 
     def build_body_panel(self, parent):
@@ -12214,9 +12217,9 @@ class DualApp(tk.Tk):
         super().__init__()
         self.title(f'XWAV v{APP_VERSION}｜周波数登録 試験版（仮想）')
         screen_width = self.winfo_screenwidth()
-        width = max(640, screen_width//2-20)
+        width = min(screen_width, max(800, screen_width//2-20))
         self.geometry(f'{width}x{max(500,self.winfo_screenheight()-100)}+{max(0, screen_width-width)}+0')
-        self.minsize(640,500)
+        self.minsize(min(800, screen_width), 500)
         self.groups=[]
         self.path=DATA / 'em_material_world_catalog_materials_v3.json'
         old_path=DATA / 'em_material_world_catalog_search_v2.json'
@@ -12893,6 +12896,7 @@ class DualApp(tk.Tk):
             except sqlite3.Error: pass
             finally:
                 seen=None
+        catalogs.append({})  # G5 starts without a built-in catalog.
         prior=old.get('material_groups',[]) if old.get('world_catalog_v2') else []
         for i,catalog in enumerate(catalogs):
             names=[n for items in catalog.values() for n in items]
@@ -12957,7 +12961,7 @@ class DualApp(tk.Tk):
         grid = ttk.Frame(materials)
         grid.pack(fill='both', expand=True)
         grid.rowconfigure(0, weight=1)
-        for i, label in enumerate(('G1 人体・生物', 'G2 微生物等', 'G3 物質', 'G4 量子')):
+        for i, label in enumerate(MATERIAL_GROUP_LABELS):
             grid.columnconfigure(i, weight=1, uniform='groups')
             forms.columnconfigure(i, weight=1, uniform='groups')
             box = ttk.LabelFrame(grid, text=label, padding=3)
@@ -14890,8 +14894,10 @@ class CloudDualApp(DualApp):
             raise ValueError('未対応の帯域があります')
         harmonics = normalize_harmonics(f['harmonics']) if 'harmonics' in f else None
         modes = set(f.get('modes', ()))
-        if len(rates)==3: rates=list(rates)+[[100,0]]
-        if len(rates)!=4: raise ValueError('グループ数が不正です')
+        if not isinstance(rates, list) or not 3 <= len(rates) <= len(self.material_panels):
+            raise ValueError('グループ数が不正です')
+        if len(rates) == 3:
+            rates.append([100, 0])
         checked=[]
         for row in rates:
             if len(row)==2:
@@ -14906,7 +14912,7 @@ class CloudDualApp(DualApp):
             checked.append(normalize_material_rates(r))
         propagation = f.get('propagation')
         if propagation is not None:
-            if not isinstance(propagation, list) or len(propagation) != len(self.material_panels) or not all(isinstance(item, dict) for item in propagation):
+            if not isinstance(propagation, list) or not 4 <= len(propagation) <= len(self.material_panels) or not all(isinstance(item, dict) for item in propagation):
                 raise ValueError('空間伝搬設定の形式が不正です')
             for panel, settings in zip(self.material_panels, propagation):
                 panel.apply_propagation(normalize_propagation(settings))

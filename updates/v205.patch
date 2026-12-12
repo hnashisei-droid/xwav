@@ -1,0 +1,35 @@
+diff --git a/XWAV_Windows.pyw b/XWAV_Windows.pyw
+index 5fe3443..ee7bf05 100644
+--- a/XWAV_Windows.pyw
++++ b/XWAV_Windows.pyw
+@@ -27 +27 @@ from pathlib import Path
+-APP_VERSION = 204
++APP_VERSION = 205
+@@ -11378,0 +11379,3 @@ def propagation_bins(settings, details, transmission, reflection):
++MATERIAL_GROUP_LABELS = ('G1 人体・生物', 'G2 微生物等', 'G3 物質', 'G4 量子', 'G5')
++
++
+@@ -11390 +11393 @@ class MaterialGroupPanel(ttk.Frame):
+-        if len(self.owner.material_panels)==4 and not getattr(self.owner,'_catalog_batch_save',False):
++        if len(self.owner.material_panels) == len(MATERIAL_GROUP_LABELS) and not getattr(self.owner,'_catalog_batch_save',False):
+@@ -12217 +12220 @@ class DualApp(tk.Tk):
+-        width = max(640, screen_width//2-20)
++        width = min(screen_width, max(800, screen_width//2-20))
+@@ -12219 +12222 @@ class DualApp(tk.Tk):
+-        self.minsize(640,500)
++        self.minsize(min(800, screen_width), 500)
+@@ -12895,0 +12899 @@ class DualApp(tk.Tk):
++        catalogs.append({})  # G5 starts without a built-in catalog.
+@@ -12960 +12964 @@ class DualApp(tk.Tk):
+-        for i, label in enumerate(('G1 人体・生物', 'G2 微生物等', 'G3 物質', 'G4 量子')):
++        for i, label in enumerate(MATERIAL_GROUP_LABELS):
+@@ -14893,2 +14897,4 @@ class CloudDualApp(DualApp):
+-        if len(rates)==3: rates=list(rates)+[[100,0]]
+-        if len(rates)!=4: raise ValueError('グループ数が不正です')
++        if not isinstance(rates, list) or not 3 <= len(rates) <= len(self.material_panels):
++            raise ValueError('グループ数が不正です')
++        if len(rates) == 3:
++            rates.append([100, 0])
+@@ -14909 +14915 @@ class CloudDualApp(DualApp):
+-            if not isinstance(propagation, list) or len(propagation) != len(self.material_panels) or not all(isinstance(item, dict) for item in propagation):
++            if not isinstance(propagation, list) or not 4 <= len(propagation) <= len(self.material_panels) or not all(isinstance(item, dict) for item in propagation):

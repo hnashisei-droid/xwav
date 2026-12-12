@@ -19,12 +19,12 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
 #groupTabs{display:none;gap:5px;margin-bottom:6px}
 #groupTabs button,.view-tabs button{flex:1}
 #groupTabs button[aria-pressed=true],.view-tabs button[aria-pressed=true]{background:#22354c;color:white}
-#groups{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:start}
+#groups{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:start}
 #groups .items{flex:none;max-height:42vh}
 #groups .group-rates label{font-size:12px}
 #propagationTop{flex:none;max-height:55vh;overflow:auto;margin-bottom:7px}
 #propagationTop h2{margin:6px 0 4px}
-#propagationGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;align-items:start}
+#propagationGrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;align-items:start}
 #propagationGrid>.panel{padding:6px}
 #propagationGrid .rates{display:grid;grid-template-columns:minmax(0,1fr)}
 #propagationGrid .rates label{display:flex;align-items:center;gap:5px}
@@ -83,13 +83,27 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
   <button id="freqTab" aria-pressed="true">周波数・波形設定</button>
   <button id="matTab" aria-pressed="false">透過設定</button>
 </nav>
-<section id='freq' class='panel'><p>BIT指数：0（固定） <label><input id='resonanceEnabled' type='checkbox'> 仮想共鳴</label> <span id='resonanceSummary' aria-live='polite'></span></p><p id='linkedRates'></p><div id='freqLists' class='groups'></div></section><section id='mat' hidden><div id="groupTabs" aria-label="物質グループ"><button type="button" aria-pressed="true">G1 人体</button><button type="button" aria-pressed="false">G2 生物</button><button type="button" aria-pressed="false">G3 物質</button><button type="button" aria-pressed="false">G4 量子</button></div><section id="propagationTop" aria-labelledby="propagationTitle">
+<section id='freq' class='panel'><p>BIT指数：0（固定） <label><input id='resonanceEnabled' type='checkbox'> 仮想共鳴</label> <span id='resonanceSummary' aria-live='polite'></span></p><p id='linkedRates'></p><div id='freqLists' class='groups'></div></section><section id='mat' hidden><div id="groupTabs" aria-label="物質グループ"><button type="button" aria-pressed="true">G1 人体</button><button type="button" aria-pressed="false">G2 生物</button><button type="button" aria-pressed="false">G3 物質</button><button type="button" aria-pressed="false">G4 量子</button><button type="button" aria-pressed="false">G5</button></div><section id="propagationTop" aria-labelledby="propagationTitle">
   <h2 id="propagationTitle">空間伝搬・波の詳細設定</h2>
   <div id="propagationGrid"></div>
 </section><div class="toolbar"><input id="q" placeholder="全グループを検索"><button id="clear">クリア</button><span id="count"></span><button id="export">設定JSON保存</button></div><div id="groups" class="groups"></div><p><small>透過・吸収・反射は仮想モデルの設定です。</small></p><p id="status" role="status"></p></section></main><script>
-const $=id=>document.getElementById(id);let enabled=[true,true,true,true];try{const x=JSON.parse(localStorage.getItem('xwav-enabled'));if(Array.isArray(x)&&x.length===4&&x.every(v=>typeof v==='boolean'))enabled=x}catch{}let catalog=[],rates=[[100,0],[100,0],[100,0],[100,0]];try{const r=JSON.parse(localStorage.getItem('xwav-rates'));if(Array.isArray(r)&&[3,4].includes(r.length)&&r.every(x=>Array.isArray(x)&&x.length===2&&x.every(v=>Number.isFinite(v)&&v>=0&&v<=100)&&x[0]+x[1]<=100))rates=r.length===3?[...r,[100,0]]:r}catch{}
+const $=id=>document.getElementById(id);
+const names=['G1：人体・一般生物','G2：害虫・微生物等','G3：世界の物質','G4：最小構成単位・量子','G5'];
+const lists=[],counts=[];
+const defaultRate=()=>[100,0];
+let enabled=names.map(()=>true),catalog=[],rates=names.map(defaultRate);
+try{
+  const saved=JSON.parse(localStorage.getItem('xwav-enabled'));
+  if(Array.isArray(saved)&&saved.length>=3&&saved.every(v=>typeof v==='boolean'))
+    enabled=enabled.map((fallback,i)=>saved[i]??fallback);
+}catch{}
+try{
+  const saved=JSON.parse(localStorage.getItem('xwav-rates'));
+  if(Array.isArray(saved)&&saved.length>=3&&saved.every(row=>Array.isArray(row)&&row.length===2&&
+    row.every(v=>Number.isFinite(v)&&v>=0&&v<=100)&&row[0]+row[1]<=100))
+    rates=rates.map((fallback,i)=>saved[i]??fallback);
+}catch{}
 function el(tag,txt){const e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;return e}
-const names=['G1：人体・一般生物','G2：害虫・微生物等','G3：世界の物質','G4：最小構成単位・量子'];const lists=[],counts=[];
 function remaining(a,b){return Math.max(0,Number((100-a-b).toFixed(12)))}
 function linkedMaterialRates(band){return rates.map(([transmission,absorption],i)=>enabled[i]?({transmission,absorption,reflection:remaining(transmission,absorption)}):({transmission:0,absorption:0,reflection:0}))}
 function refreshLinkedRates(){ $('linkedRates').textContent='電磁波・音波 共通（仮想） T/A/R%：'+linkedMaterialRates().map((r,i)=>`G${i+1}: ${r.transmission}/${r.absorption}/${r.reflection}`).join(' / ')}
@@ -121,7 +135,7 @@ function validWaveDetail(key,value,lo,hi){
   return Number.isFinite(value)&&value>=lo&&value<=hi&&
     (!(key==='obstacle_width'||key==='diffraction_wavelength')||value>0);
 }
-let waveDetails=Array.from({length:4},()=>({
+let waveDetails=names.map(()=>({
   ...Object.fromEntries(waveDetailFields.map(([key,label,fallback])=>[key,fallback])),
   diffraction_mode:autoDiffraction,
   auto_diffraction_v1:true,
@@ -379,7 +393,7 @@ function loadCatalog(){
   catalogLoad=fetch('catalog.json',{cache:'no-cache'}).then(response=>{
     if(!response.ok)throw Error(response.status);
     return response.json();
-  }).then(data=>{catalog=data;setup();$('status').textContent=''}).catch(error=>{
+  }).then(data=>{catalog=names.map((_,i)=>data[i]??{});setup();$('status').textContent=''}).catch(error=>{
     catalogLoad=null;
     $('status').textContent='分類データの読み込み失敗: '+error.message;
   });
@@ -558,17 +572,22 @@ let unsub=null,ready=false,timer=null,remoteKey='',busy=false;
 function snapshot(){
   const propagation=waveDetails.map(group=>group.propagation);
   return {frequency:JSON.stringify({...fstate,propagation}),rates:JSON.stringify(linkedMaterialRates().map(r=>[r.transmission,r.absorption,r.reflection]))}}
-function decodeRates(raw){const rows=JSON.parse(raw);if(!Array.isArray(rows)||![3,4].includes(rows.length))throw Error('グループ数が不正です');const out=rows.map(x=>{if(!Array.isArray(x)||![2,3].includes(x.length)||!x.every(n=>Number.isFinite(n)&&n>=0&&n<=100)||x[0]+x[1]>100+1e-8)throw Error('透過設定が不正です');if(x.length===3&&x.every(n=>n===0))return [0,0,0];const z=remaining(x[0],x[1]);if(x.length===3&&Math.abs(z-x[2])>1e-8)throw Error('透過設定が不正です');return [x[0],x[1],z]});if(out.length===3)out.push([100,0,0]);return out}
+function decodeRates(raw){const rows=JSON.parse(raw);if(!Array.isArray(rows)||rows.length<3||rows.length>names.length)throw Error('グループ数が不正です');const out=rows.map(x=>{if(!Array.isArray(x)||![2,3].includes(x.length)||!x.every(n=>Number.isFinite(n)&&n>=0&&n<=100)||x[0]+x[1]>100+1e-8)throw Error('透過設定が不正です');if(x.length===3&&x.every(n=>n===0))return [0,0,0];const z=remaining(x[0],x[1]);if(x.length===3&&Math.abs(z-x[2])>1e-8)throw Error('透過設定が不正です');return [x[0],x[1],z]});if(out.length===3)out.push([100,0,0]);
+if(out.length<names.length){
+  const {transmission,absorption,reflection}=linkedMaterialRates()[4];
+  out.push([transmission,absorption,reflection]);
+}
+return out}
 function baseKey(v){
   const f=normalizeFrequency(JSON.parse(v.frequency));f.modes.sort();
   return JSON.stringify(f)+'|'+JSON.stringify(decodeRates(v.rates));
 }
 function decodePropagation(f){
   if(f.propagation===undefined)return null;
-  if(!Array.isArray(f.propagation)||f.propagation.length!==4||
+  if(!Array.isArray(f.propagation)||f.propagation.length<4||f.propagation.length>names.length||
      f.propagation.some(group=>!group||typeof group!=='object'||Array.isArray(group)))
     throw Error('空間伝搬設定の形式が不正です');
-  return f.propagation.map(normalizePropagation);
+  return waveDetails.map((group,i)=>i<f.propagation.length?normalizePropagation(f.propagation[i]):group.propagation);
 }
 function key(v){return baseKey(v)+'|'+JSON.stringify(decodePropagation(JSON.parse(v.frequency)))}
 function applyPropagation(settings){
