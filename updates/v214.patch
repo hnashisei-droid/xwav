@@ -1,0 +1,1997 @@
+diff --git a/XWAV_Windows.pyw b/XWAV_Windows.pyw
+--- a/XWAV_Windows.pyw
++++ b/XWAV_Windows.pyw
+@@ -13,981 +13,1012 @@
+-APP_VERSION = 213
+-ROOT = Path(__file__).resolve().parent
+-DATA = ROOT / 'xwav_binary_entries'
+-STORE = DATA / 'em_all_3hz_waiting.json'
+-PRECISION = 10000
+-
+-def symbolic_tiny_step(raw):
+-    value = str(raw).strip().replace('＾', '^').replace(' ', '')
+-    value = value.replace(r'\(', '(').replace(r'\)', ')')
+-    if value.startswith('10^-(') and value.endswith(')') and valid_operand(value[5:-1], MAX_HARMONIC_STEP_CHARS):
+-        return value
+-    match = re.fullmatch(r'10\^-(\d{1,100})', value)
+-    if match and int(match.group(1)) > PRECISION:
+-        return '10^-' + str(int(match.group(1)))
+-    return None
+-
+-# 境界は概算。区間は [start, end) として重複を避ける。
+-BANDS = [
+-    ('静的電磁場','静的 0Hz',0,1),
+-    ('超低周波変動','0Hz超〜3Hz未満',0,3),
+-    ('電波','ELF',3,30),('電波','SLF',30,300),('電波','ULF',300,3_000),
+-    ('電波','VLF',3_000,30_000),('電波','LF',30_000,300_000),
+-    ('電波','MF',300_000,3_000_000),('電波','HF',3_000_000,30_000_000),
+-    ('電波','VHF',30_000_000,300_000_000),('電波','UHF',300_000_000,3_000_000_000),
+-    ('電波','SHF',3_000_000_000,30_000_000_000),('電波','EHF',30_000_000_000,300_000_000_000),
+-    ('赤外線','遠赤外線 FIR',300_000_000_000,20_000_000_000_000),
+-    ('赤外線','中赤外線 MIR',20_000_000_000_000,100_000_000_000_000),
+-    ('赤外線','近赤外線 NIR',100_000_000_000_000,400_000_000_000_000),
+-    ('可視光','赤色',400_000_000_000_000,480_000_000_000_000),
+-    ('可視光','橙色',480_000_000_000_000,510_000_000_000_000),
+-    ('可視光','黄色',510_000_000_000_000,530_000_000_000_000),
+-    ('可視光','緑色',530_000_000_000_000,610_000_000_000_000),
+-    ('可視光','青色',610_000_000_000_000,670_000_000_000_000),
+-    ('可視光','藍色',670_000_000_000_000,700_000_000_000_000),
+-    ('可視光','紫色',700_000_000_000_000,750_000_000_000_000),
+-    ('紫外線','UVA',750_000_000_000_000,952_000_000_000_000),
+-    ('紫外線','UVB',952_000_000_000_000,1_070_000_000_000_000),
+-    ('紫外線','UVC',1_070_000_000_000_000,3_000_000_000_000_000),
+-    ('紫外線','EUV',3_000_000_000_000_000,30_000_000_000_000_000),
+-    ('X線','軟X線',30_000_000_000_000_000,3_000_000_000_000_000_000),
+-    ('X線','硬X線',3_000_000_000_000_000_000,30_000_000_000_000_000_000),
+-    ('ガンマ線','γ線',30_000_000_000_000_000_000,300_000_000_000_000_000_000),
+-    ('ガンマ線','超高周波γ線 3×10^20〜10^30Hz',300_000_000_000_000_000_000,10**30),
+-    ('ガンマ線','超高周波γ線 10^30〜10^100Hz',10**30,10**100),
+-    ('ガンマ線','超高周波γ線 10^100〜10^1000Hz',10**100,10**1000),
+-    ('ガンマ線','超高周波γ線 10^1000Hz以上（上限なし）',10**1000,None),
+-]
+-
+-SOUND_BANDS = [
+-    ('音波','音波：超低周波音（20Hz未満）',1,20),
+-    ('音波','音波：可聴音（20Hz〜20kHz）',20,20001),
+-    ('音波','音波：超音波（20kHz超・上限なし）',20001,None),
+-]
+-BANDS.extend(SOUND_BANDS)
+-# Symbolic registration domains, not physical frequency limits.
+-BANDS.extend([("力学波","力学波：弾性波",1,None),("力学波","力学波：地震波",1,None),("力学波","力学波：水面波",1,None),("力学波","力学波：内部波",1,None),("力学波","力学波：衝撃波",1,None),("重力波","重力波：時空の変動",1,None),("物質波","物質波：電子波",1,None),("物質波","物質波：中性子波",1,None),("物質波","物質波：原子波",1,None),("プラズマ波","プラズマ波：電子波",1,None),("プラズマ波","プラズマ波：イオン波",1,None),("スピン波","スピン波：磁性体",1,None),("熱波","熱波：温度変動",1,None),("反応・興奮波","反応・興奮波：化学波",1,None),("反応・興奮波","反応・興奮波：神経興奮波",1,None)])
+-BAND_NAMES = {name for _, name, _, _ in BANDS}
+-
+-
+-BAND_SIGNS = {'正のみ': (1,), '負のみ': (-1,), '両方': (1, -1)}
+-SIGN_MODE = {signs: mode for mode, signs in BAND_SIGNS.items()}
+-STATIC_BAND = '静的 0Hz'
+-
+-
+-def registered_signs(name, modes):
+-    return (1,) if name == STATIC_BAND else BAND_SIGNS.get(modes.get(name), (1, -1))
+-
+-
+-FIXED_BIT_INDEX = '0'
+-def registered_resonance_enabled(settings):
+-    return not (isinstance(settings, dict) and settings.get('mode') == 'registered' and settings.get('enabled') is False)
+-
+-
+-GROUPS = ['静的電磁場','超低周波変動','電波','赤外線','可視光','紫外線','X線','ガンマ線','音波']
+-# ガンマ線に既知の厳密な周波数上限はありません。最後の帯域は上限なしの記号管理です。
+-
+-
+-def compact_number(value, precision=5):
+-    """Exact integer is untouched; shorten only its on-screen representation."""
+-    digits = str(value).replace(',', '')
+-    if not digits.isdigit() or len(digits) <= 15:
+-        return f'{int(digits):,}' if digits.isdigit() else str(value)
+-    exponent = len(digits) - 1
+-    lead = digits[0] + ('.' + digits[1:precision].rstrip('0') if digits[1:precision].rstrip('0') else '')
+-    return f'{lead}×10^{exponent} ({len(digits)}桁)'
+-
+-
+-def split_arrow_expression(value):
+-    """Split an outer 10{arrow-count}right-operand, allowing nested braces."""
+-    if not value.startswith('10{'):
+-        return None
+-    depth = 1
+-    for pos in range(3, len(value)):
+-        ch = value[pos]
+-        if ch == '{':
+-            depth += 1
+-        elif ch == '}':
+-            depth -= 1
+-            if depth == 0:
+-                return value[3:pos], value[pos + 1:]
+-            if depth < 0:
+-                return None
+-    return None
+-
+-
+-def split_nest_expression(value):
+-    """Split NEST[count](seed), supporting nested NEST in either operand."""
+-    if not value.startswith('NEST['):
+-        return None
+-    depth = 1
+-    end = None
+-    for pos in range(5, len(value)):
+-        ch = value[pos]
+-        if ch == '[':
+-            depth += 1
+-        elif ch == ']':
+-            depth -= 1
+-            if depth == 0:
+-                end = pos
+-                break
+-    if end is None or not value.startswith('(', end + 1):
+-        return None
+-    # The outer seed must occupy the entire trailing parenthesized expression.
+-    paren_depth = 0
+-    for pos in range(end + 1, len(value)):
+-        ch = value[pos]
+-        if ch == '(':
+-            paren_depth += 1
+-        elif ch == ')':
+-            paren_depth -= 1
+-            if paren_depth == 0 and pos != len(value) - 1:
+-                return None
+-            if paren_depth < 0:
+-                return None
+-    if paren_depth != 0 or not value.endswith(')'):
+-        return None
+-    count = value[5:end]
+-    seed = value[end + 2:-1]
+-    return (count, seed) if count and seed else None
+-
+-
+-MAX_MULTIPLIER_CHARS = 10000
+-MAX_HARMONIC_STEP_CHARS = 1000000
+-# HYPERDEPTH は独自の記号構文です。数値への展開・大小比較は行いません。
+-# HYPERDEPTH[count](seed): SUPERDEPTH を count 回反復適用するという形式的な定義。
+-# count 自体も記号式で保持し、実際の反復は実行しません。
+-
+-
+-def valid_operand(value, max_chars=MAX_MULTIPLIER_CHARS):
+-    """Validate symbolic positive integer syntax without evaluating any number.
+-
+-    DEPTH[count](seed) is a symbolic iteration descriptor, not evaluated.
+-    NESTDEPTH[count](seed) means a symbolic nested construction; the
+-    shorthand NESTDEPTH(count) uses the fixed seed 10{1000000}10.
+-    Validation is iterative and bounded by input length.
+-    """
+-    value = str(value).strip().replace(' ', '').replace('＾', '^')
+-    if not value or len(value) > max_chars:
+-        return False
+-    stack = [value]
+-    visits = 0
+-    while stack:
+-        visits += 1
+-        if visits > max_chars * 2:
+-            return False
+-        part = stack.pop()
+-        if not part:
+-            return False
+-        if re.fullmatch(r'[1-9][0-9]*', part):
+-            continue
+-        if re.fullmatch(r'10\^{2,}[1-9][0-9]*', part):
+-            continue
+-        if part.startswith(('NESTDEPTH[', 'SUPERDEPTH[', 'HYPERDEPTH[', 'ULTRADEPTH[', 'DEPTH[', 'DEPTHREPEAT[')):
+-            # Explicit seed syntax: NESTDEPTH[count](seed)
+-            prefix_len = len(part.split('[', 1)[0]) + 1
+-            depth = 1
+-            closing = -1
+-            for pos in range(prefix_len, len(part)):
+-                if part[pos] == '[': depth += 1
+-                elif part[pos] == ']':
+-                    depth -= 1
+-                    if depth == 0:
+-                        closing = pos
+-                        break
+-            if closing < 0 or part[closing+1:closing+2] != '(' or not part.endswith(')'):
+-                return False
+-            count, seed = part[prefix_len:closing], part[closing+2:-1]
+-            if not count or not seed:
+-                return False
+-            m = re.fullmatch(r"(.+)×\((10\{.+\}10)\)", count) if part.startswith("DEPTHREPEAT[") else None
+-            stack.extend((m.group(1), m.group(2), seed) if m else (count, seed))
+-            continue
+-        if part.startswith(('NESTDEPTH(', 'SUPERDEPTH(', 'HYPERDEPTH(', 'ULTRADEPTH(', 'DEPTH(')) and part.endswith(')'):
+-            # Short form with a fixed symbolic seed; never expand it.
+-            stack.append(part[part.index('(')+1:-1])
+-            continue
+-        if any(part.startswith(prefix) and re.fullmatch(r'[1-9][0-9]*', part[len(prefix):]) for prefix in ('NESTDEPTH', 'SUPERDEPTH', 'HYPERDEPTH', 'ULTRADEPTH', 'DEPTH')):
+-            continue
+-        nest = split_nest_expression(part)
+-        if nest:
+-            stack.extend(nest)
+-            continue
+-        pair = split_arrow_expression(part)
+-        if pair is not None:
+-            if not all(pair):
+-                return False
+-            stack.extend(pair)
+-            continue
+-        if re.fullmatch(r'[1-9][0-9]*\*10\^[1-9][0-9]*', part):
+-            continue
+-        if part.startswith(('POW10[', 'POWSTACK[')) and part.endswith(')'):
+-            m = split_pow10(part) if part.startswith("POW10[") else split_powstack(part)
+-            if not m: return False
+-            stack.extend(m)
+-            continue
+-        if part.startswith(('ADD[', 'MUL[', 'SUB[', 'POW[')) and part.endswith(']'):
+-            inner = part[4:-1]
+-            depth = 0
+-            split = None
+-            for i, ch in enumerate(inner):
+-                if ch in '([{': depth += 1
+-                elif ch in ')]}': depth -= 1
+-                elif ch == ';' and depth == 0:
+-                    split = i
+-                    break
+-            if split is None or not re.fullmatch(r'[1-9][0-9]*', inner[split+1:]):
+-                return False
+-            stack.append(inner[:split])
+-            continue
+-        if part.startswith('10^(') and part.endswith(')'):
+-            stack.append(part[4:-1])
+-            continue
+-        if part.startswith('10^') and re.fullmatch(r'[1-9][0-9]*', part[3:]):
+-            continue
+-        return False
+-    return True
+-
+-
+-def validate_registration_multiplier(raw):
+-    """Keep huge multipliers symbolic; never expand powers into integers."""
+-    value = str(raw).strip().replace(',', '').replace(' ', '').replace('＾', '^')
+-    if len(value) > MAX_MULTIPLIER_CHARS or not valid_operand(value):
+-        raise ValueError('正の整数、10^N、10^^6、10{100}10、NESTDEPTH1000、NESTDEPTH(10{100}10)、NESTDEPTH[1000](10{100}10)（最大1万文字）。')
+-    return value
+-
+-
+-def split_pow10(value):
+-    if not value.startswith('POW10['): return None
+-    depth = 1
+-    for i in range(6, len(value)):
+-        if value[i] == '[': depth += 1
+-        elif value[i] == ']': depth -= 1
+-        if depth == 0:
+-            if value[i+1:i+2] == '(' and value.endswith(')'):
+-                return value[6:i], value[i+2:-1]
+-            return None
+-    return None
+-
+-
+-def split_powstack(value):
+-    if not value.startswith('POWSTACK['): return None
+-    return split_pow10('POW10[' + value[9:])
+-
+-
+-def validate_harmonic_step(raw):
+-    """Validate a positive fractional order increment without expanding it."""
+-    value = str(raw).strip().replace(' ', '').replace('＾', '^').replace(',', '')
+-    if not value or len(value) > 1000000:
+-        raise ValueError('次数刻みは1～100万文字で指定してください。')
+-    symbolic = symbolic_tiny_step(value)
+-    if symbolic:
+-        return symbolic
+-    # Arbitrarily tiny powers are retained symbolically, even beyond precision.
+-    m = re.fullmatch(r'10\^-([1-9][0-9]{0,999999})', value)
+-    if m:
+-        return '10^-' + m.group(1)
+-    if re.fullmatch(r'(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)', value):
+-        if not any(c in '123456789' for c in value):
+-            raise ValueError('次数刻みは0より大きくしてください。')
+-        return value
+-    # Keep support for the existing symbolic huge positive steps.
+-    return validate_registration_multiplier(value)
+-
+-
+-def operand_hint(value):
+-    if value.startswith(('NEST[', 'NESTDEPTH', 'SUPERDEPTH', 'HYPERDEPTH', 'ULTRADEPTH', 'DEPTH', 'DEPTHREPEAT')):
+-        return value if len(value) <= 65 else value[:45] + '…' + value[-12:]
+-    if value.startswith('10^'):
+-        return value if len(value) < 65 else value[:45] + '…' + value[-12:]
+-    return compact_number(value)
+-
+-
+-def load_state():
+-    try:
+-        with STORE.open('r', encoding='utf-8') as f:
+-            state = json.load(f)
+-        if state.get('version') == 1:
+-            return state
+-    except (OSError, ValueError, TypeError):
+-        pass
+-    # 旧15帯域版から移行
+-    legacy = DATA / 'em_uv_3hz_waiting.json'
+-    try:
+-        old = json.loads(legacy.read_text(encoding='utf-8'))
+-        if isinstance(old, dict) and old.get('version') == 1:
+-            return old
+-    except (OSError, ValueError, TypeError):
+-        pass
+-    return {'version': 1, 'active': [], 'band_signs': {}}
+-
+-SINE_WAVE = '正弦波'
+-
+-
+-def base_band_name(name):
+-    return re.sub(r' \[\d+/\d+\]$', '', name).split(' / ')[0]
+-
+-
+-def promote_bands(names, modes, aliases=None):
+-    promoted = {}
+-    for name in names:
+-        base = base_band_name(name)
+-        if aliases:
+-            base = aliases.get(base, base)
+-        promoted.setdefault(base, set()).update(registered_signs(name, modes))
+-    return {name: SIGN_MODE[tuple(sign for sign in (1, -1) if sign in signs)]
+-            for name, signs in promoted.items()}
+-
+-
+-def normalize_harmonics(settings):
+-    return {
+-        'enabled': settings.get('enabled') is True,
+-        'count': validate_registration_multiplier(settings.get('count', '1')),
+-        'step': validate_harmonic_step(settings.get('step', '1')),
+-    }
+-
+-
+-class App(ttk.Frame):
+-    def __init__(self, master, state, coordinator):
+-        super().__init__(master)
+-        self.coordinator = coordinator
+-        self.state_data = {}
+-        self.resonance_enabled = tk.BooleanVar(value=registered_resonance_enabled(state.get('resonance')))
+-        self.active = {name for name in state.get('active', ()) if name in BAND_NAMES}
+-        self.band_signs = dict(state.get('band_signs', {}))
+-        try:
+-            self.harmonics = normalize_harmonics({
+-                'enabled': state.get('harmonic_enabled', False),
+-                'count': state.get('harmonic_count', '1'),
+-                'step': state.get('harmonic_step', '1'),
+-            })
+-        except ValueError:
+-            self.harmonics = normalize_harmonics({})
+-        self.harmonic_enabled = tk.BooleanVar(value=self.harmonics['enabled'])
+-        self.harmonic_count_var = tk.StringVar(value=self.harmonics['count'])
+-        self.harmonic_step_var = tk.StringVar(value=self.harmonics['step'])
+-        self.scope = tk.StringVar(value='すべて')
+-        self.status = tk.StringVar()
+-        self.interval_info = tk.StringVar()
+-        self._make_ui()
+-        self.refresh()
+-
+-
+-    def _make_ui(self):
+-        root = ttk.Frame(self, padding=5)
+-        root.pack(fill='both', expand=True)
+-        ttk.Checkbutton(self.coordinator.resonance_controls, text='仮想共鳴', variable=self.resonance_enabled,
+-                        command=self.save_frequency_selection).pack(side='left', padx=(0, 5))
+-        ttk.Label(root, text='正弦波・完全連続（Δf→0）').pack(anchor='w', pady=(0, 2))
+-        self.make_harmonic_controls(root)
+-
+-        info = ttk.LabelFrame(root, text='現在の設定情報', padding=2)
+-        info.pack(fill='x', pady=1)
+-        info_body = ttk.Frame(info)
+-        info_body.pack(fill='x')
+-        status_text = tk.Text(info_body, height=3, wrap='char', font=('', 9), relief='flat', state='disabled')
+-        info_scroll = ttk.Scrollbar(info_body, orient='vertical', command=status_text.yview)
+-        info_scroll.pack(side='right', fill='y')
+-        status_text.pack(side='left', fill='x', expand=True)
+-        status_text.configure(yscrollcommand=info_scroll.set)
+-        def update_status(*args):
+-            position = status_text.yview()[0]
+-            status_text.configure(state='normal')
+-            status_text.delete('1.0', 'end')
+-            status_text.insert('1.0', self.status.get())
+-            status_text.configure(state='disabled')
+-            status_text.yview_moveto(position)
+-        self.status.trace_add('write', update_status)
+-        update_status()
+-        split = ttk.Panedwindow(root, orient='vertical')
+-        split.pack(fill='both', expand=True)
+-        bottom = ttk.LabelFrame(split, text='待機周波数一覧（仮想表示・新しい帯域を優先）', padding=2)
+-        split.add(bottom, weight=1)
+-        controls = ttk.Frame(bottom)
+-        controls.pack(fill='x', pady=1)
+-        ttk.Label(controls, text='表示範囲').pack(side='left')
+-        scope_values = ['すべて'] + GROUPS + [b[1] for b in BANDS]
+-        scope_box = ttk.Combobox(controls, textvariable=self.scope, values=scope_values, state='readonly', width=15)
+-        scope_box.pack(side='left', padx=5)
+-        scope_box.bind('<<ComboboxSelected>>', lambda e: self.refresh())
+-        ttk.Button(controls, text='選択行コピー', command=self.copy_selected).pack(side='left', padx=4)
+-        listing = ttk.Frame(bottom)
+-        listing.pack(fill='both', expand=True)
+-        self.tree = ttk.Treeview(listing, columns=('number','band','hz','wave','state','resonance'),
+-                                 show='headings', selectmode='browse', height=4)
+-        for col, label, width in [('number','番号',55),('band','帯域',125),('hz','周波数（Hz）',155),
+-                                  ('wave','波形',110),('state','状態',130),('resonance','共鳴応答',80)]:
+-            self.tree.heading(col, text=label)
+-            self.tree.column(col, width=width, anchor='w', stretch=col=='hz')
+-        self.tree.tag_configure('pos', background='#e7f2ff')
+-        tree_x = ttk.Scrollbar(listing, orient='horizontal', command=self.tree.xview)
+-        tree_x.pack(side='bottom', fill='x')
+-        ybar = ttk.Scrollbar(listing, orient='vertical', command=self.tree.yview)
+-        ybar.pack(side='right', fill='y')
+-        self.tree.pack(side='left', fill='both', expand=True)
+-        self.tree.configure(xscrollcommand=tree_x.set, yscrollcommand=ybar.set)
+-        ttk.Label(bottom, textvariable=self.interval_info).pack(anchor='w',pady=1)
+-
+-    def save(self):
+-        self.state_data = dict(
+-            version=1,
+-            active=[b[1] for b in BANDS if b[1] in self.active],
+-            band_signs={name: SIGN_MODE[self.signs(name)] for name in self.active if name != STATIC_BAND},
+-            harmonic_enabled=self.harmonics['enabled'], harmonic_count=self.harmonics['count'],
+-            harmonic_step=self.harmonics['step'], resonance=self.resonance_settings(),
+-        )
+-        self.coordinator.persist()
+-
+-    def resonance_settings(self):
+-        return {'enabled': self.resonance_enabled.get(), 'mode': 'registered'}
+-
+-    def save_frequency_selection(self):
+-        try:
+-            self.save()
+-        except (ValueError, OSError) as exc:
+-            messagebox.showerror('保存エラー', str(exc), parent=self)
+-        self.refresh()
+-
+-    def make_harmonic_controls(self, parent):
+-        harmonics = ttk.LabelFrame(parent, text='高調波（仮想）', padding=4)
+-        harmonics.pack(fill='x', pady=2)
+-        ttk.Checkbutton(harmonics, text='高調波を登録', variable=self.harmonic_enabled,
+-                        command=self.apply_harmonics).grid(row=0, column=0, columnspan=5, sticky='w')
+-        for col, (label, variable) in enumerate((('最大次数', self.harmonic_count_var), ('次数刻み', self.harmonic_step_var))):
+-            ttk.Label(harmonics, text=label).grid(row=1, column=2*col, padx=2, sticky='w')
+-            ttk.Entry(harmonics, textvariable=variable, width=8).grid(row=1, column=2*col+1, sticky='w')
+-        ttk.Button(harmonics, text='保存', command=self.apply_harmonics).grid(row=1, column=4, padx=2)
+-
+-    def set_harmonics(self, settings):
+-        self.harmonics = settings
+-        self.harmonic_enabled.set(settings['enabled'])
+-        self.harmonic_count_var.set(settings['count'])
+-        self.harmonic_step_var.set(settings['step'])
+-
+-    def apply_harmonics(self):
+-        old = self.harmonics
+-        try:
+-            self.set_harmonics(normalize_harmonics({
+-                'enabled': self.harmonic_enabled.get(),
+-                'count': self.harmonic_count_var.get(),
+-                'step': self.harmonic_step_var.get(),
+-            }))
+-            self.save()
+-        except (ValueError, OSError) as exc:
+-            self.set_harmonics(old)
+-            messagebox.showerror('高調波設定エラー', str(exc), parent=self)
+-            return
+-        self.refresh()
+-
+-    def harmonic_description(self):
+-        return '高調波 1～' + operand_hint(self.harmonics['count']) + '倍 / 刻み ' + operand_hint(self.harmonics['step'])
+-
+-    def register_group(self, group):
+-        for b in BANDS:
+-            if group is None or b[0] == group:
+-                self.active.add(b[1])
+-        self.save()
+-        self.refresh()
+-
+-
+-    def set_all_for_sign(self, sign, checked):
+-        for _, name, _, _ in BANDS:
+-            if name == STATIC_BAND:
+-                continue
+-            signs = set(self.signs(name))
+-            self.set_signs(name, signs | {sign} if checked else signs - {sign})
+-        try:
+-            self.save()
+-        except (ValueError, OSError) as exc:
+-            self.refresh()
+-            self.status.set(f'帯域は変更済み・保存エラー: {exc}')
+-            return
+-        self.refresh()
+-
+-    def clear_all(self):
+-        if messagebox.askyesno('確認', '全帯域の待機登録をすべて解除しますか？\n元のXWAV登録データには影響しません。'):
+-            self.active.clear()
+-            self.save()
+-            self.refresh()
+-
+-    def signs(self, name):
+-        return registered_signs(name, self.band_signs) if name in self.active else ()
+-
+-    def set_signs(self, name, signs):
+-        ordered = tuple(sign for sign in (1, -1) if sign in signs)
+-        if ordered:
+-            self.active.add(name)
+-            if name != STATIC_BAND:
+-                self.band_signs[name] = SIGN_MODE[ordered]
+-        else:
+-            self.active.discard(name)
+-
+-    def refresh(self):
+-        self.coordinator.refresh_shared()
+-        resonance = self.resonance_enabled.get()
+-        columns = ('number', 'band', 'hz', 'wave', 'state')
+-        if resonance:
+-            columns += ('resonance',)
+-            targets = sum(len(self.signs(name)) for name in self.active if name != STATIC_BAND)
+-            self.coordinator.resonance_summary.set(f'ON：登録済み全帯域（{targets:,} 帯域・符号）')
+-        else:
+-            self.coordinator.resonance_summary.set('OFF')
+-        self.tree.configure(displaycolumns=columns)
+-        scope = self.scope.get()
+-        intervals = [(band, sign) for band in BANDS
+-                     if scope in ('すべて', band[0], band[1])
+-                     for sign in self.signs(band[1])]
+-        dynamic = any(band[1] != STATIC_BAND for band, _ in intervals)
+-        total = '𝔠 = 2^ℵ₀（非可算無限）' if dynamic else str(len(intervals))
+-        status = ['完全連続（Δf→0・仮想）', '登録総数：' + total]
+-        if self.harmonics['enabled']:
+-            status.append(self.harmonic_description())
+-        self.status.set('\n'.join(status))
+-
+-        self.tree.delete(*self.tree.get_children())
+-        count = len(intervals)
+-        for i, ((_, name, lo, hi), sign) in enumerate(intervals,1):
+-            if name == STATIC_BAND:
+-                hz, wave, state, response = '0', '静的成分', '静的成分', '—'
+-            else:
+-                lower = str(lo)
+-                upper = '∞' if hi is None else str(hi)
+-                if sign == -1:
+-                    hz = f'(-{upper}, {"-" if lo else ""}{lower}' + (']' if lo else ')') + ' Hz'
+-                else:
+-                    hz = ('[' if lo else '(') + f'{lower}, {upper}) Hz'
+-                wave = SINE_WAVE
+-                state = self.harmonic_description() if self.harmonics['enabled'] else '連続区間'
+-                response = '100.00%' if resonance else '—'
+-            self.tree.insert('', 'end', values=(i, name, hz, wave, state, response), tags=('pos',))
+-        self.interval_info.set(f'連続区間：{count}件')
+-
+-    def copy_selected(self):
+-        selection = self.tree.selection()
+-        if not selection: return
+-        value = '\t'.join(self.tree.set(selection[0], col) for col in ('hz', 'wave'))
+-        self.clipboard_clear()
+-        self.clipboard_append(value)
+-        self.update_idletasks()
+-
+-
+-def normalize_material_rates(rates):
+-    return derived_material_rates(rates.get('transmission','100'), rates.get('absorption','0')) or derived_material_rates('100','0')
+-
+-
+-def derived_material_rates(t, a):
+-    try:
+-        t, a = Decimal(str(t)), Decimal(str(a))
+-        if not (t.is_finite() and a.is_finite() and 0 <= t <= 100 and 0 <= a <= 100 and t+a <= 100):
+-            return None
+-        return dict(transmission=str(t), absorption=str(a), reflection=str(100-t-a))
+-    except (InvalidOperation, ValueError):
+-        return None
+-
+-
+-AUTO_DIFFRACTION = '全周波数に自動'
+-AUTO_WIDTH_RATIO = 0.1
+-DIFFRACTION_MODES = ('固定回折', '障害物幅から計算', '広帯域・多尺度回折', AUTO_DIFFRACTION)
+-WIDE_DIFFRACTION_PRESET = {
+-    'diffraction_mode': AUTO_DIFFRACTION,
+-    'obstacle_width': '0.001',
+-    'diffraction_wavelength': '0.01',
+-    'diffraction_angle': '45',
+-    'wide_diffraction_preset_v1': True,
+-}
+-
+-
+-def strip_diffraction(width, wavelength, angle):
+-    """Normalized far-field intensity of the diffracted component from a thin strip."""
+-    if not all(math.isfinite(v) for v in (width, wavelength, angle)) or width <= 0 or wavelength <= 0 or not 0 <= angle <= 90:
+-        raise ValueError('幅・波長は正の有限値、観測角は 0〜90° を入力してください。')
+-    sine = math.sin(math.radians(angle))
+-    x = math.pi * (width * sine / wavelength)
+-    if not x:
+-        intensity = 100.0
+-    elif x > 1e8:
+-        intensity = 0.0  # The envelope is below the display precision.
+-    else:
+-        intensity = 100 * (math.sin(x) / x) ** 2
+-    first_zero = math.degrees(math.asin(wavelength / width)) if wavelength <= width else None
+-    return intensity, first_zero
+-
+-
+-MAX_PROPAGATION_BOUNCES = 256
+-PROPAGATION_FLAGS = (
+-    ('enabled', '空間伝搬モード'),
+-    ('omni', '全方向伝搬'),
+-    ('diffraction', '自動回折'),
+-    ('reflection', '多重反射'),
+-    ('transmission', '多層透過'),
+-    ('scattering', '散乱'),
+-    ('refraction', '屈折'),
+-)
+-
+-
+-def normalize_propagation(raw):
+-    raw = raw if isinstance(raw, dict) else {}
+-    result = {name: raw.get(name, name == 'omni') is True for name, _ in PROPAGATION_FLAGS}
+-    for key, maximum in (('layers', 8), ('bounces', MAX_PROPAGATION_BOUNCES)):
+-        value = raw.get(key, 2)
+-        result[key] = value if type(value) is int and 1 <= value <= maximum else 2
+-    return result
+-
+-
+-def propagation_bins(settings, details, transmission, reflection):
+-    """Relative power at 36 equal sectors of one virtual receiver ring."""
+-    bins = 36
+-    power = [0.0] * bins
+-    layers = settings['layers'] if settings['transmission'] else 0
+-    reflect = reflection if settings['reflection'] else 0
+-    transmit = transmission if layers else 1 - reflect
+-    scatter = float(details['scattering']) / 100 if settings['scattering'] else 0
+-    shift = float(details['refraction']) / 10 if settings['refraction'] else 0
+-    kernel = [(0, 1.0)]
+-    if settings['diffraction']:
+-        if details.get('diffraction_mode') == AUTO_DIFFRACTION:
+-            width, wavelength = AUTO_WIDTH_RATIO, 1.0
+-        else:
+-            width = float(details['obstacle_width'])
+-            wavelength = float(details['diffraction_wavelength'])
+-        samples = [(i, strip_diffraction(width, wavelength, abs(i)*10)[0]) for i in range(-9, 10)]
+-        total = sum(weight for _, weight in samples)
+-        kernel = [(i, weight / total) for i, weight in samples]
+-
+-    directions = range(bins) if settings['omni'] else (0,)
+-    def send(amount, turn):
+-        if not amount:
+-            return
+-        unit = amount / len(directions)
+-        diffuse = amount * scatter / bins
+-        weights = [diffuse] * bins
+-        for source in directions:
+-            for delta, fraction in kernel:
+-                target = (source + delta + turn + shift) % bins
+-                lower = int(target)
+-                part = target - lower
+-                value = unit * (1 - scatter) * fraction
+-                weights[lower % bins] += value * (1 - part)
+-                weights[(lower + 1) % bins] += value * part
+-        for i, weight in enumerate(weights):
+-            power[i] += weight
+-
+-    send(transmit ** max(1, layers), 0)
+-    pool = reflect * sum(transmit ** i for i in range(max(1, layers)))
+-    for bounce in range(1, settings['bounces'] + 1):
+-        if not pool or reflect == 1:
+-            break
+-        send(pool * (1 - reflect), 18 + 4*(bounce-1))
+-        pool *= reflect
+-    return power
+-
+-
+-MATERIAL_GROUP_LABELS = ('G5 水分子', 'G6 金属原子', 'G7 大気・気体')
+-
+-
+-class MaterialGroupPanel(ttk.Frame):
+-    def __init__(self, parent, owner, index, settings):
+-        super().__init__(parent, padding=2)
+-        self.owner=owner
+-        self.index=index
+-        self.body_settings=settings
+-        self.build_body_panel(self)
+-
+-    def persist(self):
+-        self.owner.material_group_states[self.index]=self.body_settings
+-        self.owner.body_settings={'model':'g5_g7','material_groups':self.owner.material_group_states}
+-        if len(self.owner.material_panels) == len(MATERIAL_GROUP_LABELS):
+-            self.owner.persist()
+-
+-    def build_body_panel(self, parent):
+-        self.material_names=list(dict.fromkeys(self.body_settings.get('materials',[])))
+-        self.folder_map=dict(self.body_settings.get('folder_map',{}))
+-        self.closed_folders=set(self.body_settings.get('closed_folders',[]))
+-        self.merge_aliases=dict(self.body_settings.get('merge_aliases',{}))
+-        old=self.body_settings
+-        self.body_enabled=tk.BooleanVar(value=bool(old.get('enabled',True)))
+-        self.common_rates=normalize_material_rates(old.get('common_rates',{}))
+-        detail_path = self.owner.path.with_name('wave_details_g%d.json' % (self.index+5))
+-        self.wave_detail_path = detail_path
+-        raw_details = old.get('wave_details', {})
+-        try:
+-            if detail_path.exists():
+-                raw_details = json.loads(detail_path.read_text(encoding='utf-8'))
+-        except (OSError, ValueError):
+-            pass
+-        self.wave_details = self.normalize_wave_details(raw_details)
+-        if not isinstance(raw_details, dict) or raw_details.get('wide_diffraction_preset_v1') is not True:
+-            self.wave_details.update(WIDE_DIFFRACTION_PRESET)
+-        if raw_details != self.wave_details:
+-            try:
+-                self.write_wave_details(self.wave_details)
+-            except OSError as exc:
+-                self._wave_detail_save_error = str(exc)
+-        rate_panel = ttk.LabelFrame(parent, text='グループの透過設定', padding=6)
+-        rate_panel.pack(fill='x', pady=(0, 4))
+-        ttk.Checkbutton(rate_panel, text=f'G{self.index+5} を有効', variable=self.body_enabled,
+-                        command=self.apply_body).pack(anchor='w', pady=(0, 4))
+-        ratebar = ttk.Frame(rate_panel)
+-        ratebar.pack(fill='x')
+-        self.edit_rates={k:tk.StringVar(value=self.common_rates[k]) for k in ('transmission','absorption','reflection')}
+-        for j,(k,label) in enumerate(zip(self.edit_rates,('透過%','吸収%','反射%'))):
+-            ttk.Label(ratebar,text=label).grid(row=0,column=j)
+-            entry=ttk.Entry(ratebar,textvariable=self.edit_rates[k],width=6,state='readonly' if j==2 else 'normal')
+-            entry.grid(row=1,column=j,sticky='ew'); ratebar.columnconfigure(j,weight=1)
+-            if j!=2: entry.bind('<Return>',self.edit_rate_changed); entry.bind('<FocusOut>',self.edit_rate_changed)
+-        controls=ttk.Frame(parent); controls.pack(fill='x',pady=1)
+-        self.material_count=tk.StringVar()
+-        ttk.Label(controls,textvariable=self.material_count).pack(side='left',padx=8)
+-        self.body_result=tk.StringVar()
+-        ttk.Label(parent,text='実測・周波数依存なし。実際の透過・安全性は予測不可。').pack(side='bottom',anchor='w')
+-        ttk.Label(parent,textvariable=self.body_result,justify='left').pack(side='bottom',anchor='w',pady=1)
+-        outer=ttk.Frame(parent); outer.pack(fill='both',expand=True)
+-        self.material_tree=ttk.Treeview(outer,show='tree',selectmode='extended',height=3)
+-        scroll=ttk.Scrollbar(outer,orient='vertical',command=self.material_tree.yview)
+-        scroll.pack(side='right',fill='y'); self.material_tree.pack(fill='both',expand=True)
+-        self.material_tree.configure(yscrollcommand=scroll.set)
+-        self.material_tree.column('#0',width=130,minwidth=65,stretch=True)
+-        self.material_tree.bind('<<TreeviewOpen>>',lambda e:self.folder_open(True))
+-        self.material_tree.bind('<<TreeviewClose>>',lambda e:self.folder_open(False))
+-        editor=ttk.Frame(parent); editor.pack(fill='x',before=outer)
+-        self.edit_name=tk.StringVar(value='物質を選択')
+-        ttk.Label(editor,textvariable=self.edit_name).grid(row=0,column=0,columnspan=3,sticky='w')
+-        self.loading_editor=False
+-        for j in range(3): editor.columnconfigure(j,weight=1)
+-        self.material_tree.bind('<<TreeviewSelect>>',self.select_material)
+-        self._body_job=None
+-        self._rate_job=None
+-        for k in ('transmission','absorption'):
+-            self.edit_rates[k].trace_add('write',self.schedule_rate_change)
+-        self.filter_materials()
+-        self.apply_body()
+-        if getattr(self, '_wave_detail_save_error', None):
+-            self.body_result.set('回折設定を保存できません：' + self._wave_detail_save_error)
+-
+-    WAVE_DETAILS = (('scattering','散乱率 (%)','0',0,100),('refraction','屈折角 (°)','0',-180,180),('diffraction','回折強度 (%)','0',0,100),('reemission','再放射率 (%)','0',0,100),('resonance','共振倍率','1',0,None))
+-
+-    DIFFRACTION_FIELDS = (
+-        ('obstacle_width', '障害物幅 (m)', WIDE_DIFFRACTION_PRESET['obstacle_width']),
+-        ('diffraction_wavelength', '波長 (m)', WIDE_DIFFRACTION_PRESET['diffraction_wavelength']),
+-        ('diffraction_angle', '観測角 (°)', WIDE_DIFFRACTION_PRESET['diffraction_angle']),
+-    )
+-
+-    @classmethod
+-    def normalize_wave_details(cls, values):
+-        values = values if isinstance(values, dict) else {}
+-        result = {}
+-        for key, label, default, lo, hi in cls.WAVE_DETAILS:
+-            try:
+-                v = Decimal(str(values.get(key, default)))
+-                if not v.is_finite() or v < lo or (hi is not None and v > hi):
+-                    raise ValueError(label)
+-                result[key] = str(v)
+-            except (InvalidOperation, ValueError, TypeError):
+-                result[key] = default
+-        mode = values.get('diffraction_mode', AUTO_DIFFRACTION)
+-        result['diffraction_mode'] = mode if mode in DIFFRACTION_MODES else DIFFRACTION_MODES[0]
+-        for key, _, default in cls.DIFFRACTION_FIELDS:
+-            try:
+-                v = float(values.get(key, default))
+-                valid = math.isfinite(v) and (0 <= v <= 90 if key == 'diffraction_angle' else v > 0)
+-            except (TypeError, ValueError, OverflowError):
+-                valid = False
+-            result[key] = str(v) if valid else default
+-        if (values.get('auto_diffraction_v1') is not True and mode == DIFFRACTION_MODES[1]
+-                and all(float(result[key]) == float(default) for key, _, default in cls.DIFFRACTION_FIELDS)):
+-            result['diffraction_mode'] = AUTO_DIFFRACTION
+-        result['auto_diffraction_v1'] = True
+-        result['propagation'] = normalize_propagation(values.get('propagation'))
+-        result['wide_diffraction_preset_v1'] = values.get('wide_diffraction_preset_v1') is True
+-        return result
+-
+-    def write_wave_details(self, details):
+-        path = self.wave_detail_path
+-        path.parent.mkdir(parents=True, exist_ok=True)
+-        tmp = path.with_suffix('.tmp')
+-        tmp.write_text(json.dumps(details, ensure_ascii=False), encoding='utf-8')
+-        os.replace(tmp, path)
+-
+-    def build_wave_details(self, parent):
+-        form = ttk.LabelFrame(parent, text='波の詳細設定', padding=3)
+-        form.pack(fill='x', pady=(4, 0))
+-        form.columnconfigure(1, weight=1)
+-        fields, entries, labels = {}, {}, {}
+-        definitions = [(k, label, default) for k, label, default, _, _ in self.WAVE_DETAILS]
+-        for i, (key, label, _) in enumerate(definitions + list(self.DIFFRACTION_FIELDS)):
+-            row = i if i < len(definitions) else i + 2
+-            labels[key] = ttk.Label(form, text=label)
+-            labels[key].grid(row=row, column=0, sticky='w', padx=2, pady=1)
+-            fields[key] = tk.StringVar(value=self.wave_details[key])
+-            entries[key] = ttk.Entry(form, textvariable=fields[key], width=7)
+-            entries[key].grid(row=row, column=1, sticky='ew', padx=2, pady=1)
+-        mode = tk.StringVar(value=self.wave_details['diffraction_mode'])
+-        ttk.Label(form, text='回折方式').grid(row=6, column=0, columnspan=2, sticky='w', padx=2)
+-        ttk.Combobox(form, textvariable=mode, values=DIFFRACTION_MODES, state='readonly', width=10).grid(row=7, column=0, columnspan=2, sticky='ew', padx=2, pady=1)
+-        result = tk.StringVar()
+-        ttk.Label(form, textvariable=result, wraplength=150, justify='left').grid(row=11, columnspan=2, sticky='w', padx=2, pady=5)
+-
+-        def preview(*_):
+-            choice = mode.get()
+-            for key, _, _ in self.DIFFRACTION_FIELDS:
+-                visible = choice in DIFFRACTION_MODES[1:3] and (key != 'obstacle_width' or choice == DIFFRACTION_MODES[1])
+-                for widget in (labels[key], entries[key]):
+-                    if visible:
+-                        widget.grid()
+-                    else:
+-                        widget.grid_remove()
+-            for widget in (labels['diffraction'], entries['diffraction']):
+-                if choice == DIFFRACTION_MODES[0]:
+-                    widget.grid()
+-                else:
+-                    widget.grid_remove()
+-            if choice == AUTO_DIFFRACTION:
+-                result.set('0 Hz を除く全周波数に適用。仮想障害物幅は波長の1/10。')
+-                return
+-            if choice == DIFFRACTION_MODES[0]:
+-                result.set('固定回折では入力した回折強度を保存します。')
+-                return
+-            try:
+-                wavelength = float(fields['diffraction_wavelength'].get())
+-                angle = float(fields['diffraction_angle'].get())
+-                if choice == DIFFRACTION_MODES[1]:
+-                    intensity, zero = strip_diffraction(float(fields['obstacle_width'].get()), wavelength, angle)
+-                    minimum = f'{zero:.4g}°' if zero is not None else '0〜90°に無し'
+-                    result.set(f'相対回折強度：{intensity:.2f}%｜最初の暗点：{minimum}\n薄い帯状障害物の遠方回折。正面の回折成分を100%とします。')
+-                else:
+-                    values = [strip_diffraction(10.0**i, wavelength, angle)[0] for i in range(-9, 3)]
+-                    result.set(f'相対回折強度：{min(values):.2f}〜{max(values):.2f}%\n薄い帯状障害物を1 nm〜100 mの12寸法で試算。')
+-            except (ValueError, OverflowError):
+-                result.set('幅と波長は正の有限値、観測角は0〜90°を入力してください。')
+-
+-        mode.trace_add('write', preview)
+-        for key, _, _ in self.DIFFRACTION_FIELDS:
+-            fields[key].trace_add('write', preview)
+-        preview()
+-
+-        def save():
+-            try:
+-                for key,label,default,lo,hi in self.WAVE_DETAILS:
+-                    if key == 'diffraction' and mode.get() != DIFFRACTION_MODES[0]:
+-                        continue
+-                    v = Decimal(fields[key].get())
+-                    if not v.is_finite() or v < lo or (hi is not None and v > hi):
+-                        raise ValueError(label)
+-                if mode.get() in DIFFRACTION_MODES[1:3]:
+-                    width = float(fields['obstacle_width'].get()) if mode.get() == DIFFRACTION_MODES[1] else 1
+-                    strip_diffraction(width, float(fields['diffraction_wavelength'].get()), float(fields['diffraction_angle'].get()))
+-            except (InvalidOperation, ValueError):
+-                messagebox.showerror('入力エラー','設定範囲内の有限数を入力してください。',parent=form)
+-                return
+-            next_details = self.normalize_wave_details({
+-                **self.wave_details,
+-                **{k: v.get() for k, v in fields.items()},
+-                'diffraction_mode': mode.get(),
+-                'wide_diffraction_preset_v1': True,
+-                'auto_diffraction_v1': True,
+-            })
+-            try:
+-                self.write_wave_details(next_details)
+-            except OSError as exc:
+-                messagebox.showerror('保存エラー',str(exc),parent=form)
+-                return
+-            self.wave_saved = True
+-            self.wave_details = next_details
+-            self.body_settings['wave_details'] = dict(next_details)
+-            refresh = getattr(self, '_refresh_propagation', None)
+-            if refresh:
+-                refresh()
+-            result.set('保存済み')
+-        ttk.Button(form,text='保存',command=save).grid(row=12,column=0,pady=3)
+-        def reset():
+-            for key, _, default in definitions + list(self.DIFFRACTION_FIELDS):
+-                fields[key].set(default)
+-            mode.set(WIDE_DIFFRACTION_PRESET['diffraction_mode'])
+-        ttk.Button(form,text='初期値',command=reset).grid(row=12,column=1,pady=3)
+-
+-        def sync_wave_fields():
+-            for key, field in fields.items():
+-                field.set(self.wave_details[key])
+-            mode.set(self.wave_details['diffraction_mode'])
+-            preview()
+-        self._sync_wave_fields = sync_wave_fields
+-
+-    @classmethod
+-    def cloud_wave_row(cls, values):
+-        if not isinstance(values, dict) or values.get('diffraction_mode') not in DIFFRACTION_MODES:
+-            raise ValueError('回折方式が不正です')
+-        row = {'diffraction_mode': values['diffraction_mode']}
+-        for key, label, _, lo, hi in cls.WAVE_DETAILS + tuple(
+-            (k, label, default, 0, 90 if k == 'diffraction_angle' else None)
+-            for k, label, default in cls.DIFFRACTION_FIELDS
+-        ):
+-            try:
+-                value = float(values[key])
+-            except (KeyError, TypeError, ValueError, OverflowError):
+-                raise ValueError(label + 'の同期値が不正です') from None
+-            if (isinstance(values[key], bool) or not math.isfinite(value) or value < lo
+-                    or (hi is not None and value > hi)
+-                    or (key in ('obstacle_width','diffraction_wavelength') and value == 0)):
+-                raise ValueError(label + 'の同期値が不正です')
+-            row[key] = value
+-        return row
+-
+-    def apply_cloud_wave(self, settings, row):
+-        details = dict(self.wave_details)
+-        if settings is not None:
+-            details['propagation'] = normalize_propagation(settings)
+-        changed = row is not None and row != self.cloud_wave_row(details)
+-        if changed:
+-            details.update({key: str(value) for key, value in row.items()})
+-        if details != self.wave_details:
+-            self.write_wave_details(details)
+-            self.wave_details = details
+-            self.body_settings['wave_details'] = dict(details)
+-            if changed:
+-                self._sync_wave_fields()
+-            self._sync_propagation_controls()
+-        self.wave_saved = row is not None
+-
+-    def build_propagation_controls(self, parent):
+-        controls = ttk.Frame(parent)
+-        controls.pack(fill='x')
+-        settings = self.wave_details['propagation']
+-        flags = {key: tk.BooleanVar(value=settings[key]) for key, _ in PROPAGATION_FLAGS}
+-        for i, (key, label) in enumerate(PROPAGATION_FLAGS):
+-            ttk.Checkbutton(controls, text='空間伝搬を有効' if key == 'enabled' else label, variable=flags[key]).grid(row=i, column=0, columnspan=2, sticky='w')
+-        counts = {}
+-        for row, (key, label, maximum) in enumerate((('layers','層数',8),('bounces','最大反射回数',MAX_PROPAGATION_BOUNCES)), len(PROPAGATION_FLAGS)):
+-            ttk.Label(controls, text=label).grid(row=row, column=0, sticky='w')
+-            counts[key] = tk.StringVar(value=str(settings[key]))
+-            ttk.Combobox(controls, textvariable=counts[key], values=tuple(range(1, maximum+1)),
+-                         state='readonly', width=4).grid(row=row, column=1, sticky='w')
+-        self.build_wave_details(parent)
+-        canvas = tk.Canvas(parent, width=122, height=106, background='#f3f6f9', highlightthickness=0)
+-        canvas.pack(pady=(3, 0))
+-        summary = tk.StringVar()
+-        ttk.Label(parent, textvariable=summary, wraplength=146).pack(fill='x', pady=2)
+-        pending = None
+-        updating = False
+-        def render():
+-            settings = self.wave_details['propagation']
+-            canvas.delete('all')
+-            cx, cy, radius = 58, 53, 43
+-            canvas.create_oval(cx-radius, cy-radius, cx+radius, cy+radius, outline='#9aa8b7')
+-            canvas.create_text(cx+radius+9, cy, text='0°', fill='#233044')
+-            if not settings['enabled']:
+-                summary.set('空間伝搬 OFF')
+-                return
+-            t = float(self.common_rates['transmission']) / 100
+-            r = float(self.common_rates['reflection']) / 100
+-            power = propagation_bins(settings, self.wave_details, t, r)
+-            scale = max(power, default=0)
+-            if self.body_enabled.get() and scale:
+-                for i, value in enumerate(power):
+-                    if value <= 0:
+-                        continue
+-                    angle = math.radians(i*10)
+-                    distance = radius * math.sqrt(value / scale)
+-                    canvas.create_line(cx, cy, cx+distance*math.cos(angle), cy-distance*math.sin(angle), fill='#0a6880', width=2)
+-            total = sum(power) if self.body_enabled.get() else 0
+-            maximum = power.index(scale)
+-            peak = f'｜最大 {maximum*10}°・{scale:.2%}' if total else ''
+-            summary.set(f'仮想到達率 {total:.2%}{peak}')
++APP_VERSION = 214
++ROOT = Path(__file__).resolve().parent
++DATA = ROOT / 'xwav_binary_entries'
++STORE = DATA / 'em_all_3hz_waiting.json'
++PRECISION = 10000
++
++def symbolic_tiny_step(raw):
++    value = str(raw).strip().replace('＾', '^').replace(' ', '')
++    value = value.replace(r'\(', '(').replace(r'\)', ')')
++    if value.startswith('10^-(') and value.endswith(')') and valid_operand(value[5:-1], MAX_HARMONIC_STEP_CHARS):
++        return value
++    match = re.fullmatch(r'10\^-(\d{1,100})', value)
++    if match and int(match.group(1)) > PRECISION:
++        return '10^-' + str(int(match.group(1)))
++    return None
++
++# 境界は概算。区間は [start, end) として重複を避ける。
++BANDS = [
++    ('静的電磁場','静的 0Hz',0,1),
++    ('超低周波変動','0Hz超〜3Hz未満',0,3),
++    ('電波','ELF',3,30),('電波','SLF',30,300),('電波','ULF',300,3_000),
++    ('電波','VLF',3_000,30_000),('電波','LF',30_000,300_000),
++    ('電波','MF',300_000,3_000_000),('電波','HF',3_000_000,30_000_000),
++    ('電波','VHF',30_000_000,300_000_000),('電波','UHF',300_000_000,3_000_000_000),
++    ('電波','SHF',3_000_000_000,30_000_000_000),('電波','EHF',30_000_000_000,300_000_000_000),
++    ('赤外線','遠赤外線 FIR',300_000_000_000,20_000_000_000_000),
++    ('赤外線','中赤外線 MIR',20_000_000_000_000,100_000_000_000_000),
++    ('赤外線','近赤外線 NIR',100_000_000_000_000,400_000_000_000_000),
++    ('可視光','赤色',400_000_000_000_000,480_000_000_000_000),
++    ('可視光','橙色',480_000_000_000_000,510_000_000_000_000),
++    ('可視光','黄色',510_000_000_000_000,530_000_000_000_000),
++    ('可視光','緑色',530_000_000_000_000,610_000_000_000_000),
++    ('可視光','青色',610_000_000_000_000,670_000_000_000_000),
++    ('可視光','藍色',670_000_000_000_000,700_000_000_000_000),
++    ('可視光','紫色',700_000_000_000_000,750_000_000_000_000),
++    ('紫外線','UVA',750_000_000_000_000,952_000_000_000_000),
++    ('紫外線','UVB',952_000_000_000_000,1_070_000_000_000_000),
++    ('紫外線','UVC',1_070_000_000_000_000,3_000_000_000_000_000),
++    ('紫外線','EUV',3_000_000_000_000_000,30_000_000_000_000_000),
++    ('X線','軟X線',30_000_000_000_000_000,3_000_000_000_000_000_000),
++    ('X線','硬X線',3_000_000_000_000_000_000,30_000_000_000_000_000_000),
++    ('ガンマ線','γ線',30_000_000_000_000_000_000,300_000_000_000_000_000_000),
++    ('ガンマ線','超高周波γ線 3×10^20〜10^30Hz',300_000_000_000_000_000_000,10**30),
++    ('ガンマ線','超高周波γ線 10^30〜10^100Hz',10**30,10**100),
++    ('ガンマ線','超高周波γ線 10^100〜10^1000Hz',10**100,10**1000),
++    ('ガンマ線','超高周波γ線 10^1000Hz以上（上限なし）',10**1000,None),
++]
++
++SOUND_BANDS = [
++    ('音波','音波：超低周波音（20Hz未満）',1,20),
++    ('音波','音波：可聴音（20Hz〜20kHz）',20,20001),
++    ('音波','音波：超音波（20kHz超・上限なし）',20001,None),
++]
++BANDS.extend(SOUND_BANDS)
++# Symbolic registration domains, not physical frequency limits.
++BANDS.extend([("力学波","力学波：弾性波",1,None),("力学波","力学波：地震波",1,None),("力学波","力学波：水面波",1,None),("力学波","力学波：内部波",1,None),("力学波","力学波：衝撃波",1,None),("重力波","重力波：時空の変動",1,None),("物質波","物質波：電子波",1,None),("物質波","物質波：中性子波",1,None),("物質波","物質波：原子波",1,None),("プラズマ波","プラズマ波：電子波",1,None),("プラズマ波","プラズマ波：イオン波",1,None),("スピン波","スピン波：磁性体",1,None),("熱波","熱波：温度変動",1,None),("反応・興奮波","反応・興奮波：化学波",1,None),("反応・興奮波","反応・興奮波：神経興奮波",1,None)])
++BAND_NAMES = {name for _, name, _, _ in BANDS}
++
++
++BAND_SIGNS = {'正のみ': (1,), '負のみ': (-1,), '両方': (1, -1)}
++SIGN_MODE = {signs: mode for mode, signs in BAND_SIGNS.items()}
++STATIC_BAND = '静的 0Hz'
++
++
++def registered_signs(name, modes):
++    return (1,) if name == STATIC_BAND else BAND_SIGNS.get(modes.get(name), (1, -1))
++
++
++FIXED_BIT_INDEX = '0'
++def registered_resonance_enabled(settings):
++    return not (isinstance(settings, dict) and settings.get('mode') == 'registered' and settings.get('enabled') is False)
++
++
++GROUPS = ['静的電磁場','超低周波変動','電波','赤外線','可視光','紫外線','X線','ガンマ線','音波']
++# ガンマ線に既知の厳密な周波数上限はありません。最後の帯域は上限なしの記号管理です。
++
++
++def compact_number(value, precision=5):
++    """Exact integer is untouched; shorten only its on-screen representation."""
++    digits = str(value).replace(',', '')
++    if not digits.isdigit() or len(digits) <= 15:
++        return f'{int(digits):,}' if digits.isdigit() else str(value)
++    exponent = len(digits) - 1
++    lead = digits[0] + ('.' + digits[1:precision].rstrip('0') if digits[1:precision].rstrip('0') else '')
++    return f'{lead}×10^{exponent} ({len(digits)}桁)'
++
++
++def split_arrow_expression(value):
++    """Split an outer 10{arrow-count}right-operand, allowing nested braces."""
++    if not value.startswith('10{'):
++        return None
++    depth = 1
++    for pos in range(3, len(value)):
++        ch = value[pos]
++        if ch == '{':
++            depth += 1
++        elif ch == '}':
++            depth -= 1
++            if depth == 0:
++                return value[3:pos], value[pos + 1:]
++            if depth < 0:
++                return None
++    return None
++
++
++def split_nest_expression(value):
++    """Split NEST[count](seed), supporting nested NEST in either operand."""
++    if not value.startswith('NEST['):
++        return None
++    depth = 1
++    end = None
++    for pos in range(5, len(value)):
++        ch = value[pos]
++        if ch == '[':
++            depth += 1
++        elif ch == ']':
++            depth -= 1
++            if depth == 0:
++                end = pos
++                break
++    if end is None or not value.startswith('(', end + 1):
++        return None
++    # The outer seed must occupy the entire trailing parenthesized expression.
++    paren_depth = 0
++    for pos in range(end + 1, len(value)):
++        ch = value[pos]
++        if ch == '(':
++            paren_depth += 1
++        elif ch == ')':
++            paren_depth -= 1
++            if paren_depth == 0 and pos != len(value) - 1:
++                return None
++            if paren_depth < 0:
++                return None
++    if paren_depth != 0 or not value.endswith(')'):
++        return None
++    count = value[5:end]
++    seed = value[end + 2:-1]
++    return (count, seed) if count and seed else None
++
++
++MAX_MULTIPLIER_CHARS = 10000
++MAX_HARMONIC_STEP_CHARS = 1000000
++# HYPERDEPTH は独自の記号構文です。数値への展開・大小比較は行いません。
++# HYPERDEPTH[count](seed): SUPERDEPTH を count 回反復適用するという形式的な定義。
++# count 自体も記号式で保持し、実際の反復は実行しません。
++
++
++def valid_operand(value, max_chars=MAX_MULTIPLIER_CHARS):
++    """Validate symbolic positive integer syntax without evaluating any number.
++
++    DEPTH[count](seed) is a symbolic iteration descriptor, not evaluated.
++    NESTDEPTH[count](seed) means a symbolic nested construction; the
++    shorthand NESTDEPTH(count) uses the fixed seed 10{1000000}10.
++    Validation is iterative and bounded by input length.
++    """
++    value = str(value).strip().replace(' ', '').replace('＾', '^')
++    if not value or len(value) > max_chars:
++        return False
++    stack = [value]
++    visits = 0
++    while stack:
++        visits += 1
++        if visits > max_chars * 2:
++            return False
++        part = stack.pop()
++        if not part:
++            return False
++        if re.fullmatch(r'[1-9][0-9]*', part):
++            continue
++        if re.fullmatch(r'10\^{2,}[1-9][0-9]*', part):
++            continue
++        if part.startswith(('NESTDEPTH[', 'SUPERDEPTH[', 'HYPERDEPTH[', 'ULTRADEPTH[', 'DEPTH[', 'DEPTHREPEAT[')):
++            # Explicit seed syntax: NESTDEPTH[count](seed)
++            prefix_len = len(part.split('[', 1)[0]) + 1
++            depth = 1
++            closing = -1
++            for pos in range(prefix_len, len(part)):
++                if part[pos] == '[': depth += 1
++                elif part[pos] == ']':
++                    depth -= 1
++                    if depth == 0:
++                        closing = pos
++                        break
++            if closing < 0 or part[closing+1:closing+2] != '(' or not part.endswith(')'):
++                return False
++            count, seed = part[prefix_len:closing], part[closing+2:-1]
++            if not count or not seed:
++                return False
++            m = re.fullmatch(r"(.+)×\((10\{.+\}10)\)", count) if part.startswith("DEPTHREPEAT[") else None
++            stack.extend((m.group(1), m.group(2), seed) if m else (count, seed))
++            continue
++        if part.startswith(('NESTDEPTH(', 'SUPERDEPTH(', 'HYPERDEPTH(', 'ULTRADEPTH(', 'DEPTH(')) and part.endswith(')'):
++            # Short form with a fixed symbolic seed; never expand it.
++            stack.append(part[part.index('(')+1:-1])
++            continue
++        if any(part.startswith(prefix) and re.fullmatch(r'[1-9][0-9]*', part[len(prefix):]) for prefix in ('NESTDEPTH', 'SUPERDEPTH', 'HYPERDEPTH', 'ULTRADEPTH', 'DEPTH')):
++            continue
++        nest = split_nest_expression(part)
++        if nest:
++            stack.extend(nest)
++            continue
++        pair = split_arrow_expression(part)
++        if pair is not None:
++            if not all(pair):
++                return False
++            stack.extend(pair)
++            continue
++        if re.fullmatch(r'[1-9][0-9]*\*10\^[1-9][0-9]*', part):
++            continue
++        if part.startswith(('POW10[', 'POWSTACK[')) and part.endswith(')'):
++            m = split_pow10(part) if part.startswith("POW10[") else split_powstack(part)
++            if not m: return False
++            stack.extend(m)
++            continue
++        if part.startswith(('ADD[', 'MUL[', 'SUB[', 'POW[')) and part.endswith(']'):
++            inner = part[4:-1]
++            depth = 0
++            split = None
++            for i, ch in enumerate(inner):
++                if ch in '([{': depth += 1
++                elif ch in ')]}': depth -= 1
++                elif ch == ';' and depth == 0:
++                    split = i
++                    break
++            if split is None or not re.fullmatch(r'[1-9][0-9]*', inner[split+1:]):
++                return False
++            stack.append(inner[:split])
++            continue
++        if part.startswith('10^(') and part.endswith(')'):
++            stack.append(part[4:-1])
++            continue
++        if part.startswith('10^') and re.fullmatch(r'[1-9][0-9]*', part[3:]):
++            continue
++        return False
++    return True
++
++
++def validate_registration_multiplier(raw):
++    """Keep huge multipliers symbolic; never expand powers into integers."""
++    value = str(raw).strip().replace(',', '').replace(' ', '').replace('＾', '^')
++    if len(value) > MAX_MULTIPLIER_CHARS or not valid_operand(value):
++        raise ValueError('正の整数、10^N、10^^6、10{100}10、NESTDEPTH1000、NESTDEPTH(10{100}10)、NESTDEPTH[1000](10{100}10)（最大1万文字）。')
++    return value
++
++
++def split_pow10(value):
++    if not value.startswith('POW10['): return None
++    depth = 1
++    for i in range(6, len(value)):
++        if value[i] == '[': depth += 1
++        elif value[i] == ']': depth -= 1
++        if depth == 0:
++            if value[i+1:i+2] == '(' and value.endswith(')'):
++                return value[6:i], value[i+2:-1]
++            return None
++    return None
++
++
++def split_powstack(value):
++    if not value.startswith('POWSTACK['): return None
++    return split_pow10('POW10[' + value[9:])
++
++
++def validate_harmonic_step(raw):
++    """Validate a positive fractional order increment without expanding it."""
++    value = str(raw).strip().replace(' ', '').replace('＾', '^').replace(',', '')
++    if not value or len(value) > 1000000:
++        raise ValueError('次数刻みは1～100万文字で指定してください。')
++    symbolic = symbolic_tiny_step(value)
++    if symbolic:
++        return symbolic
++    # Arbitrarily tiny powers are retained symbolically, even beyond precision.
++    m = re.fullmatch(r'10\^-([1-9][0-9]{0,999999})', value)
++    if m:
++        return '10^-' + m.group(1)
++    if re.fullmatch(r'(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)', value):
++        if not any(c in '123456789' for c in value):
++            raise ValueError('次数刻みは0より大きくしてください。')
++        return value
++    # Keep support for the existing symbolic huge positive steps.
++    return validate_registration_multiplier(value)
++
++
++def operand_hint(value):
++    if value.startswith(('NEST[', 'NESTDEPTH', 'SUPERDEPTH', 'HYPERDEPTH', 'ULTRADEPTH', 'DEPTH', 'DEPTHREPEAT')):
++        return value if len(value) <= 65 else value[:45] + '…' + value[-12:]
++    if value.startswith('10^'):
++        return value if len(value) < 65 else value[:45] + '…' + value[-12:]
++    return compact_number(value)
++
++
++def load_state():
++    try:
++        with STORE.open('r', encoding='utf-8') as f:
++            state = json.load(f)
++        if state.get('version') == 1:
++            return state
++    except (OSError, ValueError, TypeError):
++        pass
++    # 旧15帯域版から移行
++    legacy = DATA / 'em_uv_3hz_waiting.json'
++    try:
++        old = json.loads(legacy.read_text(encoding='utf-8'))
++        if isinstance(old, dict) and old.get('version') == 1:
++            return old
++    except (OSError, ValueError, TypeError):
++        pass
++    return {'version': 1, 'active': [], 'band_signs': {}}
++
++SINE_WAVE = '正弦波'
++
++
++def base_band_name(name):
++    return re.sub(r' \[\d+/\d+\]$', '', name).split(' / ')[0]
++
++
++def promote_bands(names, modes, aliases=None):
++    promoted = {}
++    for name in names:
++        base = base_band_name(name)
++        if aliases:
++            base = aliases.get(base, base)
++        promoted.setdefault(base, set()).update(registered_signs(name, modes))
++    return {name: SIGN_MODE[tuple(sign for sign in (1, -1) if sign in signs)]
++            for name, signs in promoted.items()}
++
++
++def normalize_harmonics(settings):
++    return {
++        'enabled': settings.get('enabled') is True,
++        'count': validate_registration_multiplier(settings.get('count', '1')),
++        'step': validate_harmonic_step(settings.get('step', '1')),
++    }
++
++
++class App(ttk.Frame):
++    def __init__(self, master, state, coordinator):
++        super().__init__(master)
++        self.coordinator = coordinator
++        self.state_data = {}
++        self.resonance_enabled = tk.BooleanVar(value=registered_resonance_enabled(state.get('resonance')))
++        self.active = {name for name in state.get('active', ()) if name in BAND_NAMES}
++        self.band_signs = dict(state.get('band_signs', {}))
++        try:
++            self.harmonics = normalize_harmonics({
++                'enabled': state.get('harmonic_enabled', False),
++                'count': state.get('harmonic_count', '1'),
++                'step': state.get('harmonic_step', '1'),
++            })
++        except ValueError:
++            self.harmonics = normalize_harmonics({})
++        self.harmonic_enabled = tk.BooleanVar(value=self.harmonics['enabled'])
++        self.harmonic_count_var = tk.StringVar(value=self.harmonics['count'])
++        self.harmonic_step_var = tk.StringVar(value=self.harmonics['step'])
++        self.scope = tk.StringVar(value='すべて')
++        self.status = tk.StringVar()
++        self.interval_info = tk.StringVar()
++        self._make_ui()
++        self.refresh()
++
++
++    def _make_ui(self):
++        root = ttk.Frame(self, padding=5)
++        root.pack(fill='both', expand=True)
++        ttk.Checkbutton(self.coordinator.resonance_controls, text='仮想共鳴', variable=self.resonance_enabled,
++                        command=self.save_frequency_selection).pack(side='left', padx=(0, 5))
++        ttk.Label(root, text='正弦波・完全連続（Δf→0）').pack(anchor='w', pady=(0, 2))
++        self.make_harmonic_controls(root)
++
++        info = ttk.LabelFrame(root, text='現在の設定情報', padding=2)
++        info.pack(fill='x', pady=1)
++        info_body = ttk.Frame(info)
++        info_body.pack(fill='x')
++        status_text = tk.Text(info_body, height=3, wrap='char', font=('', 9), relief='flat', state='disabled')
++        info_scroll = ttk.Scrollbar(info_body, orient='vertical', command=status_text.yview)
++        info_scroll.pack(side='right', fill='y')
++        status_text.pack(side='left', fill='x', expand=True)
++        status_text.configure(yscrollcommand=info_scroll.set)
++        def update_status(*args):
++            position = status_text.yview()[0]
++            status_text.configure(state='normal')
++            status_text.delete('1.0', 'end')
++            status_text.insert('1.0', self.status.get())
++            status_text.configure(state='disabled')
++            status_text.yview_moveto(position)
++        self.status.trace_add('write', update_status)
++        update_status()
++        split = ttk.Panedwindow(root, orient='vertical')
++        split.pack(fill='both', expand=True)
++        bottom = ttk.LabelFrame(split, text='待機周波数一覧（仮想表示・新しい帯域を優先）', padding=2)
++        split.add(bottom, weight=1)
++        controls = ttk.Frame(bottom)
++        controls.pack(fill='x', pady=1)
++        ttk.Label(controls, text='表示範囲').pack(side='left')
++        scope_values = ['すべて'] + GROUPS + [b[1] for b in BANDS]
++        scope_box = ttk.Combobox(controls, textvariable=self.scope, values=scope_values, state='readonly', width=15)
++        scope_box.pack(side='left', padx=5)
++        scope_box.bind('<<ComboboxSelected>>', lambda e: self.refresh())
++        ttk.Button(controls, text='選択行コピー', command=self.copy_selected).pack(side='left', padx=4)
++        listing = ttk.Frame(bottom)
++        listing.pack(fill='both', expand=True)
++        self.tree = ttk.Treeview(listing, columns=('number','band','hz','wave','state','resonance'),
++                                 show='headings', selectmode='browse', height=4)
++        for col, label, width in [('number','番号',55),('band','帯域',125),('hz','周波数（Hz）',155),
++                                  ('wave','波形',110),('state','状態',130),('resonance','共鳴応答',80)]:
++            self.tree.heading(col, text=label)
++            self.tree.column(col, width=width, anchor='w', stretch=col=='hz')
++        self.tree.tag_configure('pos', background='#e7f2ff')
++        tree_x = ttk.Scrollbar(listing, orient='horizontal', command=self.tree.xview)
++        tree_x.pack(side='bottom', fill='x')
++        ybar = ttk.Scrollbar(listing, orient='vertical', command=self.tree.yview)
++        ybar.pack(side='right', fill='y')
++        self.tree.pack(side='left', fill='both', expand=True)
++        self.tree.configure(xscrollcommand=tree_x.set, yscrollcommand=ybar.set)
++        ttk.Label(bottom, textvariable=self.interval_info).pack(anchor='w',pady=1)
++
++    def save(self):
++        self.state_data = dict(
++            version=1,
++            active=[b[1] for b in BANDS if b[1] in self.active],
++            band_signs={name: SIGN_MODE[self.signs(name)] for name in self.active if name != STATIC_BAND},
++            harmonic_enabled=self.harmonics['enabled'], harmonic_count=self.harmonics['count'],
++            harmonic_step=self.harmonics['step'], resonance=self.resonance_settings(),
++        )
++        self.coordinator.persist()
++
++    def resonance_settings(self):
++        return {'enabled': self.resonance_enabled.get(), 'mode': 'registered'}
++
++    def save_frequency_selection(self):
++        try:
++            self.save()
++        except (ValueError, OSError) as exc:
++            messagebox.showerror('保存エラー', str(exc), parent=self)
++        self.refresh()
++
++    def make_harmonic_controls(self, parent):
++        harmonics = ttk.LabelFrame(parent, text='高調波（仮想）', padding=4)
++        harmonics.pack(fill='x', pady=2)
++        ttk.Checkbutton(harmonics, text='高調波を登録', variable=self.harmonic_enabled,
++                        command=self.apply_harmonics).grid(row=0, column=0, columnspan=5, sticky='w')
++        for col, (label, variable) in enumerate((('最大次数', self.harmonic_count_var), ('次数刻み', self.harmonic_step_var))):
++            ttk.Label(harmonics, text=label).grid(row=1, column=2*col, padx=2, sticky='w')
++            ttk.Entry(harmonics, textvariable=variable, width=8).grid(row=1, column=2*col+1, sticky='w')
++        ttk.Button(harmonics, text='保存', command=self.apply_harmonics).grid(row=1, column=4, padx=2)
++
++    def set_harmonics(self, settings):
++        self.harmonics = settings
++        self.harmonic_enabled.set(settings['enabled'])
++        self.harmonic_count_var.set(settings['count'])
++        self.harmonic_step_var.set(settings['step'])
++
++    def apply_harmonics(self):
++        old = self.harmonics
++        try:
++            self.set_harmonics(normalize_harmonics({
++                'enabled': self.harmonic_enabled.get(),
++                'count': self.harmonic_count_var.get(),
++                'step': self.harmonic_step_var.get(),
++            }))
++            self.save()
++        except (ValueError, OSError) as exc:
++            self.set_harmonics(old)
++            messagebox.showerror('高調波設定エラー', str(exc), parent=self)
++            return
++        self.refresh()
++
++    def harmonic_description(self):
++        return '高調波 1～' + operand_hint(self.harmonics['count']) + '倍 / 刻み ' + operand_hint(self.harmonics['step'])
++
++    def register_group(self, group):
++        for b in BANDS:
++            if group is None or b[0] == group:
++                self.active.add(b[1])
++        self.save()
++        self.refresh()
++
++
++    def set_all_for_sign(self, sign, checked):
++        for _, name, _, _ in BANDS:
++            if name == STATIC_BAND:
++                continue
++            signs = set(self.signs(name))
++            self.set_signs(name, signs | {sign} if checked else signs - {sign})
++        try:
++            self.save()
++        except (ValueError, OSError) as exc:
++            self.refresh()
++            self.status.set(f'帯域は変更済み・保存エラー: {exc}')
++            return
++        self.refresh()
++
++    def clear_all(self):
++        if messagebox.askyesno('確認', '全帯域の待機登録をすべて解除しますか？\n元のXWAV登録データには影響しません。'):
++            self.active.clear()
++            self.save()
++            self.refresh()
++
++    def signs(self, name):
++        return registered_signs(name, self.band_signs) if name in self.active else ()
++
++    def set_signs(self, name, signs):
++        ordered = tuple(sign for sign in (1, -1) if sign in signs)
++        if ordered:
++            self.active.add(name)
++            if name != STATIC_BAND:
++                self.band_signs[name] = SIGN_MODE[ordered]
++        else:
++            self.active.discard(name)
++
++    def refresh(self):
++        self.coordinator.refresh_shared()
++        resonance = self.resonance_enabled.get()
++        columns = ('number', 'band', 'hz', 'wave', 'state')
++        if resonance:
++            columns += ('resonance',)
++            targets = sum(len(self.signs(name)) for name in self.active if name != STATIC_BAND)
++            self.coordinator.resonance_summary.set(f'ON：登録済み全帯域（{targets:,} 帯域・符号）')
++        else:
++            self.coordinator.resonance_summary.set('OFF')
++        self.tree.configure(displaycolumns=columns)
++        scope = self.scope.get()
++        intervals = [(band, sign) for band in BANDS
++                     if scope in ('すべて', band[0], band[1])
++                     for sign in self.signs(band[1])]
++        dynamic = any(band[1] != STATIC_BAND for band, _ in intervals)
++        total = '𝔠 = 2^ℵ₀（非可算無限）' if dynamic else str(len(intervals))
++        status = ['完全連続（Δf→0・仮想）', '登録総数：' + total]
++        if self.harmonics['enabled']:
++            status.append(self.harmonic_description())
++        self.status.set('\n'.join(status))
++
++        self.tree.delete(*self.tree.get_children())
++        count = len(intervals)
++        for i, ((_, name, lo, hi), sign) in enumerate(intervals,1):
++            if name == STATIC_BAND:
++                hz, wave, state, response = '0', '静的成分', '静的成分', '—'
++            else:
++                lower = str(lo)
++                upper = '∞' if hi is None else str(hi)
++                if sign == -1:
++                    hz = f'(-{upper}, {"-" if lo else ""}{lower}' + (']' if lo else ')') + ' Hz'
++                else:
++                    hz = ('[' if lo else '(') + f'{lower}, {upper}) Hz'
++                wave = SINE_WAVE
++                state = self.harmonic_description() if self.harmonics['enabled'] else '連続区間'
++                response = '100.00%' if resonance else '—'
++            self.tree.insert('', 'end', values=(i, name, hz, wave, state, response), tags=('pos',))
++        self.interval_info.set(f'連続区間：{count}件')
++
++    def copy_selected(self):
++        selection = self.tree.selection()
++        if not selection: return
++        value = '\t'.join(self.tree.set(selection[0], col) for col in ('hz', 'wave'))
++        self.clipboard_clear()
++        self.clipboard_append(value)
++        self.update_idletasks()
++
++
++def normalize_material_rates(rates):
++    return derived_material_rates(rates.get('transmission','100'), rates.get('absorption','0')) or derived_material_rates('100','0')
++
++
++def derived_material_rates(t, a):
++    try:
++        t, a = Decimal(str(t)), Decimal(str(a))
++        if not (t.is_finite() and a.is_finite() and 0 <= t <= 100 and 0 <= a <= 100 and t+a <= 100):
++            return None
++        return dict(transmission=str(t), absorption=str(a), reflection=str(100-t-a))
++    except (InvalidOperation, ValueError):
++        return None
++
++
++AUTO_DIFFRACTION = '全周波数に自動'
++AUTO_WIDTH_RATIO = 0.1
++DIFFRACTION_MODES = ('固定回折', '障害物幅から計算', '広帯域・多尺度回折', AUTO_DIFFRACTION)
++WIDE_DIFFRACTION_PRESET = {
++    'diffraction_mode': AUTO_DIFFRACTION,
++    'obstacle_width': '0.001',
++    'diffraction_wavelength': '0.01',
++    'diffraction_angle': '45',
++    'wide_diffraction_preset_v1': True,
++}
++
++
++def strip_diffraction(width, wavelength, angle):
++    """Normalized far-field intensity of the diffracted component from a thin strip."""
++    if not all(math.isfinite(v) for v in (width, wavelength, angle)) or width <= 0 or wavelength <= 0 or not 0 <= angle <= 90:
++        raise ValueError('幅・波長は正の有限値、観測角は 0〜90° を入力してください。')
++    sine = math.sin(math.radians(angle))
++    x = math.pi * (width * sine / wavelength)
++    if not x:
++        intensity = 100.0
++    elif x > 1e8:
++        intensity = 0.0  # The envelope is below the display precision.
++    else:
++        intensity = 100 * (math.sin(x) / x) ** 2
++    first_zero = math.degrees(math.asin(wavelength / width)) if wavelength <= width else None
++    return intensity, first_zero
++
++
++MAX_PROPAGATION_BOUNCES = 256
++PROPAGATION_FLAGS = (
++    ('enabled', '空間伝搬モード'),
++    ('omni', '全方向伝搬'),
++    ('diffraction', '自動回折'),
++    ('reflection', '多重反射'),
++    ('transmission', '多層透過'),
++    ('scattering', '散乱'),
++    ('refraction', '屈折'),
++    ('ionosphere', '電離層伝搬'),
++    ('duct', 'ダクト伝搬'),
++    ('ground', '地表波伝搬'),
++    ('troposcatter', '対流圏散乱伝搬'),
++)
++
++
++def normalize_propagation(raw):
++    raw = raw if isinstance(raw, dict) else {}
++    result = {name: raw.get(name, name == 'omni') is True for name, _ in PROPAGATION_FLAGS}
++    for key, maximum in (('layers', 8), ('bounces', MAX_PROPAGATION_BOUNCES)):
++        value = raw.get(key, 2)
++        result[key] = value if type(value) is int and 1 <= value <= maximum else 2
++    for key, default, maximum in (('frequency_hz', 10000000, 1000000000000), ('distance_km', 100, 40000)):
++        value = raw.get(key, default)
++        result[key] = value if type(value) is int and 1 <= value <= maximum else default
++    return result
++
++
++def long_range_gain(settings):
++    """Illustrative path-loss model, not a radio coverage prediction."""
++    f = settings['frequency_hz'] / 1e6
++    d = settings['distance_km']
++    fs = max(0, 32.44 + 20*math.log10(f) + 20*math.log10(d))
++    hops = max(1, math.ceil(d / 2000))
++    losses = {
++        'ionosphere': fs + 8*hops + 20*abs(math.log10(f/10)),
++        'duct': fs + 3 + 0.005*d + 20*abs(math.log10(f/1000)),
++        'ground': fs + 0.03*d*math.sqrt(f) + 10*abs(math.log10(f/0.3)),
++        'troposcatter': fs + 35 + 0.02*d + 20*abs(math.log10(f/1000)),
++    }
++    gains = [10**(-loss/10) for key, loss in losses.items() if settings[key]]
++    return sum(gains)/len(gains) if gains else 1.0
++
++
++def propagation_bins(settings, details, transmission, reflection):
++    """Relative power at 36 equal sectors of one virtual receiver ring."""
++    bins = 36
++    power = [0.0] * bins
++    layers = settings['layers'] if settings['transmission'] else 0
++    reflect = reflection if settings['reflection'] else 0
++    transmit = transmission if layers else 1 - reflect
++    scatter = float(details['scattering']) / 100 if settings['scattering'] else 0
++    shift = float(details['refraction']) / 10 if settings['refraction'] else 0
++    kernel = [(0, 1.0)]
++    if settings['diffraction']:
++        if details.get('diffraction_mode') == AUTO_DIFFRACTION:
++            width, wavelength = AUTO_WIDTH_RATIO, 1.0
++        else:
++            width = float(details['obstacle_width'])
++            wavelength = float(details['diffraction_wavelength'])
++        samples = [(i, strip_diffraction(width, wavelength, abs(i)*10)[0]) for i in range(-9, 10)]
++        total = sum(weight for _, weight in samples)
++        kernel = [(i, weight / total) for i, weight in samples]
++
++    directions = range(bins) if settings['omni'] else (0,)
++    def send(amount, turn):
++        if not amount:
++            return
++        unit = amount / len(directions)
++        diffuse = amount * scatter / bins
++        weights = [diffuse] * bins
++        for source in directions:
++            for delta, fraction in kernel:
++                target = (source + delta + turn + shift) % bins
++                lower = int(target)
++                part = target - lower
++                value = unit * (1 - scatter) * fraction
++                weights[lower % bins] += value * (1 - part)
++                weights[(lower + 1) % bins] += value * part
++        for i, weight in enumerate(weights):
++            power[i] += weight
++
++    send(transmit ** max(1, layers), 0)
++    pool = reflect * sum(transmit ** i for i in range(max(1, layers)))
++    for bounce in range(1, settings['bounces'] + 1):
++        if not pool or reflect == 1:
++            break
++        send(pool * (1 - reflect), 18 + 4*(bounce-1))
++        pool *= reflect
++    gain = long_range_gain(settings)
++    return [value * gain for value in power]
++
++
++MATERIAL_GROUP_LABELS = ('G5 水分子', 'G6 金属原子', 'G7 大気・気体')
++
++
++class MaterialGroupPanel(ttk.Frame):
++    def __init__(self, parent, owner, index, settings):
++        super().__init__(parent, padding=2)
++        self.owner=owner
++        self.index=index
++        self.body_settings=settings
++        self.build_body_panel(self)
++
++    def persist(self):
++        self.owner.material_group_states[self.index]=self.body_settings
++        self.owner.body_settings={'model':'g5_g7','material_groups':self.owner.material_group_states}
++        if len(self.owner.material_panels) == len(MATERIAL_GROUP_LABELS):
++            self.owner.persist()
++
++    def build_body_panel(self, parent):
++        self.material_names=list(dict.fromkeys(self.body_settings.get('materials',[])))
++        self.folder_map=dict(self.body_settings.get('folder_map',{}))
++        self.closed_folders=set(self.body_settings.get('closed_folders',[]))
++        self.merge_aliases=dict(self.body_settings.get('merge_aliases',{}))
++        old=self.body_settings
++        self.body_enabled=tk.BooleanVar(value=bool(old.get('enabled',True)))
++        self.common_rates=normalize_material_rates(old.get('common_rates',{}))
++        detail_path = self.owner.path.with_name('wave_details_g%d.json' % (self.index+5))
++        self.wave_detail_path = detail_path
++        raw_details = old.get('wave_details', {})
++        try:
++            if detail_path.exists():
++                raw_details = json.loads(detail_path.read_text(encoding='utf-8'))
++        except (OSError, ValueError):
++            pass
++        self.wave_details = self.normalize_wave_details(raw_details)
++        if not isinstance(raw_details, dict) or raw_details.get('wide_diffraction_preset_v1') is not True:
++            self.wave_details.update(WIDE_DIFFRACTION_PRESET)
++        if raw_details != self.wave_details:
++            try:
++                self.write_wave_details(self.wave_details)
++            except OSError as exc:
++                self._wave_detail_save_error = str(exc)
++        rate_panel = ttk.LabelFrame(parent, text='グループの透過設定', padding=6)
++        rate_panel.pack(fill='x', pady=(0, 4))
++        ttk.Checkbutton(rate_panel, text=f'G{self.index+5} を有効', variable=self.body_enabled,
++                        command=self.apply_body).pack(anchor='w', pady=(0, 4))
++        ratebar = ttk.Frame(rate_panel)
++        ratebar.pack(fill='x')
++        self.edit_rates={k:tk.StringVar(value=self.common_rates[k]) for k in ('transmission','absorption','reflection')}
++        for j,(k,label) in enumerate(zip(self.edit_rates,('透過%','吸収%','反射%'))):
++            ttk.Label(ratebar,text=label).grid(row=0,column=j)
++            entry=ttk.Entry(ratebar,textvariable=self.edit_rates[k],width=6,state='readonly' if j==2 else 'normal')
++            entry.grid(row=1,column=j,sticky='ew'); ratebar.columnconfigure(j,weight=1)
++            if j!=2: entry.bind('<Return>',self.edit_rate_changed); entry.bind('<FocusOut>',self.edit_rate_changed)
++        controls=ttk.Frame(parent); controls.pack(fill='x',pady=1)
++        self.material_count=tk.StringVar()
++        ttk.Label(controls,textvariable=self.material_count).pack(side='left',padx=8)
++        self.body_result=tk.StringVar()
++        ttk.Label(parent,text='実測・周波数依存なし。実際の透過・安全性は予測不可。').pack(side='bottom',anchor='w')
++        ttk.Label(parent,textvariable=self.body_result,justify='left').pack(side='bottom',anchor='w',pady=1)
++        outer=ttk.Frame(parent); outer.pack(fill='both',expand=True)
++        self.material_tree=ttk.Treeview(outer,show='tree',selectmode='extended',height=3)
++        scroll=ttk.Scrollbar(outer,orient='vertical',command=self.material_tree.yview)
++        scroll.pack(side='right',fill='y'); self.material_tree.pack(fill='both',expand=True)
++        self.material_tree.configure(yscrollcommand=scroll.set)
++        self.material_tree.column('#0',width=130,minwidth=65,stretch=True)
++        self.material_tree.bind('<<TreeviewOpen>>',lambda e:self.folder_open(True))
++        self.material_tree.bind('<<TreeviewClose>>',lambda e:self.folder_open(False))
++        editor=ttk.Frame(parent); editor.pack(fill='x',before=outer)
++        self.edit_name=tk.StringVar(value='物質を選択')
++        ttk.Label(editor,textvariable=self.edit_name).grid(row=0,column=0,columnspan=3,sticky='w')
++        self.loading_editor=False
++        for j in range(3): editor.columnconfigure(j,weight=1)
++        self.material_tree.bind('<<TreeviewSelect>>',self.select_material)
++        self._body_job=None
++        self._rate_job=None
++        for k in ('transmission','absorption'):
++            self.edit_rates[k].trace_add('write',self.schedule_rate_change)
++        self.filter_materials()
++        self.apply_body()
++        if getattr(self, '_wave_detail_save_error', None):
++            self.body_result.set('回折設定を保存できません：' + self._wave_detail_save_error)
++
++    WAVE_DETAILS = (('scattering','散乱率 (%)','0',0,100),('refraction','屈折角 (°)','0',-180,180),('diffraction','回折強度 (%)','0',0,100),('reemission','再放射率 (%)','0',0,100),('resonance','共振倍率','1',0,None))
++
++    DIFFRACTION_FIELDS = (
++        ('obstacle_width', '障害物幅 (m)', WIDE_DIFFRACTION_PRESET['obstacle_width']),
++        ('diffraction_wavelength', '波長 (m)', WIDE_DIFFRACTION_PRESET['diffraction_wavelength']),
++        ('diffraction_angle', '観測角 (°)', WIDE_DIFFRACTION_PRESET['diffraction_angle']),
++    )
++
++    @classmethod
++    def normalize_wave_details(cls, values):
++        values = values if isinstance(values, dict) else {}
++        result = {}
++        for key, label, default, lo, hi in cls.WAVE_DETAILS:
++            try:
++                v = Decimal(str(values.get(key, default)))
++                if not v.is_finite() or v < lo or (hi is not None and v > hi):
++                    raise ValueError(label)
++                result[key] = str(v)
++            except (InvalidOperation, ValueError, TypeError):
++                result[key] = default
++        mode = values.get('diffraction_mode', AUTO_DIFFRACTION)
++        result['diffraction_mode'] = mode if mode in DIFFRACTION_MODES else DIFFRACTION_MODES[0]
++        for key, _, default in cls.DIFFRACTION_FIELDS:
++            try:
++                v = float(values.get(key, default))
++                valid = math.isfinite(v) and (0 <= v <= 90 if key == 'diffraction_angle' else v > 0)
++            except (TypeError, ValueError, OverflowError):
++                valid = False
++            result[key] = str(v) if valid else default
++        if (values.get('auto_diffraction_v1') is not True and mode == DIFFRACTION_MODES[1]
++                and all(float(result[key]) == float(default) for key, _, default in cls.DIFFRACTION_FIELDS)):
++            result['diffraction_mode'] = AUTO_DIFFRACTION
++        result['auto_diffraction_v1'] = True
++        result['propagation'] = normalize_propagation(values.get('propagation'))
++        result['wide_diffraction_preset_v1'] = values.get('wide_diffraction_preset_v1') is True
++        return result
++
++    def write_wave_details(self, details):
++        path = self.wave_detail_path
++        path.parent.mkdir(parents=True, exist_ok=True)
++        tmp = path.with_suffix('.tmp')
++        tmp.write_text(json.dumps(details, ensure_ascii=False), encoding='utf-8')
++        os.replace(tmp, path)
++
++    def build_wave_details(self, parent):
++        form = ttk.LabelFrame(parent, text='波の詳細設定', padding=3)
++        form.pack(fill='x', pady=(4, 0))
++        form.columnconfigure(1, weight=1)
++        fields, entries, labels = {}, {}, {}
++        definitions = [(k, label, default) for k, label, default, _, _ in self.WAVE_DETAILS]
++        for i, (key, label, _) in enumerate(definitions + list(self.DIFFRACTION_FIELDS)):
++            row = i if i < len(definitions) else i + 2
++            labels[key] = ttk.Label(form, text=label)
++            labels[key].grid(row=row, column=0, sticky='w', padx=2, pady=1)
++            fields[key] = tk.StringVar(value=self.wave_details[key])
++            entries[key] = ttk.Entry(form, textvariable=fields[key], width=7)
++            entries[key].grid(row=row, column=1, sticky='ew', padx=2, pady=1)
++        mode = tk.StringVar(value=self.wave_details['diffraction_mode'])
++        ttk.Label(form, text='回折方式').grid(row=6, column=0, columnspan=2, sticky='w', padx=2)
++        ttk.Combobox(form, textvariable=mode, values=DIFFRACTION_MODES, state='readonly', width=10).grid(row=7, column=0, columnspan=2, sticky='ew', padx=2, pady=1)
++        result = tk.StringVar()
++        ttk.Label(form, textvariable=result, wraplength=150, justify='left').grid(row=11, columnspan=2, sticky='w', padx=2, pady=5)
++
++        def preview(*_):
++            choice = mode.get()
++            for key, _, _ in self.DIFFRACTION_FIELDS:
++                visible = choice in DIFFRACTION_MODES[1:3] and (key != 'obstacle_width' or choice == DIFFRACTION_MODES[1])
++                for widget in (labels[key], entries[key]):
++                    if visible:
++                        widget.grid()
++                    else:
++                        widget.grid_remove()
++            for widget in (labels['diffraction'], entries['diffraction']):
++                if choice == DIFFRACTION_MODES[0]:
++                    widget.grid()
++                else:
++                    widget.grid_remove()
++            if choice == AUTO_DIFFRACTION:
++                result.set('0 Hz を除く全周波数に適用。仮想障害物幅は波長の1/10。')
++                return
++            if choice == DIFFRACTION_MODES[0]:
++                result.set('固定回折では入力した回折強度を保存します。')
++                return
++            try:
++                wavelength = float(fields['diffraction_wavelength'].get())
++                angle = float(fields['diffraction_angle'].get())
++                if choice == DIFFRACTION_MODES[1]:
++                    intensity, zero = strip_diffraction(float(fields['obstacle_width'].get()), wavelength, angle)
++                    minimum = f'{zero:.4g}°' if zero is not None else '0〜90°に無し'
++                    result.set(f'相対回折強度：{intensity:.2f}%｜最初の暗点：{minimum}\n薄い帯状障害物の遠方回折。正面の回折成分を100%とします。')
++                else:
++                    values = [strip_diffraction(10.0**i, wavelength, angle)[0] for i in range(-9, 3)]
++                    result.set(f'相対回折強度：{min(values):.2f}〜{max(values):.2f}%\n薄い帯状障害物を1 nm〜100 mの12寸法で試算。')
++            except (ValueError, OverflowError):
++                result.set('幅と波長は正の有限値、観測角は0〜90°を入力してください。')
++
++        mode.trace_add('write', preview)
++        for key, _, _ in self.DIFFRACTION_FIELDS:
++            fields[key].trace_add('write', preview)
++        preview()
++
++        def save():
++            try:
++                for key,label,default,lo,hi in self.WAVE_DETAILS:
++                    if key == 'diffraction' and mode.get() != DIFFRACTION_MODES[0]:
++                        continue
++                    v = Decimal(fields[key].get())
++                    if not v.is_finite() or v < lo or (hi is not None and v > hi):
++                        raise ValueError(label)
++                if mode.get() in DIFFRACTION_MODES[1:3]:
++                    width = float(fields['obstacle_width'].get()) if mode.get() == DIFFRACTION_MODES[1] else 1
++                    strip_diffraction(width, float(fields['diffraction_wavelength'].get()), float(fields['diffraction_angle'].get()))
++            except (InvalidOperation, ValueError):
++                messagebox.showerror('入力エラー','設定範囲内の有限数を入力してください。',parent=form)
++                return
++            next_details = self.normalize_wave_details({
++                **self.wave_details,
++                **{k: v.get() for k, v in fields.items()},
++                'diffraction_mode': mode.get(),
++                'wide_diffraction_preset_v1': True,
++                'auto_diffraction_v1': True,
++            })
++            try:
++                self.write_wave_details(next_details)
++            except OSError as exc:
++                messagebox.showerror('保存エラー',str(exc),parent=form)
++                return
++            self.wave_saved = True
++            self.wave_details = next_details
++            self.body_settings['wave_details'] = dict(next_details)
++            refresh = getattr(self, '_refresh_propagation', None)
++            if refresh:
++                refresh()
++            result.set('保存済み')
++        ttk.Button(form,text='保存',command=save).grid(row=12,column=0,pady=3)
++        def reset():
++            for key, _, default in definitions + list(self.DIFFRACTION_FIELDS):
++                fields[key].set(default)
++            mode.set(WIDE_DIFFRACTION_PRESET['diffraction_mode'])
++        ttk.Button(form,text='初期値',command=reset).grid(row=12,column=1,pady=3)
++
++        def sync_wave_fields():
++            for key, field in fields.items():
++                field.set(self.wave_details[key])
++            mode.set(self.wave_details['diffraction_mode'])
++            preview()
++        self._sync_wave_fields = sync_wave_fields
++
++    @classmethod
++    def cloud_wave_row(cls, values):
++        if not isinstance(values, dict) or values.get('diffraction_mode') not in DIFFRACTION_MODES:
++            raise ValueError('回折方式が不正です')
++        row = {'diffraction_mode': values['diffraction_mode']}
++        for key, label, _, lo, hi in cls.WAVE_DETAILS + tuple(
++            (k, label, default, 0, 90 if k == 'diffraction_angle' else None)
++            for k, label, default in cls.DIFFRACTION_FIELDS
++        ):
++            try:
++                value = float(values[key])
++            except (KeyError, TypeError, ValueError, OverflowError):
++                raise ValueError(label + 'の同期値が不正です') from None
++            if (isinstance(values[key], bool) or not math.isfinite(value) or value < lo
++                    or (hi is not None and value > hi)
++                    or (key in ('obstacle_width','diffraction_wavelength') and value == 0)):
++                raise ValueError(label + 'の同期値が不正です')
++            row[key] = value
++        return row
++
++    def apply_cloud_wave(self, settings, row):
++        details = dict(self.wave_details)
++        if settings is not None:
++            details['propagation'] = normalize_propagation(settings)
++        changed = row is not None and row != self.cloud_wave_row(details)
++        if changed:
++            details.update({key: str(value) for key, value in row.items()})
++        if details != self.wave_details:
++            self.write_wave_details(details)
++            self.wave_details = details
++            self.body_settings['wave_details'] = dict(details)
++            if changed:
++                self._sync_wave_fields()
++            self._sync_propagation_controls()
++        self.wave_saved = row is not None
++
++    def build_propagation_controls(self, parent):
++        controls = ttk.Frame(parent)
++        controls.pack(fill='x')
++        settings = self.wave_details['propagation']
++        flags = {key: tk.BooleanVar(value=settings[key]) for key, _ in PROPAGATION_FLAGS}
++        for i, (key, label) in enumerate(PROPAGATION_FLAGS):
++            ttk.Checkbutton(controls, text='空間伝搬を有効' if key == 'enabled' else label, variable=flags[key]).grid(row=i, column=0, columnspan=2, sticky='w')
++        counts = {}
++        for row, (key, label, maximum) in enumerate((('layers','層数',8),('bounces','最大反射回数',MAX_PROPAGATION_BOUNCES)), len(PROPAGATION_FLAGS)):
++            ttk.Label(controls, text=label).grid(row=row, column=0, sticky='w')
++            counts[key] = tk.StringVar(value=str(settings[key]))
++            ttk.Combobox(controls, textvariable=counts[key], values=tuple(range(1, maximum+1)),
++                         state='readonly', width=4).grid(row=row, column=1, sticky='w')
++        for row, (key, label, choices) in enumerate((
++            ('frequency_hz','仮想周波数 Hz',(10000,100000,1000000,10000000,100000000,1000000000,10000000000)),
++            ('distance_km','距離 km',(1,10,100,500,1000,2000,5000,10000,20000,40000)),
++        ), len(PROPAGATION_FLAGS)+2):
++            ttk.Label(controls, text=label).grid(row=row,column=0,sticky='w')
++            counts[key] = tk.StringVar(value=str(settings[key]))
++            ttk.Combobox(controls,textvariable=counts[key],values=choices,state='readonly',width=11).grid(row=row,column=1,sticky='w')
++        self.build_wave_details(parent)
++        canvas = tk.Canvas(parent, width=122, height=106, background='#f3f6f9', highlightthickness=0)
++        canvas.pack(pady=(3, 0))
++        summary = tk.StringVar()
++        ttk.Label(parent, textvariable=summary, wraplength=146).pack(fill='x', pady=2)
++        pending = None
++        updating = False
++        def render():
++            settings = self.wave_details['propagation']
++            canvas.delete('all')
++            cx, cy, radius = 58, 53, 43
++            canvas.create_oval(cx-radius, cy-radius, cx+radius, cy+radius, outline='#9aa8b7')
++            canvas.create_text(cx+radius+9, cy, text='0°', fill='#233044')
++            if not settings['enabled']:
++                summary.set('空間伝搬 OFF')
++                return
++            t = float(self.common_rates['transmission']) / 100
++            r = float(self.common_rates['reflection']) / 100
++            power = propagation_bins(settings, self.wave_details, t, r)
++            scale = max(power, default=0)
++            if self.body_enabled.get() and scale:
++                for i, value in enumerate(power):
++                    if value <= 0:
++                        continue
++                    angle = math.radians(i*10)
++                    distance = radius * math.sqrt(value / scale)
++                    canvas.create_line(cx, cy, cx+distance*math.cos(angle), cy-distance*math.sin(angle), fill='#0a6880', width=2)
++            total = sum(power) if self.body_enabled.get() else 0
++            maximum = power.index(scale)
++            peak = f'｜最大 {maximum*10}°・{scale:.2%}' if total else ''
++            summary.set(f'仮想到達率 {total*100:.3e}%{peak}｜伝搬損失 {-10*math.log10(max(long_range_gain(settings),1e-300)):.1f} dB')
