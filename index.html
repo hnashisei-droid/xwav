@@ -19,12 +19,12 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
 #groupTabs{display:none;gap:5px;margin-bottom:6px}
 #groupTabs button,.view-tabs button{flex:1}
 #groupTabs button[aria-pressed=true],.view-tabs button[aria-pressed=true]{background:#22354c;color:white}
-#groups{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));align-items:start}
+#groups{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));align-items:start}
 #groups .items{flex:none;max-height:42vh}
 #groups .group-rates label{font-size:12px}
 #propagationTop{flex:none;max-height:55vh;overflow:auto;margin-bottom:7px}
 #propagationTop h2{margin:6px 0 4px}
-#propagationGrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;align-items:start}
+#propagationGrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;align-items:start}
 #propagationGrid>.panel{padding:6px}
 #propagationGrid .rates{display:grid;grid-template-columns:minmax(0,1fr)}
 #propagationGrid .rates label{display:flex;align-items:center;gap:5px}
@@ -41,7 +41,7 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
   #groups>.panel:not(.selected-group){display:flex}
 }
 @media(max-width:720px){
-  #groupTabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  #groupTabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
   #groups{grid-template-columns:minmax(0,1fr)}
   #groups>.panel:not(.selected-group){display:none}
   #groups .group-rates{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
@@ -64,7 +64,7 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
 .pc-update{display:grid;justify-items:end;gap:2px}
 #remoteStatus{max-width:14em;text-align:right;overflow-wrap:anywhere}
 
-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="207">v207</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
+</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="208">v208</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期とPC版更新">
   <div id="cloudPanel">
     <h2>クラウド同期 <span id="syncStatus" role="status">未接続</span></h2>
@@ -83,12 +83,12 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
   <button id="freqTab" aria-pressed="true">周波数・波形設定</button>
   <button id="matTab" aria-pressed="false">透過設定</button>
 </nav>
-<section id='freq' class='panel'><p>BIT指数：0（固定） <label><input id='resonanceEnabled' type='checkbox'> 仮想共鳴</label> <span id='resonanceSummary' aria-live='polite'></span></p><p id='linkedRates'></p><div id='freqLists' class='groups'></div></section><section id='mat' hidden><div id="groupTabs" aria-label="物質グループ"><button type="button" aria-pressed="true">G1 人体</button><button type="button" aria-pressed="false">G2 生物</button><button type="button" aria-pressed="false">G3 物質</button><button type="button" aria-pressed="false">G4 量子</button><button type="button" aria-pressed="false">G5 水分子</button><button type="button" aria-pressed="false">G6 金属原子</button></div><section id="propagationTop" aria-labelledby="propagationTitle">
+<section id='freq' class='panel'><p>BIT指数：0（固定） <label><input id='resonanceEnabled' type='checkbox'> 仮想共鳴</label> <span id='resonanceSummary' aria-live='polite'></span></p><p id='linkedRates'></p><div id='freqLists' class='groups'></div></section><section id='mat' hidden><div id="groupTabs" aria-label="物質グループ"><button type="button" aria-pressed="true">G1 人体</button><button type="button" aria-pressed="false">G2 生物</button><button type="button" aria-pressed="false">G3 物質</button><button type="button" aria-pressed="false">G4 量子</button><button type="button" aria-pressed="false">G5 水分子</button><button type="button" aria-pressed="false">G6 金属原子</button><button type="button" aria-pressed="false">G7 大気・気体</button></div><section id="propagationTop" aria-labelledby="propagationTitle">
   <h2 id="propagationTitle">空間伝搬・波の詳細設定</h2>
   <div id="propagationGrid"></div>
 </section><div class="toolbar"><input id="q" placeholder="全グループを検索"><button id="clear">クリア</button><span id="count"></span><button id="export">設定JSON保存</button></div><div id="groups" class="groups"></div><p><small>透過・吸収・反射は仮想モデルの設定です。</small></p><p id="status" role="status"></p></section></main><script>
 const $=id=>document.getElementById(id);
-const names=['G1：人体・一般生物','G2：害虫・微生物等','G3：世界の物質','G4：最小構成単位・量子','G5：水分子','G6：金属原子'];
+const names=['G1：人体・一般生物','G2：害虫・微生物等','G3：世界の物質','G4：最小構成単位・量子','G5：水分子','G6：金属原子','G7：大気・気体（水蒸気を除く）'];
 const lists=[],counts=[];
 const defaultRate=()=>[100,0];
 let enabled=names.map(()=>true),catalog=[],rates=names.map(defaultRate);

@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 207
+APP_VERSION = 208
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'  # 元アプリのデータは変更しない
@@ -11376,7 +11376,7 @@ def propagation_bins(settings, details, transmission, reflection):
     return power, angles
 
 
-MATERIAL_GROUP_LABELS = ('G1 人体・生物', 'G2 微生物等', 'G3 物質', 'G4 量子', 'G5 水分子', 'G6 金属原子')
+MATERIAL_GROUP_LABELS = ('G1 人体・生物', 'G2 微生物等', 'G3 物質', 'G4 量子', 'G5 水分子', 'G6 金属原子', 'G7 大気・気体')
 
 
 class MaterialGroupPanel(ttk.Frame):
@@ -12897,7 +12897,8 @@ class DualApp(tk.Tk):
             finally:
                 seen=None
         catalogs.append({'水': ['水分子（H₂O）']})
-        catalogs.append({'実用金属': ['鉄原子（Fe）', 'アルミニウム原子（Al）', '銅原子（Cu）', '亜鉛原子（Zn）', 'チタン原子（Ti）', 'ニッケル原子（Ni）', 'クロム原子（Cr）', 'コバルト原子（Co）', 'マンガン原子（Mn）', 'スズ原子（Sn）', '鉛原子（Pb）', 'マグネシウム原子（Mg）'], '貴金属': ['金原子（Au）', '銀原子（Ag）', '白金原子（Pt）', 'パラジウム原子（Pd）', 'ロジウム原子（Rh）', 'イリジウム原子（Ir）', 'ルテニウム原子（Ru）', 'オスミウム原子（Os）'], 'その他の金属': ['リチウム原子（Li）', 'ナトリウム原子（Na）', 'カリウム原子（K）', 'カルシウム原子（Ca）', 'タングステン原子（W）', 'モリブデン原子（Mo）', 'バナジウム原子（V）', '水銀原子（Hg）', 'ビスマス原子（Bi）', 'ガリウム原子（Ga）']})
+        catalogs.append({'実用金属': ['鉄原子（Fe）', 'アルミニウム原子（Al）', '銅原子（Cu）', '亜鉛原子（Zn）', 'チタン原子（Ti）', 'ニッケル原子（Ni）', 'クロム原子（Cr）', 'コバルト原子（Co）', 'マンガン原子（Mn）', 'スズ原子（Sn）', '鉛原子（Pb）', 'マグネシウム原子（Mg）'], '貴金属': ['金原子（Au）', '銀原子（Ag）', '白金原子（Pt）', 'パラジウム原子（Pd）', 'ロジウム原子（Rh）', 'イリジウム原子（Ir）', 'ルテニウム原子（Ru）', 'オスミウム原子（Os）'], 'その他の金属': ['リチウム原子（Li）', 'ナトリウム原子（Na）', 'カリウム原子（K）', 'カルシウム原子（Ca）', 'タングステン原子（W）', 'モリブデン原子（Mo）', 'バナジウム原子（V）', '水銀原子（Hg）', 'ビスマス原子（Bi）', 'ガリウム原子（Ga）'], '電子・産業用金属': ['インジウム原子（In）', 'タンタル原子（Ta）', 'ニオブ原子（Nb）', 'ジルコニウム原子（Zr）', 'ハフニウム原子（Hf）'], '希土類金属': ['ネオジム原子（Nd）', 'ランタン原子（La）', 'セリウム原子（Ce）', 'イットリウム原子（Y）', 'ジスプロシウム原子（Dy）']})
+        catalogs.append({'主要成分': ['窒素分子（N₂）', '酸素分子（O₂）', 'アルゴン原子（Ar）', '二酸化炭素分子（CO₂）'], '微量の希ガス': ['ネオン原子（Ne）', 'ヘリウム原子（He）', 'クリプトン原子（Kr）', 'キセノン原子（Xe）'], 'その他の微量成分': ['メタン分子（CH₄）', '水素分子（H₂）', 'オゾン分子（O₃）', '一酸化二窒素分子（N₂O）']})
         prior=old.get('material_groups',[]) if old.get('world_catalog_v2') else []
         for i,catalog in enumerate(catalogs):
             names=[n for items in catalog.values() for n in items]
