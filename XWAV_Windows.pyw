@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 198
+APP_VERSION = 199
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'  # 元アプリのデータは変更しない
@@ -11457,8 +11457,12 @@ class MaterialGroupPanel(ttk.Frame):
                 self.write_wave_details(self.wave_details)
             except OSError as exc:
                 self._wave_detail_save_error = str(exc)
-        ttk.Checkbutton(parent,text=f'G{self.index+1} 全体を有効',variable=self.body_enabled,command=self.apply_body).pack(anchor='w',pady=1)
-        ratebar=ttk.Frame(parent); ratebar.pack(fill='x')
+        rate_panel = ttk.LabelFrame(parent, text='グループの透過設定', padding=6)
+        rate_panel.pack(fill='x', pady=(0, 4))
+        ttk.Checkbutton(rate_panel, text=f'G{self.index+1} を有効', variable=self.body_enabled,
+                        command=self.apply_body).pack(anchor='w', pady=(0, 4))
+        ratebar = ttk.Frame(rate_panel)
+        ratebar.pack(fill='x')
         self.edit_rates={k:tk.StringVar(value=self.common_rates[k]) for k in ('transmission','absorption','reflection')}
         for j,(k,label) in enumerate(zip(self.edit_rates,('透過%','吸収%','反射%'))):
             ttk.Label(ratebar,text=label).grid(row=0,column=j)
@@ -11470,9 +11474,9 @@ class MaterialGroupPanel(ttk.Frame):
         self.propagation_status = tk.StringVar()
         ttk.Button(propagation_bar, textvariable=self.propagation_status,
                    command=self.toggle_propagation).pack(side='left', fill='x', expand=True)
-        ttk.Button(propagation_bar, text='伝搬設定', command=self.open_propagation).pack(side='right')
+        ttk.Button(propagation_bar, text='伝搬設定', command=self.open_propagation).pack(side='left', padx=3)
+        ttk.Button(propagation_bar, text='波の詳細設定', command=self.open_wave_details).pack(side='left')
         self.refresh_propagation_button()
-        ttk.Button(parent,text='波の詳細設定',command=self.open_wave_details).pack(fill='x',pady=1)
 
         controls=ttk.Frame(parent); controls.pack(fill='x',pady=1)
         self.material_count=tk.StringVar()
@@ -11646,7 +11650,6 @@ class MaterialGroupPanel(ttk.Frame):
                 fields[key].set(default)
             mode.set(WIDE_DIFFRACTION_PRESET['diffraction_mode'])
         ttk.Button(win,text='初期値',command=reset).grid(row=11,column=1,pady=8)
-        ttk.Button(win, text='空間伝搬モード', command=self.open_propagation).grid(row=12, columnspan=2, sticky='ew', padx=8, pady=4)
 
     def refresh_propagation_button(self):
         enabled = self.wave_details['propagation']['enabled']
@@ -12300,7 +12303,8 @@ class DualApp(tk.Tk):
         if notes: self.band_memos.setdefault(self.memo_key(SOUND_BANDS[-1]),' / '.join(dict.fromkeys(notes)))
         tabs=ttk.Notebook(self); tabs.pack(fill='both',expand=True,padx=3,pady=3)
         frequency_tab=ttk.Frame(tabs); body_tab=ttk.Frame(tabs,padding=8)
-        tabs.add(body_tab,text='透過設定'); tabs.add(frequency_tab,text='周波数・波形設定'); tabs.select(frequency_tab)
+        tabs.add(frequency_tab, text='周波数・波形設定')
+        tabs.add(body_tab, text='透過設定')
         top=ttk.Frame(frequency_tab,padding=3); top.pack(fill='x')
         ttk.Label(top, text='BIT指数：0（固定）').pack(anchor='w')
         self.resonance_controls = ttk.Frame(top)
@@ -12327,7 +12331,6 @@ class DualApp(tk.Tk):
                 ttk.Button(sign_bar, text=f'{label}：{action}',
                            command=lambda s=sign, c=checked: self.groups[0].set_all_for_sign(s, c)).pack(side='left', padx=3)
         self.summary_var=tk.StringVar(); ttk.Label(shared,textvariable=self.summary_var).pack(anchor='w',pady=1)
-        ttk.Label(shared,text='完全連続の仮想登録').pack(anchor='w')
         ttk.Label(shared,text='↑↓ 移動 / Space・1 正 / 2 負').pack(anchor='w')
         left=ttk.LabelFrame(shared,text='基本帯域｜メモはF2',padding=4)
         left.pack(fill='both',expand=True)
@@ -12962,22 +12965,25 @@ class DualApp(tk.Tk):
         self.material_group_states=saved
         self.material_panels=[]
         self._body_job=None
-        toolbar=ttk.Frame(parent); toolbar.grid(row=0,column=0,columnspan=4,sticky='ew')
-        for i,label in enumerate(('G1（人体・一般生物）','G2（害虫・微生物等）','G3（世界の物質）','G4（最小構成単位・量子）')):
-            parent.columnconfigure(i,weight=1,uniform='groups')
-            box=ttk.LabelFrame(parent,text=label,padding=2)
-            box.grid(row=1,column=i,sticky='nsew',padx=1,pady=1)
-            panel=MaterialGroupPanel(box,self,i,saved[i])
+        searchbar = ttk.Frame(parent)
+        searchbar.pack(fill='x', pady=(0, 4))
+        ttk.Label(searchbar, text='全グループを検索').pack(side='left', padx=(0, 4))
+        self.material_search = tk.StringVar()
+        ttk.Entry(searchbar, textvariable=self.material_search, width=16).pack(side='left', fill='x', expand=True)
+        ttk.Button(searchbar, text='クリア', command=lambda: self.material_search.set('')).pack(side='left', padx=(4, 0))
+        self.material_search.trace_add('write', self.auto_catalog_search_changed)
+
+        collection_bar = ttk.Frame(parent)
+        collection_bar.pack(side='bottom', fill='x', pady=(4, 0))
+        group_tabs = ttk.Notebook(parent)
+        group_tabs.pack(fill='both', expand=True)
+        for i, label in enumerate(('G1 人体・生物', 'G2 微生物等', 'G3 物質', 'G4 量子')):
+            box = ttk.Frame(group_tabs, padding=5)
+            group_tabs.add(box, text=label)
+            panel = MaterialGroupPanel(box, self, i, saved[i])
             self.material_panels.append(panel)
-            panel.pack(fill='both',expand=True)
-        searchbar=ttk.Frame(toolbar); searchbar.pack(side='right',fill='x',expand=True,padx=4)
-        ttk.Label(searchbar,text='検索').pack(side='left')
-        self.material_search=tk.StringVar()
-        ttk.Entry(searchbar,textvariable=self.material_search,width=20).pack(side='left',fill='x',expand=True)
-        ttk.Button(searchbar,text='クリア',command=lambda:self.material_search.set('')).pack(side='left')
-        self.material_search.trace_add('write',self.auto_catalog_search_changed)
-        self.auto_catalog_setup(toolbar)
-        parent.rowconfigure(1,weight=1)
+            panel.pack(fill='both', expand=True)
+        self.auto_catalog_setup(collection_bar)
 
     def auto_catalog_setup(self, toolbar):
         import sqlite3, queue
@@ -13097,464 +13103,30 @@ class DualApp(tk.Tk):
         self.auto_session_counts=[0]*4
         self.auto_group_status=tk.StringVar(value='今回追加 G1:0 G2:0 G3:0 G4:0')
         self.auto_job=None
-        bar=ttk.Frame(toolbar); bar.pack(side='left')
-        ttk.Checkbutton(bar,text='自動収集',variable=self.auto_enabled,command=self.auto_catalog_tick).pack(anchor='w')
-        ttk.Label(bar,textvariable=self.auto_status).pack(anchor='w')
-        self.maintenance_progress=tk.StringVar(value='分類整理：待機')
-        self.folder_progress=tk.StringVar(value='フォルダ統合：待機')
-        ttk.Label(bar,textvariable=self.maintenance_progress).pack(anchor='w')
-        ttk.Label(bar,textvariable=self.folder_progress).pack(anchor='w')
-        ttk.Label(bar,text='最大同時収集数').pack(anchor='w')
-        ttk.Spinbox(bar,from_=1,to=10,width=4,textvariable=self.auto_parallel,command=self.auto_catalog_tick).pack(anchor='w')
-        ttk.Button(bar,text='休止・除外一覧',command=self.auto_catalog_health_dialog).pack(anchor='w')
-        ttk.Label(bar,textvariable=self.auto_group_status).pack(anchor='w')
-        ttk.Button(bar,text='G2登録状況（吸血生物・黒カビ・虫歯菌）',command=self.blood_catalog_dialog).pack(anchor='w')
-        ttk.Button(bar,text='取得診断',command=self.auto_catalog_metrics_dialog).pack(anchor='w')
-        ttk.Button(bar,text='分野別収集状況',command=self.auto_catalog_stats_dialog).pack(anchor='w')
-        self.auto_enabled.trace_add('write',self.auto_catalog_save_preferences)
-        self.auto_parallel.trace_add('write',self.auto_catalog_save_preferences)
-        ttk.Button(bar,text='分類整理',command=lambda:self.catalog_maintenance(True)).pack(anchor='w')
-        ttk.Button(bar,text='分類点検',command=self.catalog_audit).pack(anchor='w')
-        ttk.Button(bar,text='一括自動統合',command=lambda:self.catalog_merge_dialog(True)).pack(anchor='w')
-        ttk.Button(bar,text='選択統合',command=self.catalog_merge_dialog).pack(anchor='w')
-        ttk.Button(bar,text='フォルダ統合',command=self.catalog_folder_dialog).pack(anchor='w')
-        ttk.Button(bar,text='フォルダ自動統合',command=lambda:self.catalog_auto_folders(True)).pack(anchor='w')
-        ttk.Button(bar,text='分類復元',command=self.catalog_restore_dialog).pack(anchor='w')
-        self.after(120000,self.catalog_maintenance)
-        self.after(500,self.auto_catalog_poll)
-        self.after(1500,self.auto_catalog_tick)
-        self.after(self.auto_refresh_ms,self.auto_catalog_periodic_refresh)
+        ttk.Checkbutton(toolbar, text='自動収集', variable=self.auto_enabled,
+                        command=self.auto_catalog_tick).pack(side='left')
+        ttk.Button(toolbar, text='収集設定', command=self.open_collection_settings).pack(side='left', padx=4)
+        ttk.Label(toolbar, textvariable=self.auto_status, width=34).pack(side='left', fill='x', expand=True)
+        self.auto_enabled.trace_add('write', self.auto_catalog_save_preferences)
+        self.auto_parallel.trace_add('write', self.auto_catalog_save_preferences)
+        self.after(500, self.auto_catalog_poll)
+        self.after(1500, self.auto_catalog_tick)
+        self.after(self.auto_refresh_ms, self.auto_catalog_periodic_refresh)
 
-    @staticmethod
-    def catalog_safe_folder_pairs(folders):
-        import unicodedata
-        seen={}; pairs=[]
-        for name in folders:
-            key=''.join(unicodedata.normalize('NFKC',c) if '\uff01'<=c<='\uff5e' or c=='\u3000' else c for c in name).strip()
-            if not key or key=='未分類': continue
-            if key in seen and seen[key]!=name: pairs.append((name,seen[key]))
-            else: seen[key]=name
-        return pairs
-
-    def catalog_auto_folders(self, manual=False):
-        plans=[(i,self.catalog_safe_folder_pairs(p.folders)) for i,p in enumerate(self.material_panels)]
-        self.catalog_folder_async(plans, manual, confirm=manual)
-
-    def catalog_folder_async(self, plans, manual=False, confirm=False):
-        import threading, queue
-        if getattr(self,'_maintenance_busy',False) or getattr(self,'_folder_busy',False):
-            if manual: messagebox.showinfo('統合','整理・統合処理中です。完了後に再試行してください。',parent=self)
-            return
-        plans=[(i,dict(pairs)) for i,pairs in plans if pairs]
-        count=sum(len(m) for i,m in plans)
-        if not count:
-            self.folder_progress.set('フォルダ統合：対象なし')
-            return
-        if confirm and not messagebox.askyesno('フォルダ自動統合',f'{count}件を統合しますか？',parent=self): return
-        self._folder_busy=True
-        self.folder_progress.set(f'フォルダ統合：0/{count} (0%) 点検中')
-        snapshots=[(i,m,dict(self.material_panels[i].folder_map),list(self.material_panels[i].folders)) for i,m in plans]
-        q=queue.Queue()
-        def worker():
-            try:
-                result=[]; done=0
-                for i,m,mapping,folders in snapshots:
-                    if not all(a in folders and b in folders and a!=b and b not in m for a,b in m.items()):
-                        raise ValueError('統合候補が無効です')
-                    result.append((i,m,mapping,{n:m.get(f,f) for n,f in mapping.items()},folders))
-                    done+=len(m); q.put(('progress',done))
-                q.put(('done',result))
-            except Exception as exc: q.put(('error',str(exc)))
-        def poll():
-            try: kind,value=q.get_nowait()
-            except queue.Empty:
-                self.after(50,poll); return
-            if kind=='progress':
-                self.folder_progress.set(f'フォルダ統合：点検 {value}/{count} ({100*value//count}%)')
-                self.after(1,poll); return
-            try:
-                if kind=='error': raise ValueError(value)
-                for i,m,old,new,folders in value:
-                    p=self.material_panels[i]
-                    if not all(f in p.folders for f in list(m)+list(m.values())):
-                        raise ValueError('分類変更を検出しました。再試行してください。')
-                self.folder_progress.set(f'フォルダ統合：点検完了 / 保存中')
-                self.catalog_folder_backup()
-                for i,m,old,new,folders in value:
-                    p=self.material_panels[i]
-                    # Reconcile against live data, including newly collected entries.
-                    p.folder_map={n:new[n] if n in old and old[n]==f else m.get(f,f) for n,f in p.folder_map.items()}
-                    p.folder_aliases={k:m.get(v,v) for k,v in p.folder_aliases.items() if k not in m and k not in m.values()}
-                    p.folder_aliases.update(m)
-                    p.folders[:]=[f for f in p.folders if f not in m]
-                    p.closed_folders.difference_update(m)
-                    p.filter_materials(self.material_search.get()); p.apply_body()
-                self.persist()
-                self.folder_progress.set(f'フォルダ統合：完了 {count}/{count} (100%) / 統合 {count}件')
-            except Exception as exc:
-                self.folder_progress.set('フォルダ統合：失敗 / '+str(exc)[:100])
-            finally: self._folder_busy=False
-        threading.Thread(target=worker,daemon=True).start()
-        self.after(50,poll)
-
-    def catalog_folder_dialog(self):
-        win=tk.Toplevel(self); win.title('分類フォルダ統合'); win.geometry('650x250')
-        group=tk.StringVar(value='G1'); source=tk.StringVar(); target=tk.StringVar()
-        ttk.Label(win,text='同じG内で移動元と統合先を選択（全項目を移動）').pack()
-        g=ttk.Combobox(win,textvariable=group,values=['G1','G2','G3','G4'],state='readonly'); g.pack(fill='x')
-        a=ttk.Combobox(win,textvariable=source,state='readonly'); a.pack(fill='x')
-        b=ttk.Combobox(win,textvariable=target,state='readonly'); b.pack(fill='x')
-        def refresh(event=None):
-            fs=sorted(set(self.material_panels[int(group.get()[1:])-1].folders)-{'未分類'})
-            a.configure(values=fs); b.configure(values=fs); source.set(''); target.set('')
-        def apply():
-            panel=self.material_panels[int(group.get()[1:])-1]; old=source.get(); new=target.get()
-            if old==new or old not in panel.folders or new not in panel.folders or '未分類' in (old,new): return
-            if not messagebox.askyesno('統合',f'{old} → {new}',parent=win): return
-            self.catalog_folder_async([(int(group.get()[1:])-1,[(old,new)])],True)
-            win.destroy()
-        g.bind('<<ComboboxSelected>>',refresh); refresh()
-        ttk.Button(win,text='選択フォルダを統合',command=apply).pack()
-
-    def catalog_folder_backup(self):
-        import shutil,time
-        self.persist()
-        backup=self.path.with_name(self.path.name+'.before分類-'+str(time.time_ns())+'.bak')
-        shutil.copy2(self.path,backup)
-        return backup
-
-    def catalog_restore_dialog(self):
-        from tkinter import filedialog
-        if getattr(self,'_maintenance_busy',False): return messagebox.showinfo('復元','分類整理完了後に再試行してください',parent=self)
-        path=filedialog.askopenfilename(parent=self,initialdir=str(self.path.parent),filetypes=[('分類バックアップ','*.bak')])
-        if not path: return
-        try:
-            groups=json.loads(Path(path).read_text(encoding='utf-8'))['body_settings']['material_groups']
-            if len(groups)!=4 or any(not isinstance(g.get('folder_map'),dict) for g in groups): raise ValueError('分類バックアップ形式が不正です')
-            if not messagebox.askyesno('分類復元','分類フォルダのみ復元します。新規収集項目・現在の設定値は維持します。',parent=self): return
-            self.catalog_folder_backup()
-            for panel,g in zip(self.material_panels,groups):
-                panel.folder_aliases=dict(g.get('folder_aliases',{}))
-                panel.folder_map={n:g['folder_map'].get(n,panel.folder_map.get(n,'未分類')) for n in panel.material_names}
-                panel.folders[:]=list(dict.fromkeys(['未分類']+list(panel.folder_map.values())))
-                panel.closed_folders.intersection_update(panel.folders)
-                panel.filter_materials(self.material_search.get()); panel.apply_body()
-            self.persist()
-            messagebox.showinfo('復元','分類フォルダ復元完了',parent=self)
-        except Exception as exc: messagebox.showerror('復元',str(exc),parent=self)
-
-    def catalog_audit(self):
-        import unicodedata
-        from collections import defaultdict
-        candidates=defaultdict(list)
-        for i,panel in enumerate(self.material_panels,1):
-            for name in panel.material_names:
-                key=unicodedata.normalize('NFKC',name).strip().casefold()
-                candidates[key].append((i,name))
-        duplicates=[rows for rows in candidates.values() if len(rows)>1]
-        folder_candidates=defaultdict(list)
-        for i,panel in enumerate(self.material_panels,1):
-            for name in panel.folders:
-                key=re.sub(r'[\s・_\-]+','',unicodedata.normalize('NFKC',name).casefold())
-                folder_candidates[(i,key)].append(name)
-        similar=[(i,sorted(set(names))) for (i,key),names in folder_candidates.items() if len(set(names))>1]
-        win=tk.Toplevel(self); win.title('分類点検（変更なし）'); win.geometry('650x450')
-        ttk.Label(win,text=f'表記重複候補 {len(duplicates):,}組（自動統合しません）').pack(anchor='w')
-        frame=ttk.Frame(win); frame.pack(fill='both',expand=True)
-        view=tk.Text(frame,wrap='word'); scroll=ttk.Scrollbar(frame,command=view.yview)
-        view.configure(yscrollcommand=scroll.set); scroll.pack(side='right',fill='y'); view.pack(fill='both',expand=True)
-        view.insert('end','\n'.join(' / '.join(f'G{i}: {n}' for i,n in rows) for rows in duplicates[:500]) or '候補なし')
-        if len(duplicates)>500: view.insert('end','\n先頭500組のみ表示')
-        view.insert('end','\n\n類似フォルダ候補 '+str(len(similar))+'組（統合なし）\n'+'\n'.join(f'G{i}: '+ ' / '.join(names) for i,names in similar[:500]))
-        view.configure(state='disabled')
-
-    @staticmethod
-    def catalog_merge_candidates(snapshot):
-        import unicodedata
-        rows=[]
-        for i,(names,mapping,folders,order) in enumerate(snapshot):
-            groups={}
-            for n in names:
-                # Preserve case and chemical notation; only width/space variants.
-                key=(unicodedata.normalize('NFC', ''.join(unicodedata.normalize('NFKC',c) if '\uff01'<=c<='\uff5e' or c=='\u3000' else c for c in n)).strip(),mapping.get(n,'未分類'))
-                groups.setdefault(key,[]).append(n)
-            for items in groups.values():
-                items=list(dict.fromkeys(items))
-                if len(items)>1: rows.append((i,items[0],tuple(items[1:])))
-        return rows
-
-    def catalog_merge_dialog(self, automatic=False):
-        rows=self.catalog_merge_candidates(self.catalog_snapshot())
-        if not rows:
-            if automatic: messagebox.showinfo('統合','安全な統合候補なし',parent=self)
-            else: messagebox.showinfo('統合','同一G・同一分類の表記違い候補なし',parent=self)
-            return
-        if automatic:
-            if messagebox.askyesno('一括自動統合',f'{len(rows)}組を統合しますか？',parent=self): self.catalog_merge_commit(rows)
-            return
-        win=tk.Toplevel(self); win.title('選択統合'); win.geometry('700x450')
-        ttk.Label(win,text='残す名称 ← 統合する名称（複数選択可）').pack(anchor='w')
-        lb=tk.Listbox(win,selectmode='extended'); lb.pack(fill='both',expand=True)
-        for i,keep,others in rows: lb.insert('end',f'G{i+1}: {keep} ← '+ ' / '.join(others))
-        def apply():
-            chosen=[rows[j] for j in lb.curselection()]
-            if chosen and messagebox.askyesno('統合',f'{len(chosen)}組を統合しますか？',parent=win):
-                self.catalog_merge_commit(chosen); win.destroy()
-        ttk.Button(win,text='選択した候補を統合',command=apply).pack()
-
-    def catalog_merge_commit(self, rows):
-        import shutil,time
-        if getattr(self,'_maintenance_busy',False):
-            self.auto_status.set('分類整理中：統合は再試行してください'); return
-        valid=set(self.catalog_merge_candidates(self.catalog_snapshot()))
-        rows=[r for r in rows if r in valid]
-        if not rows: return
-        self.persist()
-        backup=self.path.with_name(self.path.name+'.before統合-'+str(time.time_ns())+'.bak')
-        shutil.copy2(self.path,backup)
-        changed=set()
-        for i,keep,others in rows:
-            panel=self.material_panels[i]; changed.add(i)
-            for n in others: panel.merge_aliases[n]=keep
-            for a,b in list(panel.merge_aliases.items()):
-                if b in others: panel.merge_aliases[a]=keep
-        for i in changed:
-            panel=self.material_panels[i]; removed=set(panel.merge_aliases)
-            panel.material_names[:]=[n for n in panel.material_names if n not in removed]
-            panel.material_registration[:]=[n for n in panel.material_registration if n not in removed]
-            for n in removed: panel.folder_map.pop(n,None); panel.material_data.pop(n,None)
-            panel.filter_materials(self.material_search.get()); panel.apply_body()
-        self.auto_status.set(f'統合完了：{len(rows)}組')
-
-    def catalog_db_optimize(self):
-        import threading, sqlite3
-        if getattr(self,'_db_optimize_running',False): return
-        self._db_optimize_running=True
-        path=self.auto_db
-        def worker():
-            try:
-                with sqlite3.connect(path,timeout=1) as db:
-                    db.execute('PRAGMA optimize')
-            except sqlite3.Error:
-                pass
-            finally:
-                self._db_optimize_running=False
-        threading.Thread(target=worker,daemon=True).start()
-
-    @staticmethod
-    def catalog_plan(snapshot, progress=None):
-        plans=[]
-        for i,(original,mapping0,folders0,order0) in enumerate(snapshot):
-            names=list(dict.fromkeys(original))
-            mapping={n:mapping0.get(n,'未分類') for n in names}
-            used=set(mapping.values())
-            folders=list(dict.fromkeys(f for f in folders0 if f in used))
-            known=set(folders)
-            folders.extend(f for f in dict.fromkeys(mapping.values()) if f not in known)
-            order=list(dict.fromkeys(n for n in order0 if n in mapping))
-            registered=set(order)
-            order.extend(n for n in names if n not in registered)
-            if (names,mapping,folders,order)!=(original,mapping0,folders0,order0):
-                plans.append((i,names,mapping,folders,order))
-            if progress: progress(sum(len(x[0]) for x in snapshot[:i+1]),sum(len(x[0]) for x in snapshot))
-        return plans
-
-    def catalog_snapshot(self):
-        return [(list(p.material_names),dict(p.folder_map),list(p.folders),list(p.material_registration)) for p in self.material_panels]
-
-    def catalog_maintenance(self, manual=False):
-        import threading, queue
-        if manual is False: self.after(86400000,self.catalog_maintenance)
-        if getattr(self,'_maintenance_busy',False) or getattr(self,'_folder_busy',False): return
-        self._maintenance_busy=True
-        snapshot=self.catalog_snapshot()
-        results=queue.Queue()
-        total=sum(len(x[0]) for x in snapshot)
-        self.maintenance_progress.set(f"分類整理：0/{total:,} 件 (0%)")
-        def worker():
-            try: results.put((True,self.catalog_plan(snapshot,lambda n,t:results.put((None,(n,t))))))
-            except Exception as exc: results.put((False,str(exc)))
-        def poll():
-            try: ok,result=results.get_nowait()
-            except queue.Empty:
-                self.after(100,poll); return
-            if ok is None:
-                n,t=result; self.maintenance_progress.set(f"分類整理：{n:,}/{t:,} 件 ({100*n//max(t,1)}%) 点検")
-                self.after(1,poll); return
-            self._maintenance_busy=False
-            if not ok:
-                self.maintenance_progress.set("分類整理：失敗")
-                self.auto_status.set('分類整理失敗: '+result[:100]); return
-            current=self.catalog_snapshot()
-            if current!=snapshot:
-                # Only accept append-only collection changes; edits require a fresh plan.
-                append_only=all(c[0][:len(o[0])]==o[0] and c[3][:len(o[3])]==o[3]
-                    and all(c[1].get(n)==f for n,f in o[1].items())
-                    and c[2][:len(o[2])]==o[2] for o,c in zip(snapshot,current))
-                if not append_only:
-                    self.maintenance_progress.set('分類整理：編集差分検出・再試行待ち')
-                    self.after(1000,lambda:self.catalog_maintenance(True if manual else None))
-                    return
-                merged=[]
-                for i,names,mapping,folders,order in result:
-                    old,cur=snapshot[i],current[i]
-                    extra=cur[0][len(old[0]):]
-                    names=list(dict.fromkeys(names+extra))
-                    mapping.update({n:cur[1].get(n,'未分類') for n in extra})
-                    folders=list(dict.fromkeys(folders+list(mapping.values())))
-                    order=list(dict.fromkeys(order+cur[3][len(old[3]):]))
-                    merged.append((i,names,mapping,folders,order))
-                result=merged
-            self.maintenance_progress.set("分類整理：点検完了・保存中")
-            self._maintenance_committing=True
-            try:
-                self.catalog_maintenance_commit(result,manual)
-            finally:
-                self._maintenance_committing=False
-            if not manual:
-                self.catalog_auto_folders()
-                self.catalog_merge_commit(self.catalog_merge_candidates(self.catalog_snapshot()))
-        threading.Thread(target=worker,daemon=True).start()
-        self.after(100,poll)
-
-    def catalog_maintenance_retry(self):
-        # Retry through the manual path without a modal dialog.
-        self.catalog_maintenance(None)
-
-    def catalog_maintenance_commit(self, result, manual):
-        import time, shutil
-        plans=[(self.material_panels[i],n,m,f,o) for i,n,m,f,o in result]
-        try:
-            if plans:
-                self.persist()
-                if not self.path.exists(): raise OSError('設定ファイルがありません')
-                backup=self.path.with_name(self.path.name+'.before整理-'+str(time.time_ns())+'.bak')
-                shutil.copy2(self.path,backup)
-                for panel,names,mapping,folders,order in plans:
-                    panel.material_names[:]=names
-                    panel.folder_map=mapping
-                    panel.folders[:]=folders
-                    panel.material_registration[:]=order
-                    panel.closed_folders.intersection_update(folders)
-                    panel.filter_materials(self.material_search.get())
-                    panel.apply_body()
-            self.catalog_db_optimize()
-            self.maintenance_progress.set(f'分類整理：完了 {sum(len(p.material_names) for p in self.material_panels):,}件 (100%) / 変更 {len(plans)} G')
-            self.auto_status.set('分類整理完了：変更 '+str(len(plans))+' グループ')
-            if manual:
-                summary='整理完了。変更 '+str(len(plans))+' グループ。収集は継続中でも実行できます。'
-                self.after_idle(lambda: messagebox.showinfo('分類整理',summary,parent=self))
-        except Exception as exc:
-            self.maintenance_progress.set('分類整理：失敗')
-            self.auto_status.set('分類整理失敗: '+str(exc)[:100])
-            if manual: messagebox.showerror('分類整理',str(exc),parent=self)
-
-    @staticmethod
-    def blood_catalog_counts(items):
-        import re
-        groups = [('マダニ・ヒメダニ', 'マダニ ヒメダニ'), ('その他ダニ', 'ダニ'), ('ノミ', 'ノミ'), ('トコジラミ', 'トコジラミ Cimicidae'), ('シラミバエ', 'シラミバエ Hippoboscidae'), ('魚類寄生ウオジラミ', 'ウオジラミ'), ('シラミ', 'シラミ Ancistropsyllidae Echinophthiriidae Enderleinellidae Haematopinidae Hoplopleuridae Hypsophthiridae Linognathidae Microthoraciidae Neolinognathidae Pedicinidae Pediculidae Polyplacidae Pthiridae Ratemiidae'), ('蚊', '蚊 Culicidae'), ('ブユ', 'ブユ Simuliidae'), ('ヌカカ', 'ヌカカ Ceratopogonidae'), ('アブ', 'アブ Tabanidae'), ('ツェツェバエ', 'ツェツェバエ Glossinidae'), ('クモバエ', 'クモバエ Nycteribiidae'), ('コウモリバエ', 'コウモリバエ Streblidae'), ('サシガメ', 'サシガメ'), ('ヒル', 'ヒル'), ('吸血性コウモリ', '吸血性コウモリ'), ('その他吸血候補', '吸血')]
-        counts={label:[set(),set(),set()] for label,_ in groups}
-        for name,folder in items:
-            if not folder.startswith(('事前登録・','自動収集・','吸血生物・')): continue
-            key=folder.split('（',1)[0]
-            label=next((label for label,words in groups if any(w in key for w in words.split())),None)
-            if label in (None,'その他吸血候補') and ('吸血' in key or '事前登録' in key):
-                label={'Ctenocephalides': 'ノミ', 'Pulex': 'ノミ', 'Xenopsylla': 'ノミ', 'Nosopsyllus': 'ノミ', 'Leptopsylla': 'ノミ', 'Tunga': 'ノミ', 'Echidnophaga': 'ノミ', 'Ceratophyllus': 'ノミ', 'Orchopeas': 'ノミ', 'Oropsylla': 'ノミ', 'Cediopsylla': 'ノミ', 'Spilopsyllus': 'ノミ', 'Archaeopsylla': 'ノミ', 'Chaetopsylla': 'ノミ', 'Hystrichopsylla': 'ノミ', 'Ctenophthalmus': 'ノミ', 'Megabothris': 'ノミ', 'Malaraeus': 'ノミ', 'Culicoides': 'ヌカカ', 'Simulium': 'ブユ', 'Prosimulium': 'ブユ', 'Tabanus': 'アブ', 'Chrysops': 'アブ', 'Haematopota': 'アブ', 'Hybomitra': 'アブ', 'Ixodes': 'マダニ・ヒメダニ', 'Amblyomma': 'マダニ・ヒメダニ', 'Haemaphysalis': 'マダニ・ヒメダニ', 'Rhipicephalus': 'マダニ・ヒメダニ', 'Dermacentor': 'マダニ・ヒメダニ', 'Hyalomma': 'マダニ・ヒメダニ', 'Argas': 'マダニ・ヒメダニ', 'Ornithodoros': 'マダニ・ヒメダニ', 'Aedes': '蚊', 'Culex': '蚊', 'Anopheles': '蚊', 'Culiseta': '蚊', 'Mansonia': '蚊', 'Cimex': 'トコジラミ', 'Pediculus': 'シラミ', 'Pthirus': 'シラミ', 'Dermanyssus': 'その他ダニ', 'Ornithonyssus': 'その他ダニ', 'Glossina': 'ツェツェバエ'}.get(name.split('・',1)[0].split(' ',1)[0],label)
-            if label is None: continue
-            base,sep,stage=name.rpartition('・')
-            is_stage=bool(sep and re.fullmatch(r'卵|幼虫|若虫|蛹|成虫|幼体|成体|第[0-9]+齢若虫',stage))
-            if is_stage: counts[label][1].add(name.casefold())
-            elif re.fullmatch(r'[A-Z][a-z]+(?: [a-z][a-z-]+){1,2}',name): counts[label][0].add(name.casefold())
-            else: counts[label][2].add(name.casefold())
-        return [(label,*(len(x) for x in sets)) for label,sets in counts.items()]
-
-    def blood_catalog_dialog(self):
-        win=tk.Toplevel(self); win.title('G2 登録状況'); win.geometry('780x650')
-        status=tk.StringVar(); ttk.Label(win,textvariable=status,wraplength=650).pack(anchor='w')
-        tree=ttk.Treeview(win,columns=('group','names','stages','other'),show='headings')
-        for c,label,w in zip(('group','names','stages','other'),('分類','学名件数','成長段階','その他項目'),(230,120,120,120)):
-            tree.heading(c,text=label); tree.column(c,width=w)
-        tree.pack(fill='both',expand=True)
-        def refresh():
-            panel=self.material_panels[1]
-            rows=self.blood_catalog_counts((n,panel.folder_map.get(n,'')) for n in panel.material_names)
-            tree.delete(*tree.get_children())
-            for row in rows: tree.insert('', 'end',values=row)
-            totals=[sum(r[i] for r in rows) for i in (1,2,3)]
-            related={label:set() for label in ('虫歯関連・既知菌種','虫歯関連・文献関連候補（菌種）','虫歯関連・菌株等候補','口腔細菌属由来・関連未確認','歯垢・バイオフィルム関連候補','黒カビ・関連真菌候補','黒色系代表種','虫歯関連候補','虫歯菌・歯周病菌（混合）','真菌関連成分','その他の口腔内細菌')}
-            import sqlite3, unicodedata
-            def key(n): return unicodedata.normalize('NFKC',n).strip().casefold()
-            active={key(n) for n in panel.material_names}
-            def classify(n,f):
-                k=key(n)
-                if k not in active: return
-                if k in CARIES_CORE: related['虫歯関連・既知菌種'].add(k)
-                if k in CARIES_ASSOCIATED: related['虫歯関連・文献関連候補（菌種）'].add(k)
-                if caries_taxon(k) in CARIES_ASSOCIATED and k != caries_taxon(k) and re.search(r'\b(strain|subsp\.?|ATCC|DSM|JCM|NCTC|CCUG|UA159|GS-5)\b', k, re.I):
-                    related['虫歯関連・菌株等候補'].add(k)
-                if '歯垢・バイオフィルム関連候補' in f: related['歯垢・バイオフィルム関連候補'].add(k)
-                if f.startswith('eHOMD') and re.search(r'\b(streptococcus|scardovia|bifidobacterium|lactobacillus|lacticaseibacillus|limosilactobacillus|actinomyces|schaalia|veillonella|rothia|neisseria|fusobacterium|prevotella|leptotrichia|selenomonas|corynebacterium)\b',k):
-                    related['歯垢・バイオフィルム関連候補'].add(k)
-                if '虫歯関連候補' in f and '属由来' not in f: related['虫歯関連候補'].add(k)
-                if '属由来' in f and '虫歯関連候補' in f: related['口腔細菌属由来・関連未確認'].add(k)
-                elif k in ('aspergillus niger', 'cladosporium cladosporioides', 'cladosporium herbarum', 'alternaria alternata', 'stachybotrys chartarum', 'hortaea werneckii', 'exophiala dermatitidis', 'aureobasidium pullulans'): related['黒色系代表種'].add(k)
-                elif f.startswith('自動収集・真菌・') or f=='黒カビ・真菌類': related['黒カビ・関連真菌候補'].add(k)
-                elif '虫歯関連候補' in f: pass
-                elif '虫歯菌・歯周病菌' in f: related['虫歯菌・歯周病菌（混合）'].add(k)
-                elif f.startswith('真菌'): related['真菌関連成分'].add(k)
-                elif f.startswith('eHOMD'): related['その他の口腔内細菌'].add(k)
-            for n in panel.material_names: classify(n,panel.folder_map.get(n,''))
-            db_error=''
-            try:
-                with sqlite3.connect(self.auto_db,timeout=0.2) as db:
-                    for n,f in db.execute("SELECT name,folder FROM entries WHERE grp=1 AND (source='eHOMD' OR source LIKE 'NCBI Oral %' OR source LIKE 'NCBI Fungi %' OR folder LIKE '自動収集・真菌・%')"):
-                        classify(n,f)
-                    for n,f in db.execute('SELECT name,folder FROM ehomd_seen') if db.execute("SELECT 1 FROM sqlite_master WHERE name='ehomd_seen'").fetchone() else ():
-                        classify(n,f)
-                    if db.execute("SELECT 1 FROM sqlite_master WHERE name='catalog_aliases'").fetchone() and db.execute("SELECT 1 FROM sqlite_master WHERE name='ehomd_seen'").fetchone():
-                        for n,tag in db.execute("SELECT e.name,a.alias FROM ehomd_seen e JOIN catalog_aliases a ON a.accession=e.accession WHERE a.source='eHOMD' AND a.language='ehomd-association'"):
-                            if tag in related and key(n) in active: related[tag].add(key(n))
-            except sqlite3.Error:
-                db_error='\n収集DB参照不可：表示中の分類のみ集計。再集計してください。'
-            for label in ('虫歯関連候補','その他の口腔内細菌'):
-                related[label].difference_update(related['虫歯関連・既知菌種'])
-            for label,names in related.items():
-                tree.insert('', 'end',values=(label,'—','—',len(names)))
-            status.set(f'学名 {totals[0]:,} / 成長段階 {totals[1]:,} / その他 {totals[2]:,} 件\n下段：黒カビ・虫歯菌関連の登録項目数（その他項目列）。保存済み収集分類も参照。分類間の重複あり。\n内蔵＋収集済みの表示中G2を集計。学名は種・亜種候補を含み、異名・吸血性は未照合。'+db_error)
-        ttk.Button(win,text='再集計',command=refresh).pack(anchor='e'); refresh()
-
-    def auto_catalog_stats_dialog(self):
-        import sqlite3, threading
-        win=tk.Toplevel(self); win.title('分野別自動収集状況'); win.geometry('850x500')
-        status=tk.StringVar(value='集計中…'); ttk.Label(win,textvariable=status).pack(anchor='w')
-        frame=ttk.Frame(win); frame.pack(fill='both',expand=True)
-        tree=ttk.Treeview(frame,columns=('group','folder','source','count'),show='headings')
-        for col,label,width in [('group','G',45),('folder','分野',350),('source','収集元',250),('count','DB登録数',100)]:
-            tree.heading(col,text=label); tree.column(col,width=width)
-        scroll=ttk.Scrollbar(frame,command=tree.yview); tree.configure(yscrollcommand=scroll.set)
-        scroll.pack(side='right',fill='y'); tree.pack(fill='both',expand=True)
-        import queue
-        result=queue.Queue()
-        def worker():
-            try:
-                with sqlite3.connect(self.auto_db,timeout=5) as db:
-                    rows=db.execute('SELECT grp,folder,source,count(*) FROM entries GROUP BY grp,folder,source ORDER BY grp,count(*) DESC').fetchall()
-                result.put((rows,None))
-            except Exception as exc: result.put(([],str(exc)))
-        def poll():
-            if not win.winfo_exists(): return
-            try: rows,error=result.get_nowait()
-            except queue.Empty: win.after(150,poll); return
-            if error: status.set(error); return
-            totals=[0]*4
-            tree.delete(*tree.get_children())
-            for g,f,src,n in rows:
-                if 0<=g<4: totals[g]+=n
-                tree.insert('', 'end',values=(f'G{g+1}',f,src,f'{n:,}'))
-            status.set('自動収集DB累計（内蔵登録を除く） '+ ' / '.join(f'G{i+1}: {n:,}' for i,n in enumerate(totals)))
-        def refresh():
-            status.set('集計中…'); threading.Thread(target=worker,daemon=True).start(); win.after(150,poll)
-        ttk.Button(win,text='再集計',command=refresh).pack(anchor='e'); refresh()
+    def open_collection_settings(self):
+        win = tk.Toplevel(self)
+        win.title('自動収集の設定')
+        win.transient(self)
+        controls = ttk.Frame(win, padding=8)
+        controls.pack(fill='both', expand=True)
+        ttk.Label(controls, textvariable=self.auto_status, wraplength=380).pack(anchor='w')
+        ttk.Label(controls, textvariable=self.auto_group_status).pack(anchor='w', pady=(0, 6))
+        row = ttk.Frame(controls)
+        row.pack(anchor='w')
+        ttk.Label(row, text='最大同時収集数').pack(side='left', padx=(0, 4))
+        ttk.Spinbox(row, from_=1, to=10, width=4, textvariable=self.auto_parallel,
+                    command=self.auto_catalog_tick).pack(side='left')
+        ttk.Button(controls, text='一時停止・除外の管理', command=self.auto_catalog_health_dialog).pack(anchor='w', pady=(6, 0))
 
     def auto_catalog_save_preferences(self,*_):
         try:
@@ -14624,24 +14196,6 @@ class DualApp(tk.Tk):
             db.execute('INSERT OR REPLACE INTO source_health VALUES (?,?,?,?)',(source,n,time.time()+self.auto_catalog_delay(n),str(error)[:1000]))
             return n
 
-    def auto_catalog_metrics_dialog(self):
-        import sqlite3
-        win=tk.Toplevel(self); win.title('全収集元 取得診断（G2は従来累計・その他v79以降）'); win.geometry('1000x400')
-        ttk.Label(win,text='取得行数はAPIの分類行、候補・登録・重複は成長段階込みの項目数です。').pack(anchor='w')
-        cols=('source','fetched','candidate','added','duplicate','last','error')
-        tree=ttk.Treeview(win,columns=cols,show='headings')
-        for c,label,w in zip(cols,('収集元','取得行','候補項目','DB新規','重複等','最終成功','最終エラー'),(180,70,80,80,80,160,300)):
-            tree.heading(c,text=label); tree.column(c,width=w)
-        tree.pack(fill='both',expand=True)
-        def refresh():
-            tree.delete(*tree.get_children())
-            with sqlite3.connect(self.auto_db,timeout=1) as db:
-                for src in self.auto_sources:
-                    row=db.execute('SELECT fetched,candidates,added,last_success FROM collection_metrics WHERE source=?',(src,)).fetchone() or (0,0,0,'未取得')
-                    err=db.execute('SELECT last_error FROM source_health WHERE source=?',(src,)).fetchone()
-                    tree.insert('', 'end',values=(src,row[0],row[1],row[2],row[1]-row[2],row[3],err[0] if err else ''))
-        ttk.Button(win,text='表示更新',command=refresh).pack(anchor='w'); refresh()
-
     def auto_catalog_health_dialog(self):
         import sqlite3, time
         win=tk.Toplevel(self); win.title('自動収集：失敗・休止・除外')
@@ -14665,10 +14219,6 @@ class DualApp(tk.Tk):
         refresh()
 
     def auto_catalog_poll(self):
-        # Collection may apply during read-only planning, but not during commit.
-        if getattr(self,'_maintenance_committing',False):
-            self.after(500,self.auto_catalog_poll)
-            return
         import queue, time
         try:
             active,kind,payload=self.auto_queue.get_nowait()
@@ -14980,22 +14530,42 @@ class CloudDualApp(DualApp):
         self.cloud_email=tk.StringVar(); self.cloud_password=tk.StringVar(); self.cloud_status=tk.StringVar(value='未ログイン')
         try: self.cloud_email.set(json.loads(self.cloud_email_path.read_text(encoding='utf-8')).get('email',''))
         except (OSError,ValueError,AttributeError): pass
-        bar=ttk.Frame(self,padding=4); bar.pack(fill='x',before=self.winfo_children()[0])
-        ttk.Label(bar,text='クラウド同期').pack(side='left',padx=4)
-        ttk.Label(bar,text='メール').pack(side='left')
-        ttk.Entry(bar,textvariable=self.cloud_email,width=23).pack(side='left',padx=4)
-        ttk.Label(bar,text='パスワード').pack(side='left')
-        pw=ttk.Entry(bar,textvariable=self.cloud_password,show='*',width=12); pw.pack(side='left',padx=4); pw.bind('<Return>',lambda e:self.cloud_login())
-        ttk.Button(bar,text='ログイン',command=self.cloud_login).pack(side='left',padx=3)
-        statusbar=ttk.Frame(bar.master); statusbar.pack(fill='x',after=bar)
-        ttk.Label(statusbar,textvariable=self.cloud_status).pack(side='left',padx=4)
-        ttk.Checkbutton(statusbar,text='自動ログイン',variable=self.cloud_remember,command=self.cloud_remember_changed).pack(side='left')
+        footer = ttk.Frame(self, padding=4)
+        footer.pack(fill='x', before=self.winfo_children()[0])
+        ttk.Button(footer, text='クラウド設定', command=self.open_cloud_settings).pack(side='left')
+        ttk.Label(footer, textvariable=self.cloud_status, width=24).pack(side='left', fill='x', expand=True, padx=4)
+        ttk.Button(footer, text='更新確認', command=lambda: self.update_check(True)).pack(side='right')
+        ttk.Label(footer, text=f'v{APP_VERSION}').pack(side='right', padx=4)
         self.after(300,self.cloud_check)
         self.after(800,self.cloud_auto_login)
-        ttk.Label(statusbar,text=f'v{APP_VERSION}').pack(side='left',padx=4)
-        ttk.Button(statusbar,text='更新確認',command=lambda:self.update_check(True)).pack(side='left',padx=3)
-        ttk.Button(statusbar,text='スマホ版を開く',command=lambda:__import__('webbrowser').open('https://hnashisei-droid.github.io/xwav/')).pack(side='left',padx=3)
         self.after(5000,lambda:self.update_check(False))
+
+    def open_cloud_settings(self):
+        current = getattr(self, '_cloud_settings_window', None)
+        if current is not None and current.winfo_exists():
+            current.lift()
+            return
+        win = tk.Toplevel(self)
+        self._cloud_settings_window = win
+        win.title('クラウド同期')
+        win.transient(self)
+        form = ttk.Frame(win, padding=10)
+        form.pack(fill='both', expand=True)
+        ttk.Label(form, text='メール').grid(row=0, column=0, sticky='w')
+        ttk.Entry(form, textvariable=self.cloud_email, width=26).grid(row=0, column=1, sticky='ew')
+        ttk.Label(form, text='パスワード').grid(row=1, column=0, sticky='w')
+        password = ttk.Entry(form, textvariable=self.cloud_password, show='*', width=26)
+        password.grid(row=1, column=1, sticky='ew')
+        password.bind('<Return>', lambda event: self.cloud_login())
+        ttk.Checkbutton(form, text='自動ログイン', variable=self.cloud_remember,
+                        command=self.cloud_remember_changed).grid(row=2, columnspan=2, sticky='w')
+        ttk.Label(form, textvariable=self.cloud_status, wraplength=310).grid(row=3, columnspan=2, sticky='w')
+        actions = ttk.Frame(form)
+        actions.grid(row=4, columnspan=2, sticky='w', pady=(6, 0))
+        ttk.Button(actions, text='ログイン', command=self.cloud_login).pack(side='left', padx=(0, 4))
+        ttk.Button(actions, text='ログアウト', command=self.cloud_logout).pack(side='left')
+        ttk.Button(actions, text='ブラウザ版', command=lambda: __import__('webbrowser').open(
+            'https://hnashisei-droid.github.io/xwav/')).pack(side='left', padx=4)
 
     def update_check(self,manual=False,remote=False):
         import threading, queue
