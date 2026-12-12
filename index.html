@@ -571,23 +571,50 @@ function action(id,fn){e(id).onclick=async()=>{try{await fn()}catch(err){status(
 let unsub=null,ready=false,timer=null,remoteKey='',busy=false;
 function snapshot(){
   const propagation=waveDetails.map(group=>group.propagation);
-  return {frequency:JSON.stringify({...fstate,propagation}),rates:JSON.stringify(linkedMaterialRates().map(r=>[r.transmission,r.absorption,r.reflection]))}}
-function decodeRates(raw){const rows=JSON.parse(raw);if(!Array.isArray(rows)||rows.length<3||rows.length>names.length)throw Error('グループ数が不正です');const out=rows.map(x=>{if(!Array.isArray(x)||![2,3].includes(x.length)||!x.every(n=>Number.isFinite(n)&&n>=0&&n<=100)||x[0]+x[1]>100+1e-8)throw Error('透過設定が不正です');if(x.length===3&&x.every(n=>n===0))return [0,0,0];const z=remaining(x[0],x[1]);if(x.length===3&&Math.abs(z-x[2])>1e-8)throw Error('透過設定が不正です');return [x[0],x[1],z]});if(out.length===3)out.push([100,0,0]);
-while(out.length<names.length){
-  const {transmission,absorption,reflection}=linkedMaterialRates()[out.length];
-  out.push([transmission,absorption,reflection]);
+  const rates=linkedMaterialRates().map(r=>[r.transmission,r.absorption,r.reflection]);
+  const additional_groups={rates:rates.slice(4),propagation:propagation.slice(4)};
+  return {frequency:JSON.stringify({...fstate,propagation:propagation.slice(0,4),additional_groups}),
+    rates:JSON.stringify(rates.slice(0,4))};
 }
-return out}
+function extraRows(f,key){
+  const extra=f.additional_groups;
+  if(extra===undefined)return [];
+  if(!extra||typeof extra!=='object'||Array.isArray(extra))throw Error('追加グループの同期設定が不正です');
+  const rows=extra[key]??[];
+  if(!Array.isArray(rows)||rows.length>names.length-4)throw Error('追加グループの同期設定が不正です');
+  return rows;
+}
+function decodeRates(raw,f){
+  const rows=JSON.parse(raw),extra=extraRows(f,'rates');
+  if(!Array.isArray(rows)||rows.length<3||rows.length>names.length)throw Error('グループ数が不正です');
+  if(rows.length===3)rows.push([100,0,0]);
+  if(rows.length===4)rows.push(...extra);
+  const out=rows.map(row=>{
+    if(!Array.isArray(row)||![2,3].includes(row.length)||!row.every(n=>Number.isFinite(n)&&n>=0&&n<=100)||row[0]+row[1]>100+1e-8)
+      throw Error('透過設定が不正です');
+    if(row.length===3&&row.every(n=>n===0))return [0,0,0];
+    const rest=remaining(row[0],row[1]);
+    if(row.length===3&&Math.abs(rest-row[2])>1e-8)throw Error('透過設定が不正です');
+    return [row[0],row[1],rest];
+  });
+  for(const {transmission,absorption,reflection} of linkedMaterialRates().slice(out.length))
+    out.push([transmission,absorption,reflection]);
+  return out;
+}
 function baseKey(v){
-  const f=normalizeFrequency(JSON.parse(v.frequency));f.modes.sort();
-  return JSON.stringify(f)+'|'+JSON.stringify(decodeRates(v.rates));
+  const source=JSON.parse(v.frequency),f=normalizeFrequency(source);f.modes.sort();
+  return JSON.stringify(f)+'|'+JSON.stringify(decodeRates(v.rates,source));
 }
 function decodePropagation(f){
-  if(f.propagation===undefined)return null;
-  if(!Array.isArray(f.propagation)||f.propagation.length<4||f.propagation.length>names.length||
-     f.propagation.some(group=>!group||typeof group!=='object'||Array.isArray(group)))
-    throw Error('空間伝搬設定の形式が不正です');
-  return waveDetails.map((group,i)=>i<f.propagation.length?normalizePropagation(f.propagation[i]):group.propagation);
+  const rows=f.propagation,extra=extraRows(f,'propagation');
+  const isRecord=value=>value&&typeof value==='object'&&!Array.isArray(value);
+  if(rows===undefined&&!extra.length)return null;
+  if((rows!==undefined&&(!Array.isArray(rows)||rows.length<4||rows.length>names.length||!rows.every(isRecord)))||
+     !extra.every(isRecord))throw Error('空間伝搬設定の形式が不正です');
+  return waveDetails.map((group,i)=>{
+    const value=rows?.[i]??(i>=4?extra[i-4]:undefined);
+    return value===undefined?group.propagation:normalizePropagation(value);
+  });
 }
 function key(v){return baseKey(v)+'|'+JSON.stringify(decodePropagation(JSON.parse(v.frequency)))}
 function applyPropagation(settings){
@@ -598,8 +625,9 @@ function applyPropagation(settings){
   propagationRefresh.forEach(refresh=>refresh());
 }
 function apply(v){
-  const f=JSON.parse(v.frequency),r=decodeRates(v.rates);
+  const f=JSON.parse(v.frequency);
   if(!f||typeof f!=='object')throw Error('設定形式が不正です');
+  const r=decodeRates(v.rates,f);
   applyPropagation(decodePropagation(f));
   if(baseKey(v)===baseKey(snapshot()))return;
   const flags=r.map(x=>x.some(n=>n!==0));
@@ -609,9 +637,9 @@ function apply(v){
   location.reload();
 }
 
-let sendingKey='',initialSync=false;
+let sendingKey='',initialSync=false,needsCompatibleFormat=false;
 onAuthStateChanged(auth,u=>{
-  if(unsub)unsub();clearTimeout(timer);ready=false;remoteKey='';sendingKey='';initialSync=false;
+  if(unsub)unsub();clearTimeout(timer);ready=false;remoteKey='';sendingKey='';initialSync=false;needsCompatibleFormat=false;
   e('login').textContent=u?'ログイン済み':'ログイン';
   status(u?'同期接続中':'未ログイン');if(!u)return;
   unsub=onValue(path(),s=>{
@@ -621,14 +649,15 @@ onAuthStateChanged(auth,u=>{
         status('初回同期中…');scheduleSync();return;
       }
       initialSync=false;
-      const v=s.val(),current=snapshot();
+      const v=s.val(),current=snapshot(),frequency=JSON.parse(v.frequency);
+      needsCompatibleFormat=JSON.parse(v.rates).length>4||frequency.propagation?.length>4;
       remoteKey=key(v);
       if(remoteKey!==sendingKey&&remoteKey!==key(current)){
         clearTimeout(timer);
         apply(v);
       }
       ready=true;status('自動同期ON');
-      if(!decodePropagation(JSON.parse(v.frequency))&&baseKey(v)===baseKey(current))scheduleSync();
+      if((needsCompatibleFormat||!decodePropagation(frequency))&&baseKey(v)===baseKey(current))scheduleSync();
     }catch(err){status(err.message)}
   },err=>status(err.message));
 });
@@ -642,7 +671,7 @@ function scheduleSync(){
   timer=setTimeout(async()=>{
     if(!ready||busy||!auth.currentUser)return;
     const v=snapshot();
-    if(key(v)===remoteKey)return;
+    if(!needsCompatibleFormat&&key(v)===remoteKey)return;
     try{await sendSettings(v);status('自動同期済み')}catch(err){status(err.message)}
   },700);
 }

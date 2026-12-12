@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 209
+APP_VERSION = 210
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'  # 元アプリのデータは変更しない
@@ -14869,9 +14869,15 @@ class CloudDualApp(DualApp):
                     self.cloud_status.set('遠隔更新確認中'); self.update_check(remote=True); continue
                 try:
                     if v is not None: self.cloud_apply(v)
-                    self.cloud_baseline=self.cloud_snapshot(); self.cloud_ready=v is not None
-                    self.cloud_status.set('双方向同期ON' if self.cloud_ready else 'Web版で初回保存してください')
-                except Exception as exc: messagebox.showerror('同期設定エラー',str(exc),parent=self)
+                    inline_extra_groups = v is not None and (
+                        len(json.loads(v['rates'])) > 4 or len(json.loads(v['frequency']).get('propagation') or ()) > 4
+                    )
+                    self.cloud_baseline = None if inline_extra_groups else self.cloud_snapshot()
+                    self.cloud_ready = v is not None
+                    self.cloud_status.set('双方向同期ON' if self.cloud_ready else 'ブラウザ版でログインしてください')
+                except Exception as exc:
+                    self.cloud_ready = False
+                    self.cloud_status.set('同期設定エラー：' + str(exc))
         except queue.Empty: pass
         if self.cloud_ready and self.cloud_stop and not self.cloud_stop.is_set():
             try:
@@ -14898,12 +14904,15 @@ class CloudDualApp(DualApp):
         f = dict(bit=FIXED_BIT_INDEX, bands=[b[1] for b in BANDS if b[1] in g.active],
                  basic_waves=[SINE_WAVE], waves=[SINE_WAVE], composite=[], modes=[n for n,v in self.sound_mode_vars.items() if v.get()],
                  continuous=True, harmonics=dict(g.harmonics), resonance=g.resonance_settings())
-        f['propagation'] = [panel.wave_details['propagation'] for panel in self.material_panels]
+        propagation = [panel.wave_details['propagation'] for panel in self.material_panels]
+        f['propagation'] = propagation[:4]
         f['band_signs'] = {name: SIGN_MODE[g.signs(name)] for name in f['bands'] if name != STATIC_BAND}
         def num(x):
             v=float(x); return int(v) if v.is_integer() else v
         rates=[[num(p[k]) for k in ('transmission','absorption','reflection')] for p in self.linked_material_rates()]
-        return dict(frequency=json.dumps(f,ensure_ascii=False,separators=(',',':')),rates=json.dumps(rates,separators=(',',':')))
+        # Older PCs expect exactly four groups in the original fields.
+        f['additional_groups'] = {'rates': rates[4:], 'propagation': propagation[4:]}
+        return dict(frequency=json.dumps(f,ensure_ascii=False,separators=(',',':')),rates=json.dumps(rates[:4],separators=(',',':')))
 
     def cloud_apply(self,v):
         f=json.loads(v['frequency']); rates=json.loads(v['rates'])
@@ -14916,10 +14925,20 @@ class CloudDualApp(DualApp):
         modes = set(f.get('modes', ()))
         if not isinstance(rates, list) or not 3 <= len(rates) <= len(self.material_panels):
             raise ValueError('グループ数が不正です')
+        extra = f.get('additional_groups', {})
+        if not isinstance(extra, dict) or any(
+            not isinstance(rows, list) or len(rows) > len(self.material_panels) - 4
+            for rows in (extra.get('rates', []), extra.get('propagation', []))
+        ):
+            raise ValueError('追加グループの同期設定が不正です')
         if len(rates) == 3:
             rates.append([100, 0])
+        if len(rates) == 4:
+            rates.extend(extra.get('rates', []))
         checked=[]
         for row in rates:
+            if not isinstance(row, list):
+                raise ValueError('透過設定が不正です')
             if len(row)==2:
                 r=derived_material_rates(*map(str,row))
                 if r is None: raise ValueError('旧透過設定が不正です')
@@ -14930,11 +14949,16 @@ class CloudDualApp(DualApp):
                     if r is None or Decimal(r['reflection'])!=Decimal(str(row[2])): raise ValueError('透過設定が不正です')
             else: raise ValueError('透過設定が不正です')
             checked.append(normalize_material_rates(r))
-        propagation = f.get('propagation')
-        if propagation is not None:
-            if not isinstance(propagation, list) or not 4 <= len(propagation) <= len(self.material_panels) or not all(isinstance(item, dict) for item in propagation):
-                raise ValueError('空間伝搬設定の形式が不正です')
-            for panel, settings in zip(self.material_panels, propagation):
+        propagation = f.get('propagation', [])
+        if 'propagation' in f and (not isinstance(propagation, list) or not 4 <= len(propagation) <= len(self.material_panels)):
+            raise ValueError('空間伝搬設定の形式が不正です')
+        extra_propagation = extra.get('propagation', [])
+        if not all(isinstance(item, dict) for item in propagation + extra_propagation):
+            raise ValueError('空間伝搬設定の形式が不正です')
+        for panel, settings in zip(self.material_panels, propagation):
+            panel.apply_propagation(normalize_propagation(settings))
+        if len(propagation) <= 4:
+            for panel, settings in zip(self.material_panels[4:], extra_propagation):
                 panel.apply_propagation(normalize_propagation(settings))
         g = self.groups[0]
         g.active = set(bands)
