@@ -1,0 +1,10 @@
+diff --git a/XWAV_Windows.pyw b/XWAV_Windows.pyw
+index 88556a4..aa65967 100644
+--- a/XWAV_Windows.pyw
++++ b/XWAV_Windows.pyw
+@@ -27 +27 @@ from pathlib import Path
+-APP_VERSION = 202
++APP_VERSION = 203
+@@ -11300 +11300 @@ def strip_diffraction(width, wavelength, angle):
+-MAX_PROPAGATION_BOUNCES = 24
++MAX_PROPAGATION_BOUNCES = 64

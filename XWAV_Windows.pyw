@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 202
+APP_VERSION = 203
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'  # 元アプリのデータは変更しない
@@ -11297,7 +11297,7 @@ def strip_diffraction(width, wavelength, angle):
     return intensity, first_zero
 
 
-MAX_PROPAGATION_BOUNCES = 24
+MAX_PROPAGATION_BOUNCES = 64
 PROPAGATION_FLAGS = (
     ('enabled', '空間伝搬モード'),
     ('omni', '全方向伝搬'),
