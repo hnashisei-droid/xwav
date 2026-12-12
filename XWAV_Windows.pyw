@@ -621,6 +621,10 @@ PROPAGATION_FLAGS = (
     ('transmission', '多層透過'),
     ('scattering', '散乱'),
     ('refraction', '屈折'),
+    ('ionosphere', '電離層伝搬'),
+    ('duct', 'ダクト伝搬'),
+    ('ground', '地表波伝搬'),
+    ('troposcatter', '対流圏散乱伝搬'),
 )
 
 
@@ -630,7 +634,26 @@ def normalize_propagation(raw):
     for key, maximum in (('layers', 8), ('bounces', MAX_PROPAGATION_BOUNCES)):
         value = raw.get(key, 2)
         result[key] = value if type(value) is int and 1 <= value <= maximum else 2
+    for key, default, maximum in (('frequency_hz', 10000000, 1000000000000), ('distance_km', 100, 40000)):
+        value = raw.get(key, default)
+        result[key] = value if type(value) is int and 1 <= value <= maximum else default
     return result
+
+
+def long_range_gain(settings):
+    """Illustrative path-loss model, not a radio coverage prediction."""
+    f = settings['frequency_hz'] / 1e6
+    d = settings['distance_km']
+    fs = max(0, 32.44 + 20*math.log10(f) + 20*math.log10(d))
+    hops = max(1, math.ceil(d / 2000))
+    losses = {
+        'ionosphere': fs + 8*hops + 20*abs(math.log10(f/10)),
+        'duct': fs + 3 + 0.005*d + 20*abs(math.log10(f/1000)),
+        'ground': fs + 0.03*d*math.sqrt(f) + 10*abs(math.log10(f/0.3)),
+        'troposcatter': fs + 35 + 0.02*d + 20*abs(math.log10(f/1000)),
+    }
+    gains = [10**(-loss/10) for key, loss in losses.items() if settings[key]]
+    return sum(gains)/len(gains) if gains else 1.0
 
 
 def propagation_bins(settings, details, transmission, reflection):
@@ -678,7 +701,8 @@ def propagation_bins(settings, details, transmission, reflection):
             break
         send(pool * (1 - reflect), 18 + 4*(bounce-1))
         pool *= reflect
-    return power
+    gain = long_range_gain(settings)
+    return [value * gain for value in power]
 
 
 MATERIAL_GROUP_LABELS = ('G5 水分子', 'G6 金属原子', 'G7 大気・気体')
@@ -960,6 +984,13 @@ class MaterialGroupPanel(ttk.Frame):
             counts[key] = tk.StringVar(value=str(settings[key]))
             ttk.Combobox(controls, textvariable=counts[key], values=tuple(range(1, maximum+1)),
                          state='readonly', width=4).grid(row=row, column=1, sticky='w')
+        for row, (key, label, choices) in enumerate((
+            ('frequency_hz','仮想周波数 Hz',(10000,100000,1000000,10000000,100000000,1000000000,10000000000)),
+            ('distance_km','距離 km',(1,10,100,500,1000,2000,5000,10000,20000,40000)),
+        ), len(PROPAGATION_FLAGS)+2):
+            ttk.Label(controls, text=label).grid(row=row,column=0,sticky='w')
+            counts[key] = tk.StringVar(value=str(settings[key]))
+            ttk.Combobox(controls,textvariable=counts[key],values=choices,state='readonly',width=11).grid(row=row,column=1,sticky='w')
         self.build_wave_details(parent)
         canvas = tk.Canvas(parent, width=122, height=106, background='#f3f6f9', highlightthickness=0)
         canvas.pack(pady=(3, 0))
@@ -990,7 +1021,7 @@ class MaterialGroupPanel(ttk.Frame):
             total = sum(power) if self.body_enabled.get() else 0
             maximum = power.index(scale)
             peak = f'｜最大 {maximum*10}°・{scale:.2%}' if total else ''
-            summary.set(f'仮想到達率 {total:.2%}{peak}')
+            summary.set(f'仮想到達率 {total:.3e}{peak}｜伝搬損失 {-10*math.log10(max(long_range_gain(settings),1e-300)):.1f} dB')
 
         def flush():
             nonlocal pending
