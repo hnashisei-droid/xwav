@@ -24,6 +24,10 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
   #groups .propagation-settings .rates input[type=checkbox]{width:20px;height:20px;margin:0}
   #groups .propagation-settings .rates select{min-height:44px;font-size:16px}
 }
+.propagation-header{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.propagation-switch{min-height:36px;font-weight:700;background:#eef1f5;color:#233044}
+.propagation-switch[aria-pressed=true]{background:#176047;color:white}
+@media(max-width:720px){.propagation-switch{min-height:44px}}
 </style></head><body><header><h1>XWAV Web</h1><div>人体・生物・物質 | 仮想透過モデル</div><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main><section class="panel" id="cloudPanel"><h2>クラウド同期</h2><input id="email" type="email" placeholder="メールアドレス"><input id="password" type="password" placeholder="パスワード"><button id="login">ログイン</button><button id="logout" hidden style="display:none">ログアウト</button><button id="upload">クラウドへ保存</button><button id="download">クラウドから反映</button><button id="remoteUpdate" disabled>PC版更新確認・自動更新</button><small id="remoteStatus">PC未確認</small><p id="syncStatus">未接続</p></section><div class='toolbar'><button id='freqTab'>周波数・波形設定</button><button id='matTab'>透過設定</button></div><section id='freq' class='panel'><p>BIT指数：0（固定） <label><input id='resonanceEnabled' type='checkbox'> 仮想共鳴</label> <span id='resonanceSummary' aria-live='polite'></span></p><p><small>仮想登録専用。実際の音声・電磁波は出力しません。</small></p><p id='linkedRates'></p><div id='freqLists' class='groups'></div></section><section id='mat' hidden><div class="toolbar"><input id="q" placeholder="全グループを検索"><button id="clear">クリア</button><span id="count"></span><button id="export">設定JSON保存</button></div><div id="groupTabs" aria-label="物質グループ"><button type="button" aria-pressed="true">G1 人体</button><button type="button" aria-pressed="false">G2 生物</button><button type="button" aria-pressed="false">G3 物質</button><button type="button" aria-pressed="false">G4 量子</button></div><div id="groups" class="groups"></div><p><small>透過・吸収・反射は仮想設定です。実際の物理的作用や治療効果を表しません。設定はこのブラウザに保存されます。</small></p><p id="status" role="status"></p></section></main><script>
 const $=id=>document.getElementById(id);let enabled=[true,true,true,true];try{const x=JSON.parse(localStorage.getItem('xwav-enabled'));if(Array.isArray(x)&&x.length===4&&x.every(v=>typeof v==='boolean'))enabled=x}catch{}let catalog=[],rates=[[100,0],[100,0],[100,0],[100,0]];try{const r=JSON.parse(localStorage.getItem('xwav-rates'));if(Array.isArray(r)&&[3,4].includes(r.length)&&r.every(x=>Array.isArray(x)&&x.length===2&&x.every(v=>Number.isFinite(v)&&v>=0&&v<=100)&&x[0]+x[1]<=100))rates=r.length===3?[...r,[100,0]]:r}catch{}
 function el(tag,txt){const e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;return e}
@@ -131,23 +135,29 @@ function propagationBins(settings,details,transmission,reflection){
 
 const propagationRefresh=[];
 function propagationPanel(group){
-  const panel=el('details');
+  const block=el('div'),header=el('div'),toggle=el('button');
+  header.className='propagation-header';toggle.className='propagation-switch';
+  toggle.type='button';toggle.setAttribute('aria-label','空間伝搬のオン・オフ');
+  header.append(toggle);
+  const panel=el('details'),controls=el('div'),inputs={};
   panel.className='propagation-settings';
-  panel.append(el('summary','空間伝搬モード'));
-  const controls=el('div'),settings=waveDetails[group].propagation;
+  panel.append(el('summary','空間伝搬の詳細'));
+  block.append(header,panel);
   controls.className='rates';
   for(const [key,title] of propagationFlags){
+    if(key==='enabled')continue;
     const label=el('label'),input=el('input');
-    input.type='checkbox';input.checked=settings[key];
+    input.type='checkbox';inputs[key]=input;
     label.append(input,document.createTextNode(title));controls.append(label);
     input.onchange=()=>change(key,input.checked);
   }
+  toggle.onclick=()=>change('enabled',!waveDetails[group].propagation.enabled);
   for(const [key,title,max] of [['layers','層数',8],['bounces','最大反射回数',maxPropagationBounces]]){
     const label=el('label',title),select=el('select');
     for(let value=1;value<=max;value++){
       const option=el('option',String(value));option.value=value;select.append(option);
     }
-    select.value=settings[key];select.onchange=()=>change(key,Number(select.value));
+    inputs[key]=select;select.onchange=()=>change(key,Number(select.value));
     label.append(select);controls.append(label);
   }
   panel.append(controls,el('small','2D仮想受信円・10°刻み。線の長さは方向別の相対値。保存済みの波の詳細とグループの透過率・反射率を使用。'));
@@ -156,7 +166,8 @@ function propagationPanel(group){
   canvas.setAttribute('aria-label','方向別の仮想到達率');
   summary.style.display='block';summary.setAttribute('aria-live','polite');
   saveStatus.setAttribute('aria-live','polite');
-  panel.append(canvas,summary,saveStatus);
+  panel.append(canvas,summary);
+  header.append(saveStatus);
   let frame;
   function schedule(){
     if(!panel.open||frame!==undefined)return;
@@ -168,7 +179,7 @@ function propagationPanel(group){
       localStorage.setItem('xwav-wave-details',JSON.stringify(waveDetails));
       saveStatus.textContent='';
     }catch{saveStatus.textContent='自動保存できませんでした。'}
-    schedule();
+    refresh();
   }
   function render(){
     const p=waveDetails[group].propagation,ctx=canvas.getContext('2d');
@@ -195,9 +206,20 @@ function propagationPanel(group){
     const phase=p.phase&&total&&angles[maximum]!==null?'｜色：位相（最大方向 '+angles[maximum].toFixed(1)+'°）':'';
     summary.textContent='仮想到達率 '+(total*100).toFixed(2)+'%'+peak+phase;
   }
+  function refresh(){
+    const settings=waveDetails[group].propagation;
+    toggle.setAttribute('aria-pressed',String(settings.enabled));
+    toggle.textContent=settings.enabled?'空間伝搬：ON':'空間伝搬：OFF';
+    for(const [key,input] of Object.entries(inputs)){
+      if(input.type==='checkbox')input.checked=settings[key];
+      else input.value=settings[key];
+    }
+    schedule();
+  }
   panel.addEventListener('toggle',schedule);
-  propagationRefresh[group]=schedule;
-  return panel;
+  propagationRefresh[group]=refresh;
+  refresh();
+  return block;
 }
 function waveDetailPanel(i){
   const panel=el('details');
@@ -461,18 +483,87 @@ const auth=getAuth(app),db=getDatabase(app),e=id=>document.getElementById(id),st
 function path(){if(!auth.currentUser)throw Error('ログインしてください');return ref(db,'users/'+auth.currentUser.uid+'/settings')}
 function action(id,fn){e(id).onclick=async()=>{try{await fn()}catch(err){status(err.message)}}}
 let unsub=null,ready=false,timer=null,remoteKey='',busy=false;
-function snapshot(){return {frequency:JSON.stringify(fstate),rates:JSON.stringify(linkedMaterialRates().map(r=>[r.transmission,r.absorption,r.reflection]))}}
+function snapshot(){
+  const propagation=waveDetails.map(group=>group.propagation);
+  return {frequency:JSON.stringify({...fstate,propagation}),rates:JSON.stringify(linkedMaterialRates().map(r=>[r.transmission,r.absorption,r.reflection]))}}
 function decodeRates(raw){const rows=JSON.parse(raw);if(!Array.isArray(rows)||![3,4].includes(rows.length))throw Error('グループ数が不正です');const out=rows.map(x=>{if(!Array.isArray(x)||![2,3].includes(x.length)||!x.every(n=>Number.isFinite(n)&&n>=0&&n<=100)||x[0]+x[1]>100+1e-8)throw Error('透過設定が不正です');if(x.length===3&&x.every(n=>n===0))return [0,0,0];const z=remaining(x[0],x[1]);if(x.length===3&&Math.abs(z-x[2])>1e-8)throw Error('透過設定が不正です');return [x[0],x[1],z]});if(out.length===3)out.push([100,0,0]);return out}
-function key(v){const f=normalizeFrequency(JSON.parse(v.frequency));f.modes.sort();return JSON.stringify(f)+'|'+JSON.stringify(decodeRates(v.rates))}
-function apply(v){const f=JSON.parse(v.frequency),r=decodeRates(v.rates);if(!f||typeof f!=='object')throw Error('設定形式が不正です');const flags=r.map(x=>x.some(n=>n!==0));localStorage.setItem('xwav-frequency',JSON.stringify(normalizeFrequency(f)));localStorage.setItem('xwav-enabled',JSON.stringify(flags));localStorage.setItem('xwav-rates',JSON.stringify(r.map((x,i)=>flags[i]?x.slice(0,2):rates[i])));location.reload()}
+function baseKey(v){
+  const f=normalizeFrequency(JSON.parse(v.frequency));f.modes.sort();
+  return JSON.stringify(f)+'|'+JSON.stringify(decodeRates(v.rates));
+}
+function decodePropagation(f){
+  if(f.propagation===undefined)return null;
+  if(!Array.isArray(f.propagation)||f.propagation.length!==4||
+     f.propagation.some(group=>!group||typeof group!=='object'||Array.isArray(group)))
+    throw Error('空間伝搬設定の形式が不正です');
+  return f.propagation.map(normalizePropagation);
+}
+function key(v){return baseKey(v)+'|'+JSON.stringify(decodePropagation(JSON.parse(v.frequency)))}
+function applyPropagation(settings){
+  if(!settings)return;
+  const next=waveDetails.map((group,i)=>({...group,propagation:settings[i]}));
+  localStorage.setItem('xwav-wave-details',JSON.stringify(next));
+  waveDetails=next;
+  propagationRefresh.forEach(refresh=>refresh());
+}
+function apply(v){
+  const f=JSON.parse(v.frequency),r=decodeRates(v.rates);
+  if(!f||typeof f!=='object')throw Error('設定形式が不正です');
+  applyPropagation(decodePropagation(f));
+  if(baseKey(v)===baseKey(snapshot()))return;
+  const flags=r.map(x=>x.some(n=>n!==0));
+  localStorage.setItem('xwav-frequency',JSON.stringify(normalizeFrequency(f)));
+  localStorage.setItem('xwav-enabled',JSON.stringify(flags));
+  localStorage.setItem('xwav-rates',JSON.stringify(r.map((x,i)=>flags[i]?x.slice(0,2):rates[i])));
+  location.reload();
+}
 
-onAuthStateChanged(auth,u=>{if(unsub)unsub();clearTimeout(timer);ready=false;e('upload').disabled=e('download').disabled=!u;e('login').textContent=u?'ログイン済み':'ログイン';status(u?'同期接続中':'未ログイン');if(!u)return;unsub=onValue(path(),s=>{try{if(!s.exists()){ready=true;remoteKey=key(snapshot());status('初回はクラウドへ保存を押してください');return}const v=s.val();remoteKey=key(v);if(remoteKey!==key(snapshot())){clearTimeout(timer);apply(v);return}ready=true;status('自動同期ON')}catch(err){status(err.message)}},err=>status(err.message))});
+let sendingKey='';
+onAuthStateChanged(auth,u=>{
+  if(unsub)unsub();clearTimeout(timer);ready=false;remoteKey='';sendingKey='';
+  e('upload').disabled=e('download').disabled=!u;e('login').textContent=u?'ログイン済み':'ログイン';
+  status(u?'同期接続中':'未ログイン');if(!u)return;
+  unsub=onValue(path(),s=>{
+    try{
+      if(!s.exists()){ready=true;remoteKey=key(snapshot());status('初回はクラウドへ保存を押してください');return}
+      const v=s.val(),current=snapshot();
+      remoteKey=key(v);
+      if(remoteKey!==sendingKey&&remoteKey!==key(current)){
+        clearTimeout(timer);
+        apply(v);
+      }
+      ready=true;status('自動同期ON');
+      if(!decodePropagation(JSON.parse(v.frequency))&&baseKey(v)===baseKey(current))scheduleSync();
+    }catch(err){status(err.message)}
+  },err=>status(err.message));
+});
 document.addEventListener('change',queueSync);document.addEventListener('input',queueSync);document.addEventListener('click',queueSync);
-function queueSync(ev){if(!ready||!auth.currentUser||!ev.target.closest('#freq,#mat'))return;clearTimeout(timer);timer=setTimeout(async()=>{if(!ready||busy||!auth.currentUser)return;const v=snapshot();if(key(v)===remoteKey)return;busy=true;try{await set(path(),{...v,updatedAt:Date.now()});status('自動同期済み')}catch(err){status(err.message)}finally{busy=false}},700)}
+function queueSync(ev){
+  if(ev.target.closest('#freq,#mat'))scheduleSync();
+}
+function scheduleSync(){
+  if(!ready||!auth.currentUser)return;
+  clearTimeout(timer);
+  timer=setTimeout(async()=>{
+    if(!ready||busy||!auth.currentUser)return;
+    const v=snapshot();
+    if(key(v)===remoteKey)return;
+    try{await sendSettings(v);status('自動同期済み')}catch(err){status(err.message)}
+  },700);
+}
+async function sendSettings(v){
+  busy=true;sendingKey=key(v);
+  const sent=sendingKey;
+  try{await set(path(),{...v,updatedAt:Date.now()})}
+  finally{
+    busy=false;sendingKey='';
+    if(key(snapshot())!==sent)scheduleSync();
+  }
+}
 
 action('login',async()=>{await signInWithEmailAndPassword(auth,e('email').value,e('password').value);e('password').value=''});
 action('logout',()=>signOut(auth));
-action('upload',async()=>{if(!ready)throw Error('同期確認後に保存してください');await set(path(),{...snapshot(),updatedAt:Date.now()});status('クラウド保存完了')});
+action('upload',async()=>{if(!ready||busy)throw Error('同期確認後に保存してください');await sendSettings(snapshot());status('クラウド保存完了')});
 action('download',async()=>{const s=await get(path());if(!s.exists())throw Error('保存された設定がありません');apply(s.val())});
 let remoteUnsub=null,remoteState=null;
 function remotePath(){return ref(db,'users/'+auth.currentUser.uid+'/remoteUpdate')}

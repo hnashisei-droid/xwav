@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 197
+APP_VERSION = 198
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'  # 元アプリのデータは変更しない
@@ -11465,6 +11465,13 @@ class MaterialGroupPanel(ttk.Frame):
             entry=ttk.Entry(ratebar,textvariable=self.edit_rates[k],width=6,state='readonly' if j==2 else 'normal')
             entry.grid(row=1,column=j,sticky='ew'); ratebar.columnconfigure(j,weight=1)
             if j!=2: entry.bind('<Return>',self.edit_rate_changed); entry.bind('<FocusOut>',self.edit_rate_changed)
+        propagation_bar = ttk.Frame(parent)
+        propagation_bar.pack(fill='x', pady=1)
+        self.propagation_status = tk.StringVar()
+        ttk.Button(propagation_bar, textvariable=self.propagation_status,
+                   command=self.toggle_propagation).pack(side='left', fill='x', expand=True)
+        ttk.Button(propagation_bar, text='伝搬設定', command=self.open_propagation).pack(side='right')
+        self.refresh_propagation_button()
         ttk.Button(parent,text='波の詳細設定',command=self.open_wave_details).pack(fill='x',pady=1)
 
         controls=ttk.Frame(parent); controls.pack(fill='x',pady=1)
@@ -11641,6 +11648,29 @@ class MaterialGroupPanel(ttk.Frame):
         ttk.Button(win,text='初期値',command=reset).grid(row=11,column=1,pady=8)
         ttk.Button(win, text='空間伝搬モード', command=self.open_propagation).grid(row=12, columnspan=2, sticky='ew', padx=8, pady=4)
 
+    def refresh_propagation_button(self):
+        enabled = self.wave_details['propagation']['enabled']
+        self.propagation_status.set('空間伝搬：ON → OFF' if enabled else '空間伝搬：OFF → ON')
+
+    def apply_propagation(self, settings):
+        if settings == self.wave_details['propagation']:
+            return
+        details = {**self.wave_details, 'propagation': settings}
+        self.write_wave_details(details)
+        self.wave_details = details
+        self.body_settings['wave_details'] = dict(details)
+        self.refresh_propagation_button()
+        sync_controls = getattr(self, '_sync_propagation_controls', None)
+        if sync_controls:
+            sync_controls()
+
+    def toggle_propagation(self):
+        settings = self.wave_details['propagation']
+        try:
+            self.apply_propagation({**settings, 'enabled': not settings['enabled']})
+        except OSError as exc:
+            messagebox.showerror('自動保存エラー', str(exc), parent=self)
+
     def open_propagation(self):
         current = getattr(self, '_propagation_window', None)
         if current is not None and current.winfo_exists():
@@ -11655,7 +11685,7 @@ class MaterialGroupPanel(ttk.Frame):
         settings = self.wave_details['propagation']
         flags = {key: tk.BooleanVar(value=settings[key]) for key, _ in PROPAGATION_FLAGS}
         for i, (key, label) in enumerate(PROPAGATION_FLAGS):
-            ttk.Checkbutton(controls, text=label, variable=flags[key]).grid(row=i//2, column=i%2, sticky='w')
+            ttk.Checkbutton(controls, text='空間伝搬を有効にする' if key == 'enabled' else label, variable=flags[key]).grid(row=i//2, column=i%2, sticky='w')
         counts = {}
         for row, (key, label, maximum) in enumerate((('layers','層数',8),('bounces','最大反射回数',MAX_PROPAGATION_BOUNCES)), 4):
             ttk.Label(controls, text=label).grid(row=row, column=0, sticky='w')
@@ -11669,6 +11699,7 @@ class MaterialGroupPanel(ttk.Frame):
         summary = tk.StringVar()
         ttk.Label(win, textvariable=summary, padding=6, wraplength=370).pack(fill='x')
         pending = None
+        updating = False
         def render():
             settings = self.wave_details['propagation']
             canvas.delete('all')
@@ -11710,10 +11741,13 @@ class MaterialGroupPanel(ttk.Frame):
                 render()
         def changed(*_):
             nonlocal pending
+            if updating:
+                return
             updated = {key: var.get() for key, var in flags.items()}
             updated.update({key: int(var.get()) for key, var in counts.items()})
             self.wave_details['propagation'] = normalize_propagation(updated)
             self.body_settings['wave_details'] = dict(self.wave_details)
+            self.refresh_propagation_button()
             if pending is not None:
                 win.after_cancel(pending)
             pending = win.after(200, flush)
@@ -11721,13 +11755,30 @@ class MaterialGroupPanel(ttk.Frame):
             if pending is not None:
                 flush()
             win.destroy()
+        def sync_controls():
+            nonlocal updating
+            updating = True
+            settings = self.wave_details['propagation']
+            try:
+                for key, var in flags.items():
+                    var.set(settings[key])
+                for key, var in counts.items():
+                    var.set(str(settings[key]))
+            finally:
+                updating = False
+            render()
+        def on_destroy(event):
+            if event.widget is win:
+                self._flush_propagation = None
+                self._refresh_propagation = None
+                self._sync_propagation_controls = None
         self._flush_propagation = flush
+        self._sync_propagation_controls = sync_controls
         win.protocol('WM_DELETE_WINDOW', close)
-        win.bind('<Destroy>', lambda event: setattr(self, '_flush_propagation', None) if event.widget is win else None)
+        win.bind('<Destroy>', on_destroy)
         for var in (*flags.values(), *counts.values()):
             var.trace_add('write', changed)
         self._refresh_propagation = render
-        win.bind('<Destroy>', lambda event: setattr(self, '_refresh_propagation', None) if event.widget is win else None, add='+')
         render()
 
     def material_snapshot(self):
@@ -15219,6 +15270,7 @@ class CloudDualApp(DualApp):
         f = dict(bit=FIXED_BIT_INDEX, bands=[b[1] for b in BANDS if b[1] in g.active],
                  basic_waves=waves, waves=[name for name in waves if name in BASIC_WAVES], composite=[], modes=[n for n,v in self.sound_mode_vars.items() if v.get()],
                  continuous=True, harmonics=dict(g.harmonics), resonance=g.resonance_settings())
+        f['propagation'] = [panel.wave_details['propagation'] for panel in self.material_panels]
         f['band_signs'] = {name: SIGN_MODE[g.signs(name)] for name in f['bands'] if name != STATIC_BAND}
         def num(x):
             v=float(x); return int(v) if v.is_integer() else v
@@ -15255,6 +15307,12 @@ class CloudDualApp(DualApp):
                     if r is None or Decimal(r['reflection'])!=Decimal(str(row[2])): raise ValueError('透過設定が不正です')
             else: raise ValueError('透過設定が不正です')
             checked.append(normalize_material_rates(r))
+        propagation = f.get('propagation')
+        if propagation is not None:
+            if not isinstance(propagation, list) or len(propagation) != len(self.material_panels) or not all(isinstance(item, dict) for item in propagation):
+                raise ValueError('空間伝搬設定の形式が不正です')
+            for panel, settings in zip(self.material_panels, propagation):
+                panel.apply_propagation(normalize_propagation(settings))
         g = self.groups[0]
         g.active = set(bands)
         g.resonance_enabled.set(registered_resonance_enabled(f.get('resonance')))
@@ -15269,8 +15327,11 @@ class CloudDualApp(DualApp):
         for panel,r in zip(self.material_panels,checked):
             panel.loading_editor=True
             try:
-                panel.body_enabled.set(len(rates[panel.index])==2 or any(float(v)>0 for v in rates[panel.index]))
-                panel.common_rates=normalize_material_rates(r)
+                enabled = len(rates[panel.index])==2 or any(float(v)>0 for v in rates[panel.index])
+                if enabled == panel.body_enabled.get() and r == panel.common_rates:
+                    continue
+                panel.body_enabled.set(enabled)
+                panel.common_rates=r
                 for k,value in r.items():
                     if k in panel.edit_rates: panel.edit_rates[k].set(value)
             finally: panel.loading_editor=False

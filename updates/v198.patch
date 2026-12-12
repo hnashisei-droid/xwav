@@ -1,0 +1,91 @@
+diff --git a/XWAV_Windows.pyw b/XWAV_Windows.pyw
+index af2b527..5fc1d71 100644
+--- a/XWAV_Windows.pyw
++++ b/XWAV_Windows.pyw
+@@ -27 +27 @@ from pathlib import Path
+-APP_VERSION = 197
++APP_VERSION = 198
+@@ -11467,0 +11468,7 @@ class MaterialGroupPanel(ttk.Frame):
++        propagation_bar = ttk.Frame(parent)
++        propagation_bar.pack(fill='x', pady=1)
++        self.propagation_status = tk.StringVar()
++        ttk.Button(propagation_bar, textvariable=self.propagation_status,
++                   command=self.toggle_propagation).pack(side='left', fill='x', expand=True)
++        ttk.Button(propagation_bar, text='伝搬設定', command=self.open_propagation).pack(side='right')
++        self.refresh_propagation_button()
+@@ -11643,0 +11651,23 @@ class MaterialGroupPanel(ttk.Frame):
++    def refresh_propagation_button(self):
++        enabled = self.wave_details['propagation']['enabled']
++        self.propagation_status.set('空間伝搬：ON → OFF' if enabled else '空間伝搬：OFF → ON')
++
++    def apply_propagation(self, settings):
++        if settings == self.wave_details['propagation']:
++            return
++        details = {**self.wave_details, 'propagation': settings}
++        self.write_wave_details(details)
++        self.wave_details = details
++        self.body_settings['wave_details'] = dict(details)
++        self.refresh_propagation_button()
++        sync_controls = getattr(self, '_sync_propagation_controls', None)
++        if sync_controls:
++            sync_controls()
++
++    def toggle_propagation(self):
++        settings = self.wave_details['propagation']
++        try:
++            self.apply_propagation({**settings, 'enabled': not settings['enabled']})
++        except OSError as exc:
++            messagebox.showerror('自動保存エラー', str(exc), parent=self)
++
+@@ -11658 +11688 @@ class MaterialGroupPanel(ttk.Frame):
+-            ttk.Checkbutton(controls, text=label, variable=flags[key]).grid(row=i//2, column=i%2, sticky='w')
++            ttk.Checkbutton(controls, text='空間伝搬を有効にする' if key == 'enabled' else label, variable=flags[key]).grid(row=i//2, column=i%2, sticky='w')
+@@ -11671,0 +11702 @@ class MaterialGroupPanel(ttk.Frame):
++        updating = False
+@@ -11712,0 +11744,2 @@ class MaterialGroupPanel(ttk.Frame):
++            if updating:
++                return
+@@ -11716,0 +11750 @@ class MaterialGroupPanel(ttk.Frame):
++            self.refresh_propagation_button()
+@@ -11723,0 +11758,17 @@ class MaterialGroupPanel(ttk.Frame):
++        def sync_controls():
++            nonlocal updating
++            updating = True
++            settings = self.wave_details['propagation']
++            try:
++                for key, var in flags.items():
++                    var.set(settings[key])
++                for key, var in counts.items():
++                    var.set(str(settings[key]))
++            finally:
++                updating = False
++            render()
++        def on_destroy(event):
++            if event.widget is win:
++                self._flush_propagation = None
++                self._refresh_propagation = None
++                self._sync_propagation_controls = None
+@@ -11724,0 +11776 @@ class MaterialGroupPanel(ttk.Frame):
++        self._sync_propagation_controls = sync_controls
+@@ -11726 +11778 @@ class MaterialGroupPanel(ttk.Frame):
+-        win.bind('<Destroy>', lambda event: setattr(self, '_flush_propagation', None) if event.widget is win else None)
++        win.bind('<Destroy>', on_destroy)
+@@ -11730 +11781,0 @@ class MaterialGroupPanel(ttk.Frame):
+-        win.bind('<Destroy>', lambda event: setattr(self, '_refresh_propagation', None) if event.widget is win else None, add='+')
+@@ -15221,0 +15273 @@ class CloudDualApp(DualApp):
++        f['propagation'] = [panel.wave_details['propagation'] for panel in self.material_panels]
+@@ -15257,0 +15310,6 @@ class CloudDualApp(DualApp):
++        propagation = f.get('propagation')
++        if propagation is not None:
++            if not isinstance(propagation, list) or len(propagation) != len(self.material_panels) or not all(isinstance(item, dict) for item in propagation):
++                raise ValueError('空間伝搬設定の形式が不正です')
++            for panel, settings in zip(self.material_panels, propagation):
++                panel.apply_propagation(normalize_propagation(settings))
+@@ -15272,2 +15330,5 @@ class CloudDualApp(DualApp):
+-                panel.body_enabled.set(len(rates[panel.index])==2 or any(float(v)>0 for v in rates[panel.index]))
+-                panel.common_rates=normalize_material_rates(r)
++                enabled = len(rates[panel.index])==2 or any(float(v)>0 for v in rates[panel.index])
++                if enabled == panel.body_enabled.get() and r == panel.common_rates:
++                    continue
++                panel.body_enabled.set(enabled)
++                panel.common_rates=r
