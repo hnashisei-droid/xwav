@@ -10,7 +10,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 215
+APP_VERSION = 216
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'
@@ -638,9 +638,6 @@ def normalize_propagation(raw):
     for key, maximum in (('layers', 8), ('bounces', MAX_PROPAGATION_BOUNCES)):
         value = raw.get(key, 2)
         result[key] = value if type(value) is int and 1 <= value <= maximum else 2
-    for key, default, maximum in (('distance_km', 100, 40000),):
-        value = raw.get(key, default)
-        result[key] = value if type(value) is int and 1 <= value <= maximum else default
     return result
 
 
@@ -697,14 +694,21 @@ def harmonic_logs(h):
 
 def path_loss_db(key, log_hz, d):
     """Virtual model on log10(abs(Hz)); zero is not a propagating frequency."""
+    # d=0 represents the near-distance limit, not a selected receiver distance.
+    if not math.isfinite(log_hz) or d == math.inf:
+        return math.inf
+    if d < 0 or math.isnan(d):
+        raise ValueError('distance must be nonnegative')
     f = log_hz - 6
-    fs = max(0.0, 32.44 + 20*f + 20*math.log10(d))
+    fs = 0.0 if d == 0 else max(0.0, 32.44 + 20*f + 20*math.log10(d))
     if key == 'ionosphere':
         return fs + 8*max(1, math.ceil(d/2000)) + 20*abs(f-1)
     if key == 'duct':
         return fs + 3 + 0.005*d + 20*abs(f-3)
     if key == 'ground':
-        return fs + (math.inf if f > 600 else 0.03*d*10**(f/2)) + 10*abs(f-math.log10(0.3))
+        exponent = -math.inf if d == 0 else math.log10(0.03) + math.log10(d) + f/2
+        ground = math.inf if exponent > 308 else 10**exponent
+        return fs + ground + 10*abs(f-math.log10(0.3))
     return fs + 35 + 0.02*d + 20*abs(f-3)
 
 
@@ -717,7 +721,8 @@ def mean_loss_db(losses):
     return best-10*math.log10(sum(10**(-(v-best)/10) for v in losses)/len(losses))
 
 
-def long_range_loss(settings, group):
+def long_range_loss(settings, group, distance_km=0.0):
+    """Loss function for every nonnegative distance; default is the upper-power envelope."""
     modes = [key for key in ('ionosphere','duct','ground','troposcatter') if settings[key]]
     if not modes:
         return 0.0
@@ -731,14 +736,14 @@ def long_range_loss(settings, group):
         a = math.log10(lo) if lo else -math.inf
         b = math.log10(hi) if hi is not None else math.inf
         samples = log_samples(a, b)
-        band = mean_loss_db([path_loss_db(mode, f+h, settings['distance_km'])
+        band = mean_loss_db([path_loss_db(mode, f+h, distance_km)
                              for f in samples for h in orders for mode in modes])
         losses.extend([band]*len(group.signs(name)))
     return mean_loss_db(losses)
 
 
-def long_range_gain(settings, group=None):
-    loss = long_range_loss(settings, group)
+def long_range_gain(settings, group=None, distance_km=0.0):
+    loss = long_range_loss(settings, group, distance_km)
     return 10**(-loss/10)
 
 
@@ -1070,13 +1075,7 @@ class MaterialGroupPanel(ttk.Frame):
             counts[key] = tk.StringVar(value=str(settings[key]))
             ttk.Combobox(controls, textvariable=counts[key], values=tuple(range(1, maximum+1)),
                          state='readonly', width=4).grid(row=row, column=1, sticky='w')
-        for row, (key, label, choices) in enumerate((
-            ('distance_km','距離 km',(1,10,100,500,1000,2000,5000,10000,20000,40000)),
-        ), len(PROPAGATION_FLAGS)+2):
-            ttk.Label(controls, text=label).grid(row=row,column=0,sticky='w')
-            counts[key] = tk.StringVar(value=str(settings[key]))
-            ttk.Combobox(controls,textvariable=counts[key],values=choices,state='readonly',width=11).grid(row=row,column=1,sticky='w')
-        ttk.Label(controls, text='登録済み全帯域・高調波 自動参照', wraplength=146).grid(row=len(PROPAGATION_FLAGS)+3,column=0,columnspan=2,sticky='w')
+        ttk.Label(controls, text='全帯域・全距離（指定なし）', wraplength=146).grid(row=len(PROPAGATION_FLAGS)+2,column=0,columnspan=2,sticky='w')
         self.build_wave_details(parent)
         canvas = tk.Canvas(parent, width=122, height=106, background='#f3f6f9', highlightthickness=0)
         canvas.pack(pady=(3, 0))
@@ -1110,8 +1109,9 @@ class MaterialGroupPanel(ttk.Frame):
             maximum = power.index(scale)
             peak = f'｜最大 {maximum*10}°・{scale:.2%}' if total else ''
             static = '｜0Hz 静的（別処理）' if group and STATIC_BAND in group.active else ''
-            label = f'{loss:.1f} dB' if math.isfinite(loss) else '対象なし／極限'
-            summary.set(f'仮想到達率 {total*100:.3e}%{peak}｜全帯域近似損失 {label}{static}')
+            remote = any(settings[key] for key in ('ionosphere','duct','ground','troposcatter'))
+            label = (f'{loss:.1f}～∞ dB' if remote else f'{loss:.1f} dB') if math.isfinite(loss) else '対象なし／極限'
+            summary.set(f'仮想到達率上限 {total*100:.3e}%{peak}｜全距離近似損失 {label}{static}')
 
         def flush():
             nonlocal pending
