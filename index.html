@@ -51,27 +51,27 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
   #propagationGrid .rates label,.propagation-header label,#propagationGrid summary{min-height:44px}
   #propagationGrid input[type=checkbox]{width:20px;height:20px;margin:0}
   #propagationGrid select{min-height:44px;font-size:16px}
-  .view-tabs button,.cloud-top button,#cloudPanel > summary{min-height:44px}
+  .view-tabs button,.cloud-top button{min-height:44px}
 }
 .cloud-top{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:7px;flex:none}
 #cloudPanel{border:0;padding:0;min-width:0}
-#cloudPanel > summary{padding:7px 0;overflow-wrap:anywhere}
+#cloudPanel > h2{margin:0 0 4px;overflow-wrap:anywhere}
 #syncStatus{font-size:11px;font-weight:400;color:#526278}
 .cloud-login{display:flex;flex-wrap:wrap;gap:5px}
 .cloud-login input{flex:1;min-width:100px}
 .pc-update{display:grid;justify-items:end;gap:2px}
 #remoteStatus{max-width:14em;text-align:right;overflow-wrap:anywhere}
-@media(max-width:720px){#cloudPanel > summary{padding:12px 0}}
+
 </style></head><body><header><h1>XWAV Web</h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期とPC版更新">
-  <details id="cloudPanel">
-    <summary>クラウド同期 <span id="syncStatus" role="status">未接続</span></summary>
+  <div id="cloudPanel">
+    <h2>クラウド同期 <span id="syncStatus" role="status">未接続</span></h2>
     <div class="cloud-login">
       <input id="email" type="email" placeholder="メールアドレス" aria-label="メールアドレス">
       <input id="password" type="password" placeholder="パスワード" aria-label="パスワード">
       <button id="login">ログイン</button>
     </div>
-  </details>
+  </div>
   <div class="pc-update">
     <button id="remoteUpdate" disabled>PC版更新</button>
     <small id="remoteStatus" role="status">PC未確認</small>
