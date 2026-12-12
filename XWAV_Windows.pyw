@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 206
+APP_VERSION = 207
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'  # 元アプリのデータは変更しない
@@ -11376,7 +11376,7 @@ def propagation_bins(settings, details, transmission, reflection):
     return power, angles
 
 
-MATERIAL_GROUP_LABELS = ('G1 人体・生物', 'G2 微生物等', 'G3 物質', 'G4 量子', 'G5 水分子')
+MATERIAL_GROUP_LABELS = ('G1 人体・生物', 'G2 微生物等', 'G3 物質', 'G4 量子', 'G5 水分子', 'G6 金属原子')
 
 
 class MaterialGroupPanel(ttk.Frame):
@@ -12897,6 +12897,7 @@ class DualApp(tk.Tk):
             finally:
                 seen=None
         catalogs.append({'水': ['水分子（H₂O）']})
+        catalogs.append({'実用金属': ['鉄原子（Fe）', 'アルミニウム原子（Al）', '銅原子（Cu）', '亜鉛原子（Zn）', 'チタン原子（Ti）', 'ニッケル原子（Ni）', 'クロム原子（Cr）', 'コバルト原子（Co）', 'マンガン原子（Mn）', 'スズ原子（Sn）', '鉛原子（Pb）', 'マグネシウム原子（Mg）'], '貴金属': ['金原子（Au）', '銀原子（Ag）', '白金原子（Pt）', 'パラジウム原子（Pd）', 'ロジウム原子（Rh）', 'イリジウム原子（Ir）', 'ルテニウム原子（Ru）', 'オスミウム原子（Os）'], 'その他の金属': ['リチウム原子（Li）', 'ナトリウム原子（Na）', 'カリウム原子（K）', 'カルシウム原子（Ca）', 'タングステン原子（W）', 'モリブデン原子（Mo）', 'バナジウム原子（V）', '水銀原子（Hg）', 'ビスマス原子（Bi）', 'ガリウム原子（Ga）']})
         prior=old.get('material_groups',[]) if old.get('world_catalog_v2') else []
         for i,catalog in enumerate(catalogs):
             names=[n for items in catalog.values() for n in items]
