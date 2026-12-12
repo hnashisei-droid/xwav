@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 201
+APP_VERSION = 202
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'  # 元アプリのデータは変更しない
@@ -14476,6 +14476,37 @@ def cloud_crypt(data, decrypt=False):
     finally: c.windll.kernel32.LocalFree(c.cast(dst.pbData,c.c_void_p))
 
 
+def open_xwav_browser():
+    import subprocess
+    import webbrowser
+    import winreg
+
+    url = 'https://hnashisei-droid.github.io/xwav/'
+    key_path = r'SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe'
+    candidates = []
+    for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        for view in (0, winreg.KEY_WOW64_64KEY, winreg.KEY_WOW64_32KEY):
+            try:
+                with winreg.OpenKey(hive, key_path, 0, winreg.KEY_READ | view) as key:
+                    value, _ = winreg.QueryValueEx(key, '')
+            except OSError:
+                continue
+            if isinstance(value, str) and value.strip():
+                candidates.append(Path(os.path.expandvars(value.strip().strip('"'))))
+    for variable in ('LOCALAPPDATA', 'PROGRAMFILES', 'PROGRAMFILES(X86)'):
+        directory = os.environ.get(variable)
+        if directory:
+            candidates.append(Path(directory) / 'Google' / 'Chrome' / 'Application' / 'chrome.exe')
+    for path in dict.fromkeys(candidates):
+        if path.is_absolute() and path.is_file():
+            try:
+                subprocess.Popen([str(path), url])
+                return True
+            except OSError:
+                continue
+    return webbrowser.open(url)
+
+
 class CloudDualApp(DualApp):
     def __init__(self):
         super().__init__()
@@ -14524,8 +14555,7 @@ class CloudDualApp(DualApp):
         actions.grid(row=4, columnspan=2, sticky='w', pady=(6, 0))
         ttk.Button(actions, text='ログイン', command=self.cloud_login).pack(side='left', padx=(0, 4))
         ttk.Button(actions, text='ログアウト', command=self.cloud_logout).pack(side='left')
-        ttk.Button(actions, text='ブラウザ版', command=lambda: __import__('webbrowser').open(
-            'https://hnashisei-droid.github.io/xwav/')).pack(side='left', padx=4)
+        ttk.Button(actions, text='ブラウザ版', command=open_xwav_browser).pack(side='left', padx=4)
 
     def update_check(self,manual=False,remote=False):
         import threading, queue
