@@ -1,27 +1,23 @@
 <!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content"><title>XWAV Web</title><style>
-*{box-sizing:border-box}body{margin:0;background:#edf1f5;color:#233044;font:15px system-ui,sans-serif}header{background:#22354c;color:white;padding:16px 22px}h1{margin:0;font-size:23px}main{padding:14px;max-width:1500px;margin:auto}.toolbar,.panel{background:white;border:1px solid #d6dce4;border-radius:10px;padding:12px}.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px;position:sticky;top:0;z-index:2}input,button{font:inherit;padding:7px;border:1px solid #bac5d2;border-radius:6px}button{cursor:pointer;background:#edf2f8}#q{flex:1;min-width:150px}.groups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.panel h2{font-size:18px;margin:0 0 8px}.rates{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}.rates label{font-size:12px;flex:1}.rates input{display:block;width:100%;min-width:55px}.items{height:65vh;overflow:auto}details{border-top:1px solid #e4e8ed;padding:7px 0}summary{cursor:pointer;font-weight:600}ul{padding-left:24px;margin:6px 0}li{padding:3px}small{color:#66758a}@media(max-width:720px){.groups{grid-template-columns:1fr}.items{height:45vh}} 
+*{box-sizing:border-box}body{margin:0;background:#edf1f5;color:#233044;font:15px system-ui,sans-serif}header{background:#22354c;color:white;padding:8px 12px}h1{margin:0;font-size:19px}main{max-width:1500px;margin:auto}.toolbar,.panel{background:white;border:1px solid #d6dce4;border-radius:7px;padding:8px;min-width:0}.toolbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 6px}input,button{font:inherit;padding:5px;font-size:13px;max-width:100%;border:1px solid #bac5d2;border-radius:6px}button{cursor:pointer;background:#edf2f8}#q{flex:1;min-width:150px}.groups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.panel h2{font-size:15px;margin:0 0 5px}.rates{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}.rates label{font-size:12px;flex:1}.rates input{display:block;width:100%;min-width:55px}details{border-top:1px solid #e4e8ed;padding:7px 0}summary{cursor:pointer;font-weight:600}ul{padding-left:24px;margin:6px 0}li{padding:3px}small{color:#66758a}@media(max-width:720px){.groups{grid-template-columns:1fr}}
 /* Compact split-screen layout */
-header{padding:8px 12px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}header h1{font-size:19px}header p{margin:0;font-size:12px}main{padding:8px;display:flex;flex-direction:column;gap:8px;min-width:0}.toolbar,.panel{padding:8px;border-radius:7px;min-width:0}.toolbar{margin:0 0 6px;gap:6px;position:static}input,button{padding:5px;font-size:13px;max-width:100%}.groups{gap:7px}.items{height:clamp(180px,calc(100dvh - 300px),65vh)}.panel h2{font-size:15px;margin-bottom:5px}#freqLists{grid-template-columns:repeat(2,minmax(0,1fr))}#freqLists>.panel{max-height:38vh;overflow:auto}#freqLists label{overflow-wrap:anywhere}#freqLists input[type=checkbox]{margin:3px 5px 3px 0}main>section:last-child{display:flex;flex-wrap:wrap;align-items:center;gap:5px}main>section:last-child h2{width:100%;margin:0}#syncStatus{margin:0;font-size:12px}#email,#password{flex:1;min-width:100px}#mat p{margin:5px 0}#groupTabs{display:none}
-@media(max-width:1050px){body{font-size:13px}#groupTabs{display:flex;gap:5px;margin-bottom:6px}#groupTabs button{flex:1}#groupTabs button[aria-pressed=true]{background:#22354c;color:white}#groups{grid-template-columns:minmax(0,1fr)}#groups>.panel:not(.selected-group){display:none}.items{height:clamp(180px,calc(100dvh - 320px),65vh)}#q{min-width:100px}header>div{display:none}}
-@media(max-width:420px){#freqLists{grid-template-columns:minmax(0,1fr)}#freqLists>.panel{max-height:45vh}}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header p{margin:0;font-size:12px}main{padding:8px;display:flex;flex-direction:column;gap:8px;min-width:0}#freqLists label{overflow-wrap:anywhere}#freqLists input[type=checkbox]{margin:3px 5px 3px 0}#syncStatus{margin:0;font-size:12px}#email,#password{flex:1;min-width:100px}#mat p{margin:5px 0}
+@media(max-width:1050px){body{font-size:13px}#q{min-width:100px}}
 
-html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}header{flex:none}main{flex:1;min-height:0;width:100%;overflow:hidden;gap:5px}main>section:not([hidden]){min-height:0}#mat:not([hidden]),#freq:not([hidden]){flex:1;display:flex;flex-direction:column;min-height:0;overflow:hidden}#mat>.toolbar{flex:none}#groups{gap:4px}#groups>.panel{display:flex;flex-direction:column;min-height:0;padding:10px;gap:4px}#groups .items{height:auto;flex:1;min-height:0;overflow:auto}#groups .rates{flex-wrap:nowrap;gap:3px;margin-bottom:5px}#groups .rates input{min-width:0;width:100%;padding:3px}#groups .rates label{min-width:0;font-size:10px}#groups summary{overflow-wrap:anywhere}#groups h2{font-size:13px}#mat p{flex:none;margin:2px 0;font-size:11px}#freqLists{flex:1;min-height:0;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);overflow:hidden}#freqLists>.panel{max-height:none;min-height:0;overflow:auto}#freq>p{margin:3px 0}main>section:last-child{display:revert}#mat:not([hidden]),#freq:not([hidden]){display:flex} [hidden]{display:none!important}
+
+html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}header{flex:none}main{flex:1;min-height:0;width:100%;overflow:hidden;gap:5px}main>section:not([hidden]){min-height:0}#mat:not([hidden]),#freq:not([hidden]){flex:1;display:flex;flex-direction:column;min-height:0;overflow:auto}#mat>.toolbar{flex:none}#groups{gap:4px}#groups>.panel{display:flex;flex-direction:column;min-height:0;padding:10px;gap:4px}#groups .items{flex:none;max-height:42vh;min-height:0;overflow:auto}#groups .rates{flex-wrap:nowrap;gap:3px;margin-bottom:5px}#groups .rates input{min-width:0;width:100%;padding:3px}#groups .rates label{min-width:0;font-size:12px}#groups summary{overflow-wrap:anywhere}#groups h2{font-size:13px}#mat p{flex:none;margin:2px 0;font-size:11px}#freqLists{flex:1;min-height:0;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);overflow:hidden}#freqLists>.panel{max-height:none;min-height:0;overflow:auto}#freq>p{margin:3px 0}[hidden]{display:none!important}
 #groups .rates{display:grid;grid-template-columns:minmax(0,1fr);gap:3px}#groups .rates label{display:grid;grid-template-columns:3.5em minmax(0,1fr);align-items:center;gap:3px}#groups .rates input{font-size:13px;font-variant-numeric:tabular-nums}
 @media(max-width:720px){
   html,body{height:auto;min-height:100%;overflow:visible}
   main,#mat:not([hidden]){overflow:visible}
   #mat:not([hidden]){flex:none}
   #groupTabs button{min-height:44px}
-  #groups .items{flex:none;max-height:55dvh}
 
 }
-#mat:not([hidden]),#freq:not([hidden]){overflow:auto}
 #groupTabs{display:none;gap:5px;margin-bottom:6px}
 #groupTabs button,.view-tabs button{flex:1}
 #groupTabs button[aria-pressed=true],.view-tabs button[aria-pressed=true]{background:#22354c;color:white}
 #groups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
-#groups .items{flex:none;max-height:42vh}
-#groups .group-rates label{font-size:12px}
 #propagationTop{flex:none;max-height:55vh;overflow:auto;margin-bottom:7px}
 #propagationTop h2{margin:6px 0 4px}
 #propagationGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;align-items:start}
@@ -37,9 +33,6 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
 #propagationGrid input[type=checkbox]{width:auto;min-width:0}
 .propagation-header label{display:flex;align-items:center;gap:6px;font-weight:600}
 #freqLists{flex:none;min-height:280px;max-height:50vh}
-@media(min-width:721px){
-  #groups>.panel:not(.selected-group){display:flex}
-}
 @media(max-width:720px){
   #groupTabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
   #groups{grid-template-columns:minmax(0,1fr)}
@@ -64,7 +57,7 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
 .pc-update{display:grid;justify-items:end;gap:2px}
 #remoteStatus{max-width:14em;text-align:right;overflow-wrap:anywhere}
 
-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="212">v212</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
+</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="213">v213</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期とPC版更新">
   <div id="cloudPanel">
     <h2>クラウド同期 <span id="syncStatus" role="status">未接続</span></h2>
@@ -116,7 +109,7 @@ try{
 }catch{}
 function el(tag,txt){const e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;return e}
 function remaining(a,b){return Math.max(0,Number((100-a-b).toFixed(12)))}
-function linkedMaterialRates(band){return rates.map(([transmission,absorption],i)=>enabled[i]?({transmission,absorption,reflection:remaining(transmission,absorption)}):({transmission:0,absorption:0,reflection:0}))}
+function linkedMaterialRates(){return rates.map(([transmission,absorption],i)=>enabled[i]?({transmission,absorption,reflection:remaining(transmission,absorption)}):({transmission:0,absorption:0,reflection:0}))}
 function refreshLinkedRates(){ $('linkedRates').textContent='電磁波・音波 共通（仮想） T/A/R%：'+linkedMaterialRates().map((r,i)=>`G${i+5}: ${r.transmission}/${r.absorption}/${r.reflection}`).join(' / ')}
 refreshLinkedRates();
 const detailSpec=[['scattering','散乱率 (%)',0,0,100],['refraction','屈折角 (°)',0,-180,180],['diffraction','回折強度 (%)',0,0,100],['reemission','再放射率 (%)',0,0,100],['resonance','共振倍率',1,0,Infinity]];
@@ -392,12 +385,31 @@ function waveDetailPanel(i){
 }
 function setup(){catalog.forEach((g,i)=>{const p=el('section');p.className='panel';p.append(el('h2',names[i]));const count=el('small');counts.push(count);p.append(count);const row=el('div');row.className='rates group-rates';const fields=['透過 %','吸収 %','反射 %'].map((name,j)=>{const l=el('label',name),n=el('input');n.type='text';n.inputMode='decimal';n.autocomplete='off';n.spellcheck=false;n.value=j===2?remaining(...rates[i]):rates[i][j];n.readOnly=j===2;l.append(n);row.append(l);return n});fields.slice(0,2).forEach((n,j)=>n.addEventListener('change',()=>{let v=Math.max(0,Math.min(100,Number(n.value.trim().replace(/．/g,'.').replace(',','.'))||0));rates[i][j]=v;rates[i][1-j]=Math.min(rates[i][1-j],remaining(v,0));fields[0].value=rates[i][0];fields[1].value=rates[i][1];fields[2].value=remaining(...rates[i]);refreshLinkedRates();propagationRefresh[i]?.();try{saveGroups('xwav-rates',rates);}catch{ $('status').textContent='ブラウザ保存不可'}}));const toggle=el('input');toggle.type='checkbox';toggle.checked=enabled[i];const lab=el('label','有効 ');lab.append(toggle);p.append(lab);const refresh=()=>{fields.forEach(n=>n.disabled=!enabled[i]);fields[0].value=enabled[i]?rates[i][0]:0;fields[1].value=enabled[i]?rates[i][1]:0;fields[2].value=enabled[i]?remaining(...rates[i]):0};toggle.onchange=()=>{enabled[i]=toggle.checked;saveGroups('xwav-enabled',enabled);refresh();refreshLinkedRates();propagationRefresh[i]?.()};refresh();p.append(row);const list=el('div');list.className='items';lists.push(list);p.append(list);$('groups').append(p)});render()}
 const normalizeMaterialName=s=>s.normalize('NFKC').toLowerCase();
-let renderJob;
-function render(){const q=normalizeMaterialName($('q').value.trim());let total=0;catalog.forEach((g,i)=>{const list=lists[i];list.replaceChildren();let n=0,budget=100;for(const [folder,items] of Object.entries(g)){const matches=!q||normalizeMaterialName(folder).includes(q)?items:items.filter(x=>normalizeMaterialName(x).includes(q));if(!matches.length)continue;n+=matches.length;const d=el('details');d.open=!!q&&matches.length<=budget;if(d.open)budget-=matches.length;d.append(el('summary',folder+' ('+matches.length+')'));const ul=el('ul');let offset=0;const more=el('button','さらに100件表示');more.type='button';const load=()=>{more.remove();for(const item of matches.slice(offset,offset+100))ul.append(el('li',item));offset+=100;if(offset<matches.length)ul.append(more)};more.onclick=load;d.addEventListener('toggle',()=>{if(d.open&&!offset)load()});if(d.open)load();d.append(ul);list.append(d)}counts[i].textContent=n+' 項目';total+=n});$('count').textContent=total+' 項目'}
-$('q').addEventListener('input',()=>{
-  clearTimeout(renderJob);renderJob=setTimeout(render,180);
-});
-$('clear').onclick=()=>{clearTimeout(renderJob);$('q').value='';render()};$('export').onclick=()=>{const u=URL.createObjectURL(new Blob([JSON.stringify({groups:names,waveDetails,rates:rates.map(([transmission,absorption])=>({transmission,absorption,reflection:remaining(transmission,absorption)}))},null,2)],{type:'application/json'}));const a=el('a');a.href=u;a.download='xwav-web-settings.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
+function render(){
+  const query=normalizeMaterialName($('q').value.trim());
+  let total=0;
+  catalog.forEach((folders,i)=>{
+    const list=lists[i];
+    list.replaceChildren();
+    let count=0;
+    for(const [folder,items] of Object.entries(folders)){
+      const matches=normalizeMaterialName(folder).includes(query)?items:
+        items.filter(item=>normalizeMaterialName(item).includes(query));
+      if(!matches.length)continue;
+      count+=matches.length;
+      const section=el('details'),ul=el('ul');
+      section.open=!!query;
+      for(const item of matches)ul.append(el('li',item));
+      section.append(el('summary',folder+' ('+matches.length+')'),ul);
+      list.append(section);
+    }
+    counts[i].textContent=count+' 項目';
+    total+=count;
+  });
+  $('count').textContent=total+' 項目';
+}
+$('q').addEventListener('input',render);
+$('clear').onclick=()=>{$('q').value='';render()};
 let catalogLoad;
 function loadCatalog(){
   if(catalogLoad)return;
@@ -405,7 +417,7 @@ function loadCatalog(){
   catalogLoad=fetch('catalog.json',{cache:'no-store'}).then(response=>{
     if(!response.ok)throw Error(response.status);
     return response.json();
-  }).then(data=>{catalog=names.map((_,i)=>data[data.length===3?i:i+4]??{});setup();$('status').textContent=''}).catch(error=>{
+  }).then(data=>{catalog=names.map((_,i)=>data[data.length===3?i:i+4]??{});setup();selectGroup(selectedGroup);$('status').textContent=''}).catch(error=>{
     catalogLoad=null;
     $('status').textContent='分類データの読み込み失敗: '+error.message;
   });
@@ -420,7 +432,7 @@ function normalizeFrequency(f){
   const old=f.harmonics;
   const harmonics={enabled:old?.enabled===true,count:String(old?.count??'1'),step:String(old?.step??'1')};
   const out={bit:'0',continuous:true,bands:[],band_signs:{},basic_waves:sineWave,waves:sineWave,composite:[],
-    modes:Array.isArray(f.modes)?f.modes:[],harmonics,resonance:{enabled:!(f.resonance?.mode==='registered'&&f.resonance.enabled===false),mode:'registered'}};
+    modes:[],harmonics,resonance:{enabled:!(f.resonance?.mode==='registered'&&f.resonance.enabled===false),mode:'registered'}};
   const active=new Map(),valid=new Set(bands);
   for(const name of Array.isArray(f.bands)?f.bands:[]){
     const base=name.replace(/ \[\d+\/\d+\]$/,'').split(' / ')[0];
@@ -558,7 +570,17 @@ function showView(material){
 }
 $('freqTab').onclick=()=>showView(false);
 $('matTab').onclick=()=>showView(true);
-$('export').onclick=()=>{const u=URL.createObjectURL(new Blob([JSON.stringify({frequency:fstate,rates:rates.map(([transmission,absorption])=>({transmission,absorption,reflection:remaining(transmission,absorption)}))},null,2)],{type:'application/json'}));const a=el('a');a.href=u;a.download='xwav-web-settings.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
+$('export').onclick=()=>{
+  const settings={frequency:fstate,groups:names,enabled,waveDetails,
+    rates:rates.map(([transmission,absorption])=>({
+      transmission,absorption,reflection:remaining(transmission,absorption)
+    }))};
+  const link=el('a');
+  link.href=URL.createObjectURL(new Blob([JSON.stringify(settings,null,2)],{type:'application/json'}));
+  link.download='xwav-web-settings.json';
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+};
 const groupTabs=[...$('groupTabs').children];
 let selectedGroup=0;
 function selectGroup(i){
@@ -570,7 +592,6 @@ function selectGroup(i){
   propagationRefresh[i]?.();
 }
 groupTabs.forEach((button,i)=>button.onclick=()=>selectGroup(i));
-new MutationObserver(()=>selectGroup(selectedGroup)).observe($('groups'),{childList:true});
 selectGroup(0);
 </script><script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
@@ -628,7 +649,7 @@ function decodeRates(raw,f){
   return out;
 }
 function baseKey(v){
-  const source=JSON.parse(v.frequency),f=normalizeFrequency(source);f.modes.sort();
+  const source=JSON.parse(v.frequency),f=normalizeFrequency(source);
   return JSON.stringify(f)+'|'+JSON.stringify(decodeRates(v.rates,source));
 }
 function decodePropagation(f){
