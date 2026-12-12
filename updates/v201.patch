@@ -1,0 +1,196 @@
+diff --git a/XWAV_Windows.pyw b/XWAV_Windows.pyw
+index 32f7ab1..c7656c7 100644
+--- a/XWAV_Windows.pyw
++++ b/XWAV_Windows.pyw
+@@ -27 +27 @@ from pathlib import Path
+-APP_VERSION = 200
++APP_VERSION = 201
+@@ -11445,3 +11444,0 @@ class MaterialGroupPanel(ttk.Frame):
+-        self.propagation_enabled = tk.BooleanVar(value=self.wave_details['propagation']['enabled'])
+-        ttk.Button(parent, text='波の詳細設定', command=self.open_wave_details).pack(fill='x', pady=(0, 4))
+-
+@@ -11536,9 +11533,4 @@ class MaterialGroupPanel(ttk.Frame):
+-    def open_wave_details(self):
+-        current = getattr(self, '_wave_details_window', None)
+-        if current is not None and current.winfo_exists():
+-            current.lift()
+-            return
+-        win = tk.Toplevel(self)
+-        self._wave_details_window = win
+-        win.title(f'G{self.index+1} 波の詳細設定（仮想）')
+-        win.transient(self.winfo_toplevel())
++    def build_wave_details(self, parent):
++        form = ttk.LabelFrame(parent, text='波の詳細設定', padding=3)
++        form.pack(fill='x', pady=(4, 0))
++        form.columnconfigure(1, weight=1)
+@@ -11548,2 +11540,2 @@ class MaterialGroupPanel(ttk.Frame):
+-            row = i if i < len(definitions) else i + 1
+-            ttk.Label(win, text=label).grid(row=row, column=0, sticky='w', padx=8, pady=3)
++            row = i if i < len(definitions) else i + 2
++            ttk.Label(form, text=label).grid(row=row, column=0, sticky='w', padx=2, pady=1)
+@@ -11551,2 +11543,2 @@ class MaterialGroupPanel(ttk.Frame):
+-            entries[key] = ttk.Entry(win, textvariable=fields[key], width=18)
+-            entries[key].grid(row=row, column=1, padx=8, pady=3)
++            entries[key] = ttk.Entry(form, textvariable=fields[key], width=7)
++            entries[key].grid(row=row, column=1, sticky='ew', padx=2, pady=1)
+@@ -11554,2 +11546,2 @@ class MaterialGroupPanel(ttk.Frame):
+-        ttk.Label(win, text='回折方式').grid(row=6, column=0, sticky='w', padx=8)
+-        ttk.Combobox(win, textvariable=mode, values=DIFFRACTION_MODES, state='readonly', width=22).grid(row=6, column=1, padx=8, pady=3)
++        ttk.Label(form, text='回折方式').grid(row=6, column=0, columnspan=2, sticky='w', padx=2)
++        ttk.Combobox(form, textvariable=mode, values=DIFFRACTION_MODES, state='readonly', width=10).grid(row=7, column=0, columnspan=2, sticky='ew', padx=2, pady=1)
+@@ -11557 +11549 @@ class MaterialGroupPanel(ttk.Frame):
+-        ttk.Label(win, textvariable=result, wraplength=370, justify='left').grid(row=10, columnspan=2, sticky='w', padx=8, pady=5)
++        ttk.Label(form, textvariable=result, wraplength=150, justify='left').grid(row=11, columnspan=2, sticky='w', padx=2, pady=5)
+@@ -11595 +11587 @@ class MaterialGroupPanel(ttk.Frame):
+-                messagebox.showerror('入力エラー','設定範囲内の有限数を入力してください。',parent=win)
++                messagebox.showerror('入力エラー','設定範囲内の有限数を入力してください。',parent=form)
+@@ -11606 +11598 @@ class MaterialGroupPanel(ttk.Frame):
+-                messagebox.showerror('保存エラー',str(exc),parent=win)
++                messagebox.showerror('保存エラー',str(exc),parent=form)
+@@ -11613,2 +11605,2 @@ class MaterialGroupPanel(ttk.Frame):
+-            win.destroy()
+-        ttk.Button(win,text='保存',command=save).grid(row=11,column=0,pady=8)
++            result.set('保存済み')
++        ttk.Button(form,text='保存',command=save).grid(row=12,column=0,pady=3)
+@@ -11619,9 +11611 @@ class MaterialGroupPanel(ttk.Frame):
+-        ttk.Button(win,text='初期値',command=reset).grid(row=11,column=1,pady=8)
+-
+-    def make_propagation_controls(self, parent):
+-        ttk.Checkbutton(parent, text='有効', variable=self.propagation_enabled,
+-                        command=self.toggle_propagation).pack(side='left')
+-        ttk.Button(parent, text='設定', command=self.open_propagation).pack(side='left', padx=(2, 0))
+-
+-    def refresh_propagation_button(self):
+-        self.propagation_enabled.set(self.wave_details['propagation']['enabled'])
++        ttk.Button(form,text='初期値',command=reset).grid(row=12,column=1,pady=3)
+@@ -11636 +11619,0 @@ class MaterialGroupPanel(ttk.Frame):
+-        self.refresh_propagation_button()
+@@ -11641,18 +11624,2 @@ class MaterialGroupPanel(ttk.Frame):
+-    def toggle_propagation(self):
+-        settings = self.wave_details['propagation']
+-        try:
+-            self.apply_propagation({**settings, 'enabled': self.propagation_enabled.get()})
+-        except OSError as exc:
+-            self.refresh_propagation_button()
+-            messagebox.showerror('自動保存エラー', str(exc), parent=self)
+-
+-    def open_propagation(self):
+-        current = getattr(self, '_propagation_window', None)
+-        if current is not None and current.winfo_exists():
+-            current.lift()
+-            return
+-        win = tk.Toplevel(self)
+-        self._propagation_window = win
+-        win.title(f'G{self.index+1} 空間伝搬モード（仮想）')
+-        win.transient(self.winfo_toplevel())
+-        controls = ttk.Frame(win, padding=8)
++    def build_propagation_controls(self, parent):
++        controls = ttk.Frame(parent)
+@@ -11663 +11630 @@ class MaterialGroupPanel(ttk.Frame):
+-            ttk.Checkbutton(controls, text='空間伝搬を有効にする' if key == 'enabled' else label, variable=flags[key]).grid(row=i//2, column=i%2, sticky='w')
++            ttk.Checkbutton(controls, text='空間伝搬を有効' if key == 'enabled' else label, variable=flags[key]).grid(row=i, column=0, columnspan=2, sticky='w')
+@@ -11665 +11632 @@ class MaterialGroupPanel(ttk.Frame):
+-        for row, (key, label, maximum) in enumerate((('layers','層数',8),('bounces','最大反射回数',MAX_PROPAGATION_BOUNCES)), 4):
++        for row, (key, label, maximum) in enumerate((('layers','層数',8),('bounces','最大反射回数',MAX_PROPAGATION_BOUNCES)), len(PROPAGATION_FLAGS)):
+@@ -11670,4 +11637,3 @@ class MaterialGroupPanel(ttk.Frame):
+-        ttk.Label(win, text='2D仮想受信円・10°刻み。線の長さは方向別の相対値。保存済みの波の詳細とグループの透過率・反射率を使用。',
+-                  padding=6, wraplength=370).pack(fill='x')
+-        canvas = tk.Canvas(win, width=320, height=230, background='#f3f6f9', highlightthickness=0)
+-        canvas.pack()
++        self.build_wave_details(parent)
++        canvas = tk.Canvas(parent, width=122, height=106, background='#f3f6f9', highlightthickness=0)
++        canvas.pack(pady=(3, 0))
+@@ -11675 +11641 @@ class MaterialGroupPanel(ttk.Frame):
+-        ttk.Label(win, textvariable=summary, padding=6, wraplength=370).pack(fill='x')
++        ttk.Label(parent, textvariable=summary, wraplength=146).pack(fill='x', pady=2)
+@@ -11681 +11647 @@ class MaterialGroupPanel(ttk.Frame):
+-            cx, cy, radius = 160, 115, 92
++            cx, cy, radius = 58, 53, 43
+@@ -11683 +11649 @@ class MaterialGroupPanel(ttk.Frame):
+-            canvas.create_text(cx+radius+12, cy, text='0°', fill='#233044')
++            canvas.create_text(cx+radius+9, cy, text='0°', fill='#233044')
+@@ -11708,3 +11674,4 @@ class MaterialGroupPanel(ttk.Frame):
+-            if pending is not None:
+-                win.after_cancel(pending)
+-                pending = None
++            if pending is None:
++                return
++            parent.after_cancel(pending)
++            pending = None
+@@ -11725,5 +11691,0 @@ class MaterialGroupPanel(ttk.Frame):
+-            self.refresh_propagation_button()
+-            if pending is not None:
+-                win.after_cancel(pending)
+-            pending = win.after(200, flush)
+-        def close():
+@@ -11731,2 +11693,2 @@ class MaterialGroupPanel(ttk.Frame):
+-                flush()
+-            win.destroy()
++                parent.after_cancel(pending)
++            pending = parent.after(200, flush)
+@@ -11745,5 +11706,0 @@ class MaterialGroupPanel(ttk.Frame):
+-        def on_destroy(event):
+-            if event.widget is win:
+-                self._flush_propagation = None
+-                self._refresh_propagation = None
+-                self._sync_propagation_controls = None
+@@ -11752,2 +11708,0 @@ class MaterialGroupPanel(ttk.Frame):
+-        win.protocol('WM_DELETE_WINDOW', close)
+-        win.bind('<Destroy>', on_destroy)
+@@ -12320,7 +12274,0 @@ class DualApp(tk.Tk):
+-        propagation_bar = ttk.LabelFrame(top, text='空間伝搬', padding=3)
+-        propagation_bar.pack(fill='x', pady=3)
+-        for i, panel in enumerate(self.material_panels):
+-            group = ttk.LabelFrame(propagation_bar, text=f'G{i+1}', padding=2)
+-            group.grid(row=0, column=i, sticky='ew', padx=1)
+-            propagation_bar.columnconfigure(i, weight=1)
+-            panel.make_propagation_controls(group)
+@@ -12944,2 +12892,33 @@ class DualApp(tk.Tk):
+-        searchbar = ttk.Frame(parent)
+-        searchbar.pack(fill='x', pady=(0, 4))
++        collection_bar = ttk.Frame(parent)
++        collection_bar.pack(side='bottom', fill='x', pady=(4, 0))
++        panes = ttk.Panedwindow(parent, orient='vertical')
++        panes.pack(fill='both', expand=True)
++        settings = ttk.LabelFrame(panes, text='空間伝搬・波の詳細設定', padding=3)
++        panes.add(settings, weight=3)
++        view = tk.Canvas(settings, height=285, highlightthickness=0, background=self.cget('background'))
++        scrollbar = ttk.Scrollbar(settings, orient='vertical', command=view.yview)
++        scrollbar.pack(side='right', fill='y')
++        view.pack(side='left', fill='both', expand=True)
++        view.configure(yscrollcommand=scrollbar.set)
++        forms = ttk.Frame(view)
++        forms_id = view.create_window((0, 0), window=forms, anchor='nw')
++        forms.bind('<Configure>', lambda event: view.configure(scrollregion=view.bbox(forms_id)))
++        view.bind('<Configure>', lambda event: view.itemconfigure(forms_id, width=event.width))
++        def reveal_settings(event):
++            widget = event.widget
++            if not str(widget).startswith(str(forms) + '.') or not widget.winfo_ismapped():
++                return
++            top = widget.winfo_rooty() - forms.winfo_rooty()
++            current = view.canvasy(0)
++            if top < current or top + widget.winfo_height() > current + view.winfo_height():
++                view.yview_moveto(max(0, top - 4) / max(1, forms.winfo_height()))
++        self.bind('<FocusIn>', reveal_settings, add='+')
++        def scroll_settings(event):
++            if event.widget is view or str(event.widget).startswith(str(forms) + '.'):
++                view.yview_scroll(-int(event.delta / 120), 'units')
++                return 'break'
++        self.bind('<MouseWheel>', scroll_settings, add='+')
++
++        materials = ttk.Frame(panes)
++        panes.add(materials, weight=2)
++        searchbar = ttk.Frame(materials)
+@@ -12951,4 +12930,2 @@ class DualApp(tk.Tk):
+-
+-        collection_bar = ttk.Frame(parent)
+-        collection_bar.pack(side='bottom', fill='x', pady=(4, 0))
+-        grid = ttk.Frame(parent)
++        searchbar.pack(fill='x', pady=(4, 2))
++        grid = ttk.Frame(materials)
+@@ -12958,0 +12936 @@ class DualApp(tk.Tk):
++            forms.columnconfigure(i, weight=1, uniform='groups')
+@@ -12963,0 +12942,3 @@ class DualApp(tk.Tk):
++            controls = ttk.LabelFrame(forms, text=label, padding=3)
++            controls.grid(row=0, column=i, sticky='nsew', padx=1)
++            panel.build_propagation_controls(controls)

@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 200
+APP_VERSION = 201
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'  # 元アプリのデータは変更しない
@@ -11442,9 +11442,6 @@ class MaterialGroupPanel(ttk.Frame):
             entry=ttk.Entry(ratebar,textvariable=self.edit_rates[k],width=6,state='readonly' if j==2 else 'normal')
             entry.grid(row=1,column=j,sticky='ew'); ratebar.columnconfigure(j,weight=1)
             if j!=2: entry.bind('<Return>',self.edit_rate_changed); entry.bind('<FocusOut>',self.edit_rate_changed)
-        self.propagation_enabled = tk.BooleanVar(value=self.wave_details['propagation']['enabled'])
-        ttk.Button(parent, text='波の詳細設定', command=self.open_wave_details).pack(fill='x', pady=(0, 4))
-
         controls=ttk.Frame(parent); controls.pack(fill='x',pady=1)
         self.material_count=tk.StringVar()
         ttk.Label(controls,textvariable=self.material_count).pack(side='left',padx=8)
@@ -11533,28 +11530,23 @@ class MaterialGroupPanel(ttk.Frame):
         tmp.write_text(json.dumps(details, ensure_ascii=False), encoding='utf-8')
         os.replace(tmp, path)
 
-    def open_wave_details(self):
-        current = getattr(self, '_wave_details_window', None)
-        if current is not None and current.winfo_exists():
-            current.lift()
-            return
-        win = tk.Toplevel(self)
-        self._wave_details_window = win
-        win.title(f'G{self.index+1} 波の詳細設定（仮想）')
-        win.transient(self.winfo_toplevel())
+    def build_wave_details(self, parent):
+        form = ttk.LabelFrame(parent, text='波の詳細設定', padding=3)
+        form.pack(fill='x', pady=(4, 0))
+        form.columnconfigure(1, weight=1)
         fields, entries = {}, {}
         definitions = [(k, label, default) for k, label, default, _, _ in self.WAVE_DETAILS]
         for i, (key, label, _) in enumerate(definitions + list(self.DIFFRACTION_FIELDS)):
-            row = i if i < len(definitions) else i + 1
-            ttk.Label(win, text=label).grid(row=row, column=0, sticky='w', padx=8, pady=3)
+            row = i if i < len(definitions) else i + 2
+            ttk.Label(form, text=label).grid(row=row, column=0, sticky='w', padx=2, pady=1)
             fields[key] = tk.StringVar(value=self.wave_details[key])
-            entries[key] = ttk.Entry(win, textvariable=fields[key], width=18)
-            entries[key].grid(row=row, column=1, padx=8, pady=3)
+            entries[key] = ttk.Entry(form, textvariable=fields[key], width=7)
+            entries[key].grid(row=row, column=1, sticky='ew', padx=2, pady=1)
         mode = tk.StringVar(value=self.wave_details['diffraction_mode'])
-        ttk.Label(win, text='回折方式').grid(row=6, column=0, sticky='w', padx=8)
-        ttk.Combobox(win, textvariable=mode, values=DIFFRACTION_MODES, state='readonly', width=22).grid(row=6, column=1, padx=8, pady=3)
+        ttk.Label(form, text='回折方式').grid(row=6, column=0, columnspan=2, sticky='w', padx=2)
+        ttk.Combobox(form, textvariable=mode, values=DIFFRACTION_MODES, state='readonly', width=10).grid(row=7, column=0, columnspan=2, sticky='ew', padx=2, pady=1)
         result = tk.StringVar()
-        ttk.Label(win, textvariable=result, wraplength=370, justify='left').grid(row=10, columnspan=2, sticky='w', padx=8, pady=5)
+        ttk.Label(form, textvariable=result, wraplength=150, justify='left').grid(row=11, columnspan=2, sticky='w', padx=2, pady=5)
 
         def preview(*_):
             choice = mode.get()
@@ -11592,7 +11584,7 @@ class MaterialGroupPanel(ttk.Frame):
                     width = float(fields['obstacle_width'].get()) if mode.get() == DIFFRACTION_MODES[1] else 1
                     strip_diffraction(width, float(fields['diffraction_wavelength'].get()), float(fields['diffraction_angle'].get()))
             except (InvalidOperation, ValueError):
-                messagebox.showerror('入力エラー','設定範囲内の有限数を入力してください。',parent=win)
+                messagebox.showerror('入力エラー','設定範囲内の有限数を入力してください。',parent=form)
                 return
             next_details = self.normalize_wave_details({
                 **self.wave_details,
@@ -11603,28 +11595,20 @@ class MaterialGroupPanel(ttk.Frame):
             try:
                 self.write_wave_details(next_details)
             except OSError as exc:
-                messagebox.showerror('保存エラー',str(exc),parent=win)
+                messagebox.showerror('保存エラー',str(exc),parent=form)
                 return
             self.wave_details = next_details
             self.body_settings['wave_details'] = dict(next_details)
             refresh = getattr(self, '_refresh_propagation', None)
             if refresh:
                 refresh()
-            win.destroy()
-        ttk.Button(win,text='保存',command=save).grid(row=11,column=0,pady=8)
+            result.set('保存済み')
+        ttk.Button(form,text='保存',command=save).grid(row=12,column=0,pady=3)
         def reset():
             for key, _, default in definitions + list(self.DIFFRACTION_FIELDS):
                 fields[key].set(default)
             mode.set(WIDE_DIFFRACTION_PRESET['diffraction_mode'])
-        ttk.Button(win,text='初期値',command=reset).grid(row=11,column=1,pady=8)
-
-    def make_propagation_controls(self, parent):
-        ttk.Checkbutton(parent, text='有効', variable=self.propagation_enabled,
-                        command=self.toggle_propagation).pack(side='left')
-        ttk.Button(parent, text='設定', command=self.open_propagation).pack(side='left', padx=(2, 0))
-
-    def refresh_propagation_button(self):
-        self.propagation_enabled.set(self.wave_details['propagation']['enabled'])
+        ttk.Button(form,text='初期値',command=reset).grid(row=12,column=1,pady=3)
 
     def apply_propagation(self, settings):
         if settings == self.wave_details['propagation']:
@@ -11633,54 +11617,36 @@ class MaterialGroupPanel(ttk.Frame):
         self.write_wave_details(details)
         self.wave_details = details
         self.body_settings['wave_details'] = dict(details)
-        self.refresh_propagation_button()
         sync_controls = getattr(self, '_sync_propagation_controls', None)
         if sync_controls:
             sync_controls()
 
-    def toggle_propagation(self):
-        settings = self.wave_details['propagation']
-        try:
-            self.apply_propagation({**settings, 'enabled': self.propagation_enabled.get()})
-        except OSError as exc:
-            self.refresh_propagation_button()
-            messagebox.showerror('自動保存エラー', str(exc), parent=self)
-
-    def open_propagation(self):
-        current = getattr(self, '_propagation_window', None)
-        if current is not None and current.winfo_exists():
-            current.lift()
-            return
-        win = tk.Toplevel(self)
-        self._propagation_window = win
-        win.title(f'G{self.index+1} 空間伝搬モード（仮想）')
-        win.transient(self.winfo_toplevel())
-        controls = ttk.Frame(win, padding=8)
+    def build_propagation_controls(self, parent):
+        controls = ttk.Frame(parent)
         controls.pack(fill='x')
         settings = self.wave_details['propagation']
         flags = {key: tk.BooleanVar(value=settings[key]) for key, _ in PROPAGATION_FLAGS}
         for i, (key, label) in enumerate(PROPAGATION_FLAGS):
-            ttk.Checkbutton(controls, text='空間伝搬を有効にする' if key == 'enabled' else label, variable=flags[key]).grid(row=i//2, column=i%2, sticky='w')
+            ttk.Checkbutton(controls, text='空間伝搬を有効' if key == 'enabled' else label, variable=flags[key]).grid(row=i, column=0, columnspan=2, sticky='w')
         counts = {}
-        for row, (key, label, maximum) in enumerate((('layers','層数',8),('bounces','最大反射回数',MAX_PROPAGATION_BOUNCES)), 4):
+        for row, (key, label, maximum) in enumerate((('layers','層数',8),('bounces','最大反射回数',MAX_PROPAGATION_BOUNCES)), len(PROPAGATION_FLAGS)):
             ttk.Label(controls, text=label).grid(row=row, column=0, sticky='w')
             counts[key] = tk.StringVar(value=str(settings[key]))
             ttk.Combobox(controls, textvariable=counts[key], values=tuple(range(1, maximum+1)),
                          state='readonly', width=4).grid(row=row, column=1, sticky='w')
-        ttk.Label(win, text='2D仮想受信円・10°刻み。線の長さは方向別の相対値。保存済みの波の詳細とグループの透過率・反射率を使用。',
-                  padding=6, wraplength=370).pack(fill='x')
-        canvas = tk.Canvas(win, width=320, height=230, background='#f3f6f9', highlightthickness=0)
-        canvas.pack()
+        self.build_wave_details(parent)
+        canvas = tk.Canvas(parent, width=122, height=106, background='#f3f6f9', highlightthickness=0)
+        canvas.pack(pady=(3, 0))
         summary = tk.StringVar()
-        ttk.Label(win, textvariable=summary, padding=6, wraplength=370).pack(fill='x')
+        ttk.Label(parent, textvariable=summary, wraplength=146).pack(fill='x', pady=2)
         pending = None
         updating = False
         def render():
             settings = self.wave_details['propagation']
             canvas.delete('all')
-            cx, cy, radius = 160, 115, 92
+            cx, cy, radius = 58, 53, 43
             canvas.create_oval(cx-radius, cy-radius, cx+radius, cy+radius, outline='#9aa8b7')
-            canvas.create_text(cx+radius+12, cy, text='0°', fill='#233044')
+            canvas.create_text(cx+radius+9, cy, text='0°', fill='#233044')
             if not settings['enabled']:
                 summary.set('空間伝搬 OFF')
                 return
@@ -11705,9 +11671,10 @@ class MaterialGroupPanel(ttk.Frame):
 
         def flush():
             nonlocal pending
-            if pending is not None:
-                win.after_cancel(pending)
-                pending = None
+            if pending is None:
+                return
+            parent.after_cancel(pending)
+            pending = None
             try:
                 self.write_wave_details(self.wave_details)
             except OSError as exc:
@@ -11722,14 +11689,9 @@ class MaterialGroupPanel(ttk.Frame):
             updated.update({key: int(var.get()) for key, var in counts.items()})
             self.wave_details['propagation'] = normalize_propagation(updated)
             self.body_settings['wave_details'] = dict(self.wave_details)
-            self.refresh_propagation_button()
             if pending is not None:
-                win.after_cancel(pending)
-            pending = win.after(200, flush)
-        def close():
-            if pending is not None:
-                flush()
-            win.destroy()
+                parent.after_cancel(pending)
+            pending = parent.after(200, flush)
         def sync_controls():
             nonlocal updating
             updating = True
@@ -11742,15 +11704,8 @@ class MaterialGroupPanel(ttk.Frame):
             finally:
                 updating = False
             render()
-        def on_destroy(event):
-            if event.widget is win:
-                self._flush_propagation = None
-                self._refresh_propagation = None
-                self._sync_propagation_controls = None
         self._flush_propagation = flush
         self._sync_propagation_controls = sync_controls
-        win.protocol('WM_DELETE_WINDOW', close)
-        win.bind('<Destroy>', on_destroy)
         for var in (*flags.values(), *counts.values()):
             var.trace_add('write', changed)
         self._refresh_propagation = render
@@ -12317,13 +12272,6 @@ class DualApp(tk.Tk):
         self.shared_parent.configure(height=10)
         self.rebuild_shared()
         self.build_body_panel(body_tab)
-        propagation_bar = ttk.LabelFrame(top, text='空間伝搬', padding=3)
-        propagation_bar.pack(fill='x', pady=3)
-        for i, panel in enumerate(self.material_panels):
-            group = ttk.LabelFrame(propagation_bar, text=f'G{i+1}', padding=2)
-            group.grid(row=0, column=i, sticky='ew', padx=1)
-            propagation_bar.columnconfigure(i, weight=1)
-            panel.make_propagation_controls(group)
         self.linked_rates_label=tk.StringVar()
         ttk.Label(top,textvariable=self.linked_rates_label,wraplength=480).pack(fill='x')
         self.refresh_linked_rates()
@@ -12941,26 +12889,59 @@ class DualApp(tk.Tk):
         self.material_group_states=saved
         self.material_panels=[]
         self._body_job=None
-        searchbar = ttk.Frame(parent)
-        searchbar.pack(fill='x', pady=(0, 4))
+        collection_bar = ttk.Frame(parent)
+        collection_bar.pack(side='bottom', fill='x', pady=(4, 0))
+        panes = ttk.Panedwindow(parent, orient='vertical')
+        panes.pack(fill='both', expand=True)
+        settings = ttk.LabelFrame(panes, text='空間伝搬・波の詳細設定', padding=3)
+        panes.add(settings, weight=3)
+        view = tk.Canvas(settings, height=285, highlightthickness=0, background=self.cget('background'))
+        scrollbar = ttk.Scrollbar(settings, orient='vertical', command=view.yview)
+        scrollbar.pack(side='right', fill='y')
+        view.pack(side='left', fill='both', expand=True)
+        view.configure(yscrollcommand=scrollbar.set)
+        forms = ttk.Frame(view)
+        forms_id = view.create_window((0, 0), window=forms, anchor='nw')
+        forms.bind('<Configure>', lambda event: view.configure(scrollregion=view.bbox(forms_id)))
+        view.bind('<Configure>', lambda event: view.itemconfigure(forms_id, width=event.width))
+        def reveal_settings(event):
+            widget = event.widget
+            if not str(widget).startswith(str(forms) + '.') or not widget.winfo_ismapped():
+                return
+            top = widget.winfo_rooty() - forms.winfo_rooty()
+            current = view.canvasy(0)
+            if top < current or top + widget.winfo_height() > current + view.winfo_height():
+                view.yview_moveto(max(0, top - 4) / max(1, forms.winfo_height()))
+        self.bind('<FocusIn>', reveal_settings, add='+')
+        def scroll_settings(event):
+            if event.widget is view or str(event.widget).startswith(str(forms) + '.'):
+                view.yview_scroll(-int(event.delta / 120), 'units')
+                return 'break'
+        self.bind('<MouseWheel>', scroll_settings, add='+')
+
+        materials = ttk.Frame(panes)
+        panes.add(materials, weight=2)
+        searchbar = ttk.Frame(materials)
         ttk.Label(searchbar, text='全グループを検索').pack(side='left', padx=(0, 4))
         self.material_search = tk.StringVar()
         ttk.Entry(searchbar, textvariable=self.material_search, width=16).pack(side='left', fill='x', expand=True)
         ttk.Button(searchbar, text='クリア', command=lambda: self.material_search.set('')).pack(side='left', padx=(4, 0))
         self.material_search.trace_add('write', self.auto_catalog_search_changed)
-
-        collection_bar = ttk.Frame(parent)
-        collection_bar.pack(side='bottom', fill='x', pady=(4, 0))
-        grid = ttk.Frame(parent)
+        searchbar.pack(fill='x', pady=(4, 2))
+        grid = ttk.Frame(materials)
         grid.pack(fill='both', expand=True)
         grid.rowconfigure(0, weight=1)
         for i, label in enumerate(('G1 人体・生物', 'G2 微生物等', 'G3 物質', 'G4 量子')):
             grid.columnconfigure(i, weight=1, uniform='groups')
+            forms.columnconfigure(i, weight=1, uniform='groups')
             box = ttk.LabelFrame(grid, text=label, padding=3)
             box.grid(row=0, column=i, sticky='nsew', padx=1)
             panel = MaterialGroupPanel(box, self, i, saved[i])
             self.material_panels.append(panel)
             panel.pack(fill='both', expand=True)
+            controls = ttk.LabelFrame(forms, text=label, padding=3)
+            controls.grid(row=0, column=i, sticky='nsew', padx=1)
+            panel.build_propagation_controls(controls)
         self.auto_catalog_setup(collection_bar)
 
     def auto_catalog_setup(self, toolbar):
