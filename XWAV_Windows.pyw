@@ -10,7 +10,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 214
+APP_VERSION = 215
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'
@@ -560,6 +560,10 @@ class App(ttk.Frame):
                 response = '100.00%' if resonance else '—'
             self.tree.insert('', 'end', values=(i, name, hz, wave, state, response), tags=('pos',))
         self.interval_info.set(f'連続区間：{count}件')
+        for panel in getattr(self.coordinator, 'material_panels', ()):
+            refresh = getattr(panel, '_refresh_propagation', None)
+            if refresh:
+                refresh()
 
     def copy_selected(self):
         selection = self.tree.selection()
@@ -634,29 +638,111 @@ def normalize_propagation(raw):
     for key, maximum in (('layers', 8), ('bounces', MAX_PROPAGATION_BOUNCES)):
         value = raw.get(key, 2)
         result[key] = value if type(value) is int and 1 <= value <= maximum else 2
-    for key, default, maximum in (('frequency_hz', 10000000, 1000000000000), ('distance_km', 100, 40000)):
+    for key, default, maximum in (('distance_km', 100, 40000),):
         value = raw.get(key, default)
         result[key] = value if type(value) is int and 1 <= value <= maximum else default
     return result
 
 
-def long_range_gain(settings):
-    """Illustrative path-loss model, not a radio coverage prediction."""
-    f = settings['frequency_hz'] / 1e6
-    d = settings['distance_km']
-    fs = max(0, 32.44 + 20*math.log10(f) + 20*math.log10(d))
-    hops = max(1, math.ceil(d / 2000))
-    losses = {
-        'ionosphere': fs + 8*hops + 20*abs(math.log10(f/10)),
-        'duct': fs + 3 + 0.005*d + 20*abs(math.log10(f/1000)),
-        'ground': fs + 0.03*d*math.sqrt(f) + 10*abs(math.log10(f/0.3)),
-        'troposcatter': fs + 35 + 0.02*d + 20*abs(math.log10(f/1000)),
-    }
-    gains = [10**(-loss/10) for key, loss in losses.items() if settings[key]]
-    return sum(gains)/len(gains) if gains else 1.0
+def log_operand(value):
+    """Log10 of an operand; symbolic values beyond evaluation use a limit."""
+    s = str(value)
+    if re.fullmatch(r'[0-9]+(?:\.[0-9]+)?|\.[0-9]+', s):
+        whole, _, frac = s.partition('.')
+        digits = whole + frac
+        clean = digits.lstrip('0')
+        if not clean:
+            return -math.inf
+        return len(whole) - (len(digits)-len(clean)) - 1 + math.log10(float(clean[0]+'.'+clean[1:16]))
+    m = re.fullmatch(r'10\^(-?)([0-9]+)', s)
+    if m:
+        exponent = float(m.group(2))
+        return -exponent if m.group(1) else exponent
+    if s.startswith('10^-'):
+        return -math.inf
+    return math.inf
 
 
-def propagation_bins(settings, details, transmission, reflection):
+def log_samples(lo, hi, n=17):
+    """Bounded quadrature; open ends use a one-decade rational tail."""
+    out = []
+    for i in range(n):
+        t = (i+0.5)/n
+        if lo == -math.inf and hi == math.inf:
+            out.append(math.tan(math.pi*(t-0.5)))
+        elif lo == -math.inf:
+            out.append(hi-t/(1-t))
+        elif hi == math.inf:
+            out.append(lo+t/(1-t))
+        else:
+            out.append(lo+(hi-lo)*t)
+    return out
+
+
+def harmonic_logs(h):
+    if not h or not h.get('enabled'):
+        return [0.0]
+    top = max(0.0, log_operand(h.get('count', '1')))
+    step = log_operand(h.get('step', '1'))
+    if top == 0 or step > top:
+        return [0.0]
+    if top < 12 and -12 < step < 12:
+        maximum, stride = 10**top, 10**step
+        n = int((maximum-1)/stride + 1e-10)
+        if n <= 16:
+            return [math.log10(1+i*stride) for i in range(n+1)]
+    # Large order sets: retain the fundamental and approximate the order span.
+    return [0.0] + log_samples(max(0.0, step) if step < top else 0.0, top)
+
+
+def path_loss_db(key, log_hz, d):
+    """Virtual model on log10(abs(Hz)); zero is not a propagating frequency."""
+    f = log_hz - 6
+    fs = max(0.0, 32.44 + 20*f + 20*math.log10(d))
+    if key == 'ionosphere':
+        return fs + 8*max(1, math.ceil(d/2000)) + 20*abs(f-1)
+    if key == 'duct':
+        return fs + 3 + 0.005*d + 20*abs(f-3)
+    if key == 'ground':
+        return fs + (math.inf if f > 600 else 0.03*d*10**(f/2)) + 10*abs(f-math.log10(0.3))
+    return fs + 35 + 0.02*d + 20*abs(f-3)
+
+
+def mean_loss_db(losses):
+    if not losses:
+        return math.inf
+    best = min(losses)
+    if not math.isfinite(best):
+        return math.inf
+    return best-10*math.log10(sum(10**(-(v-best)/10) for v in losses)/len(losses))
+
+
+def long_range_loss(settings, group):
+    modes = [key for key in ('ionosphere','duct','ground','troposcatter') if settings[key]]
+    if not modes:
+        return 0.0
+    if group is None:
+        return math.inf
+    orders = harmonic_logs(group.harmonics)
+    losses = []
+    for _, name, lo, hi in BANDS:
+        if name == STATIC_BAND or name not in group.active:
+            continue
+        a = math.log10(lo) if lo else -math.inf
+        b = math.log10(hi) if hi is not None else math.inf
+        samples = log_samples(a, b)
+        band = mean_loss_db([path_loss_db(mode, f+h, settings['distance_km'])
+                             for f in samples for h in orders for mode in modes])
+        losses.extend([band]*len(group.signs(name)))
+    return mean_loss_db(losses)
+
+
+def long_range_gain(settings, group=None):
+    loss = long_range_loss(settings, group)
+    return 10**(-loss/10)
+
+
+def propagation_bins(settings, details, transmission, reflection, group=None, loss=None):
     """Relative power at 36 equal sectors of one virtual receiver ring."""
     bins = 36
     power = [0.0] * bins
@@ -701,7 +787,7 @@ def propagation_bins(settings, details, transmission, reflection):
             break
         send(pool * (1 - reflect), 18 + 4*(bounce-1))
         pool *= reflect
-    gain = long_range_gain(settings)
+    gain = long_range_gain(settings, group) if loss is None else 10**(-loss/10)
     return [value * gain for value in power]
 
 
@@ -985,12 +1071,12 @@ class MaterialGroupPanel(ttk.Frame):
             ttk.Combobox(controls, textvariable=counts[key], values=tuple(range(1, maximum+1)),
                          state='readonly', width=4).grid(row=row, column=1, sticky='w')
         for row, (key, label, choices) in enumerate((
-            ('frequency_hz','仮想周波数 Hz',(10000,100000,1000000,10000000,100000000,1000000000,10000000000)),
             ('distance_km','距離 km',(1,10,100,500,1000,2000,5000,10000,20000,40000)),
         ), len(PROPAGATION_FLAGS)+2):
             ttk.Label(controls, text=label).grid(row=row,column=0,sticky='w')
             counts[key] = tk.StringVar(value=str(settings[key]))
             ttk.Combobox(controls,textvariable=counts[key],values=choices,state='readonly',width=11).grid(row=row,column=1,sticky='w')
+        ttk.Label(controls, text='登録済み全帯域・高調波 自動参照', wraplength=146).grid(row=len(PROPAGATION_FLAGS)+3,column=0,columnspan=2,sticky='w')
         self.build_wave_details(parent)
         canvas = tk.Canvas(parent, width=122, height=106, background='#f3f6f9', highlightthickness=0)
         canvas.pack(pady=(3, 0))
@@ -1009,7 +1095,9 @@ class MaterialGroupPanel(ttk.Frame):
                 return
             t = float(self.common_rates['transmission']) / 100
             r = float(self.common_rates['reflection']) / 100
-            power = propagation_bins(settings, self.wave_details, t, r)
+            group = self.owner.groups[0] if self.owner.groups else None
+            loss = long_range_loss(settings, group)
+            power = propagation_bins(settings, self.wave_details, t, r, group, loss)
             scale = max(power, default=0)
             if self.body_enabled.get() and scale:
                 for i, value in enumerate(power):
@@ -1021,7 +1109,9 @@ class MaterialGroupPanel(ttk.Frame):
             total = sum(power) if self.body_enabled.get() else 0
             maximum = power.index(scale)
             peak = f'｜最大 {maximum*10}°・{scale:.2%}' if total else ''
-            summary.set(f'仮想到達率 {total*100:.3e}%{peak}｜伝搬損失 {-10*math.log10(max(long_range_gain(settings),1e-300)):.1f} dB')
+            static = '｜0Hz 静的（別処理）' if group and STATIC_BAND in group.active else ''
+            label = f'{loss:.1f} dB' if math.isfinite(loss) else '対象なし／極限'
+            summary.set(f'仮想到達率 {total*100:.3e}%{peak}｜全帯域近似損失 {label}{static}')
 
         def flush():
             nonlocal pending
