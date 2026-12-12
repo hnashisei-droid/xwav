@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 196
+APP_VERSION = 197
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'  # 元アプリのデータは変更しない
@@ -11324,6 +11324,7 @@ def strip_diffraction(width, wavelength, angle):
     return intensity, first_zero
 
 
+MAX_PROPAGATION_BOUNCES = 24
 PROPAGATION_FLAGS = (
     ('enabled', '空間伝搬モード'),
     ('omni', '全方向伝搬'),
@@ -11339,7 +11340,7 @@ PROPAGATION_FLAGS = (
 def normalize_propagation(raw):
     raw = raw if isinstance(raw, dict) else {}
     result = {name: raw.get(name, name == 'omni') is True for name, _ in PROPAGATION_FLAGS}
-    for key, maximum in (('layers', 8), ('bounces', 6)):
+    for key, maximum in (('layers', 8), ('bounces', MAX_PROPAGATION_BOUNCES)):
         value = raw.get(key, 2)
         result[key] = value if type(value) is int and 1 <= value <= maximum else 2
     return result
@@ -11389,6 +11390,8 @@ def propagation_bins(settings, details, transmission, reflection):
     send(transmit ** max(1, layers), 0, phase * max(1, layers))
     pool = reflect * sum(transmit ** i for i in range(max(1, layers)))
     for bounce in range(1, settings['bounces'] + 1):
+        if not pool or reflect == 1:
+            break
         send(pool * (1 - reflect), 18 + 4*(bounce-1), phase + (math.pi*bounce if settings['phase'] else 0))
         pool *= reflect
     angles = [math.degrees(math.atan2(y, x)) % 360 if math.hypot(x, y) > 1e-12 else None for x, y in zip(real, imag)]
@@ -11654,7 +11657,7 @@ class MaterialGroupPanel(ttk.Frame):
         for i, (key, label) in enumerate(PROPAGATION_FLAGS):
             ttk.Checkbutton(controls, text=label, variable=flags[key]).grid(row=i//2, column=i%2, sticky='w')
         counts = {}
-        for row, (key, label, maximum) in enumerate((('layers','層数',8),('bounces','最大反射回数',6)), 4):
+        for row, (key, label, maximum) in enumerate((('layers','層数',8),('bounces','最大反射回数',MAX_PROPAGATION_BOUNCES)), 4):
             ttk.Label(controls, text=label).grid(row=row, column=0, sticky='w')
             counts[key] = tk.StringVar(value=str(settings[key]))
             ttk.Combobox(controls, textvariable=counts[key], values=tuple(range(1, maximum+1)),

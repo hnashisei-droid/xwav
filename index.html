@@ -39,6 +39,7 @@ const diffractionFields=[
   ['diffraction_wavelength','波長 (m)',0.01,0,Infinity],
   ['diffraction_angle','観測角 (°)',45,0,90],
 ];
+const maxPropagationBounces=24;
 const propagationFlags=[
   ['enabled','空間伝搬モード'],['omni','全方向伝搬'],['diffraction','自動回折'],
   ['reflection','多重反射'],['transmission','多層透過'],['scattering','散乱'],
@@ -46,7 +47,7 @@ const propagationFlags=[
 ];
 function normalizePropagation(raw){
   const flags=Object.fromEntries(propagationFlags.map(([key])=>[key,(raw?.[key]===undefined?key==='omni':raw[key]===true)]));
-  for(const [key,max] of [['layers',8],['bounces',6]]){
+  for(const [key,max] of [['layers',8],['bounces',maxPropagationBounces]]){
     const value=raw?.[key];
     flags[key]=Number.isInteger(value)&&value>=1&&value<=max?value:2;
   }
@@ -120,7 +121,7 @@ function propagationBins(settings,details,transmission,reflection){
   send(transmit**passes,0,phase*passes);
   let pool=0;
   for(let i=0;i<passes;i++)pool+=reflect*transmit**i;
-  for(let bounce=1;bounce<=settings.bounces;bounce++){
+  for(let bounce=1;bounce<=settings.bounces&&pool&&reflect<1;bounce++){
     send(pool*(1-reflect),18+4*(bounce-1),phase+(settings.phase?Math.PI*bounce:0));
     pool*=reflect;
   }
@@ -141,7 +142,7 @@ function propagationPanel(group){
     label.append(input,document.createTextNode(title));controls.append(label);
     input.onchange=()=>change(key,input.checked);
   }
-  for(const [key,title,max] of [['layers','層数',8],['bounces','最大反射回数',6]]){
+  for(const [key,title,max] of [['layers','層数',8],['bounces','最大反射回数',maxPropagationBounces]]){
     const label=el('label',title),select=el('select');
     for(let value=1;value<=max;value++){
       const option=el('option',String(value));option.value=value;select.append(option);
