@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 205
+APP_VERSION = 206
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'  # 元アプリのデータは変更しない
@@ -11299,7 +11299,7 @@ def strip_diffraction(width, wavelength, angle):
     return intensity, first_zero
 
 
-MAX_PROPAGATION_BOUNCES = 64
+MAX_PROPAGATION_BOUNCES = 256
 PROPAGATION_FLAGS = (
     ('enabled', '空間伝搬モード'),
     ('omni', '全方向伝搬'),
@@ -11376,7 +11376,7 @@ def propagation_bins(settings, details, transmission, reflection):
     return power, angles
 
 
-MATERIAL_GROUP_LABELS = ('G1 人体・生物', 'G2 微生物等', 'G3 物質', 'G4 量子', 'G5')
+MATERIAL_GROUP_LABELS = ('G1 人体・生物', 'G2 微生物等', 'G3 物質', 'G4 量子', 'G5 水分子')
 
 
 class MaterialGroupPanel(ttk.Frame):
@@ -12896,7 +12896,7 @@ class DualApp(tk.Tk):
             except sqlite3.Error: pass
             finally:
                 seen=None
-        catalogs.append({})  # G5 starts without a built-in catalog.
+        catalogs.append({'水': ['水分子（H₂O）']})
         prior=old.get('material_groups',[]) if old.get('world_catalog_v2') else []
         for i,catalog in enumerate(catalogs):
             names=[n for items in catalog.values() for n in items]

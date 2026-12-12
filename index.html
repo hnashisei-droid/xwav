@@ -88,7 +88,7 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
   <div id="propagationGrid"></div>
 </section><div class="toolbar"><input id="q" placeholder="全グループを検索"><button id="clear">クリア</button><span id="count"></span><button id="export">設定JSON保存</button></div><div id="groups" class="groups"></div><p><small>透過・吸収・反射は仮想モデルの設定です。</small></p><p id="status" role="status"></p></section></main><script>
 const $=id=>document.getElementById(id);
-const names=['G1：人体・一般生物','G2：害虫・微生物等','G3：世界の物質','G4：最小構成単位・量子','G5'];
+const names=['G1：人体・一般生物','G2：害虫・微生物等','G3：世界の物質','G4：最小構成単位・量子','G5：水分子'];
 const lists=[],counts=[];
 const defaultRate=()=>[100,0];
 let enabled=names.map(()=>true),catalog=[],rates=names.map(defaultRate);
@@ -116,7 +116,7 @@ const diffractionFields=[
   ['diffraction_wavelength','波長 (m)',0.01,0,Infinity],
   ['diffraction_angle','観測角 (°)',45,0,90],
 ];
-const maxPropagationBounces=64;
+const maxPropagationBounces=256;
 const propagationFlags=[
   ['enabled','空間伝搬モード'],['omni','全方向伝搬'],['diffraction','自動回折'],
   ['reflection','多重反射'],['transmission','多層透過'],['scattering','散乱'],

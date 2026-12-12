@@ -1,0 +1,16 @@
+diff --git a/XWAV_Windows.pyw b/XWAV_Windows.pyw
+index ee7bf05..a6ffcef 100644
+--- a/XWAV_Windows.pyw
++++ b/XWAV_Windows.pyw
+@@ -27 +27 @@ from pathlib import Path
+-APP_VERSION = 205
++APP_VERSION = 206
+@@ -11302 +11302 @@ def strip_diffraction(width, wavelength, angle):
+-MAX_PROPAGATION_BOUNCES = 64
++MAX_PROPAGATION_BOUNCES = 256
+@@ -11379 +11379 @@ def propagation_bins(settings, details, transmission, reflection):
+-MATERIAL_GROUP_LABELS = ('G1 人体・生物', 'G2 微生物等', 'G3 物質', 'G4 量子', 'G5')
++MATERIAL_GROUP_LABELS = ('G1 人体・生物', 'G2 微生物等', 'G3 物質', 'G4 量子', 'G5 水分子')
+@@ -12899 +12899 @@ class DualApp(tk.Tk):
+-        catalogs.append({})  # G5 starts without a built-in catalog.
++        catalogs.append({'水': ['水分子（H₂O）']})
