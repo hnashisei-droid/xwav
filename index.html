@@ -75,8 +75,6 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
     </div>
   </div>
   <div class="pc-update">
-    <button id="webUpdate" type="button">Web版更新</button>
-    <small id="webStatus" role="status"></small>
     <button id="remoteUpdate" disabled>PC版更新</button>
     <small id="remoteStatus" role="status">PC未確認</small>
   </div>
@@ -671,38 +669,5 @@ onAuthStateChanged(auth,u=>{if(remoteUnsub)remoteUnsub();remoteState=null;showRe
 setInterval(showRemote,5000);
 action('remoteUpdate',async()=>{if(!auth.currentUser||!remoteState||Date.now()-Number(remoteState.heartbeat||0)>=45000)throw Error('PC未接続');await update(remotePath(),{requestId:crypto.randomUUID(),requestedAt:serverTimestamp()});e('remoteStatus').textContent='更新指示送信済み'});
 </script><script>
-(()=>{
-  const button=document.getElementById('webUpdate');
-  const status=document.getElementById('webStatus');
-  const current=Number(document.getElementById('webVersion').dataset.version);
-  button.onclick=async()=>{
-    button.disabled=true;
-    status.textContent='更新を確認中…';
-    const controller=new AbortController();
-    const timer=setTimeout(()=>controller.abort(),15000);
-    try{
-      const url=new URL(location.href);
-      url.searchParams.set('xwavUpdate',Date.now());
-      const response=await fetch(url,{cache:'no-store',signal:controller.signal});
-      if(!response.ok)throw Error();
-      const page=new DOMParser().parseFromString(await response.text(),'text/html');
-      const latest=Number(page.getElementById('webVersion')?.dataset.version);
-      if(!Number.isSafeInteger(latest)||latest<1)throw Error();
-      if(latest<=current){
-        status.textContent=latest===current?'最新版です（v'+current+'）':'配信版は現在の版より古いです';
-        return;
-      }
-      status.textContent='v'+latest+' に更新できます';
-      if(confirm('Web版を v'+latest+' に更新しますか？ 未保存の変更は失われます。')){
-        location.replace(url.href);
-      }
-    }catch{
-      status.textContent='更新を確認できません。通信環境を確認して再試行してください。';
-    }finally{
-      clearTimeout(timer);
-      button.disabled=false;
-    }
-  };
-})();
 (()=>{const a=document.getElementById('windowsDownload');const base='https://raw.githubusercontent.com/hnashisei-droid/xwav/main/';let busy=false;const pause=ms=>new Promise(r=>setTimeout(r,ms));async function manifest(){const results=await Promise.allSettled([fetch('https://api.github.com/repos/hnashisei-droid/xwav/contents/windows-version.json?ref=main&t='+Date.now(),{cache:'no-store',headers:{Accept:'application/vnd.github.raw+json'}}).then(r=>{if(!r.ok)throw Error('API');return r.json()}),fetch(base+'windows-version.json?t='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Raw');return r.json()}),fetch('windows-version.json?t='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Pages');return r.json()})]);const m=results.filter(x=>x.status==='fulfilled'&&Number.isInteger(x.value.version)&&x.value.file==='XWAV_Windows.pyw'&&/^[a-f0-9]{64}$/.test(x.value.sha256)).map(x=>x.value).sort((a,b)=>b.version-a.version)[0];if(!m)throw Error('配信情報取得失敗');if(!Number.isInteger(m.version)||m.file!=='XWAV_Windows.pyw'||!/^[a-f0-9]{64}$/.test(m.sha256))throw Error('配信情報不正');return m}async function refresh(){if(busy)return;try{const m=await manifest();if(!busy)a.textContent='Windows版ダウンロード（v'+m.version+'）'}catch{if(!busy)a.textContent='Windows版ダウンロード（再確認）'}}a.removeAttribute('href');a.setAttribute('role','button');a.tabIndex=0;a.style.cursor='pointer';a.onclick=async ev=>{ev.preventDefault();if(busy)return;busy=true;try{let last;for(let i=0;i<3;i++){try{const m=await manifest();a.textContent='v'+m.version+' 検証中…';const urls=[];try{const api=await fetch('https://api.github.com/repos/hnashisei-droid/xwav/commits/main',{cache:'no-store'});if(!api.ok)throw Error('API');const commit=(await api.json()).sha;if(!/^[a-f0-9]{40}$/.test(commit))throw Error('commit');urls.push('https://raw.githubusercontent.com/hnashisei-droid/xwav/'+commit+'/'+m.file)}catch{}urls.push(base+m.file+'?v='+m.version+'&sha='+m.sha256+'&t='+Date.now(),m.file+'?v='+m.version+'&sha='+m.sha256+'&t='+Date.now());let b=null;for(const url of urls){try{const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw Error('取得失敗');const candidate=await r.arrayBuffer();const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',candidate)),x=>x.toString(16).padStart(2,'0')).join('');if(hash!==m.sha256)throw Error('配布ファイル不一致');b=candidate;break}catch{}}if(!b)throw Error('全配信経路で取得・検証失敗');const latest=await manifest();if(latest.version!==m.version||latest.sha256!==m.sha256)throw Error('更新中');const u=URL.createObjectURL(new Blob([b],{type:'application/octet-stream'}));const d=document.createElement('a');d.href=u;d.download='XWAV_Windows_v'+m.version+'.pyw';document.body.append(d);d.click();d.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);a.textContent='Windows版ダウンロード（v'+m.version+'）';return}catch(e){last=e;if(i<2)await pause(1500*(i+1))}}throw last}catch(e){a.textContent='ダウンロード失敗・再試行';alert(e.message)}finally{busy=false}};a.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();a.click()}};refresh();setInterval(refresh,30000);})();
 </script></body></html>
