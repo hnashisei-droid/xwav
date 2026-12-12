@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 210
+APP_VERSION = 211
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'  # 元アプリのデータは変更しない
@@ -11626,6 +11626,7 @@ class MaterialGroupPanel(ttk.Frame):
             except OSError as exc:
                 messagebox.showerror('保存エラー',str(exc),parent=form)
                 return
+            self.wave_saved = True
             self.wave_details = next_details
             self.body_settings['wave_details'] = dict(next_details)
             refresh = getattr(self, '_refresh_propagation', None)
@@ -11639,16 +11640,48 @@ class MaterialGroupPanel(ttk.Frame):
             mode.set(WIDE_DIFFRACTION_PRESET['diffraction_mode'])
         ttk.Button(form,text='初期値',command=reset).grid(row=12,column=1,pady=3)
 
-    def apply_propagation(self, settings):
-        if settings == self.wave_details['propagation']:
-            return
-        details = {**self.wave_details, 'propagation': settings}
-        self.write_wave_details(details)
-        self.wave_details = details
-        self.body_settings['wave_details'] = dict(details)
-        sync_controls = getattr(self, '_sync_propagation_controls', None)
-        if sync_controls:
-            sync_controls()
+        def sync_wave_fields():
+            for key, field in fields.items():
+                field.set(self.wave_details[key])
+            mode.set(self.wave_details['diffraction_mode'])
+            preview()
+        self._sync_wave_fields = sync_wave_fields
+
+    @classmethod
+    def cloud_wave_row(cls, values):
+        if not isinstance(values, dict) or values.get('diffraction_mode') not in DIFFRACTION_MODES:
+            raise ValueError('回折方式が不正です')
+        row = {'diffraction_mode': values['diffraction_mode']}
+        for key, label, _, lo, hi in cls.WAVE_DETAILS + tuple(
+            (k, label, default, 0, 90 if k == 'diffraction_angle' else None)
+            for k, label, default in cls.DIFFRACTION_FIELDS
+        ):
+            try:
+                value = float(values[key])
+            except (KeyError, TypeError, ValueError, OverflowError):
+                raise ValueError(label + 'の同期値が不正です') from None
+            if (isinstance(values[key], bool) or not math.isfinite(value) or value < lo
+                    or (hi is not None and value > hi)
+                    or (key in ('obstacle_width','diffraction_wavelength') and value == 0)):
+                raise ValueError(label + 'の同期値が不正です')
+            row[key] = value
+        return row
+
+    def apply_cloud_wave(self, settings, row):
+        details = dict(self.wave_details)
+        if settings is not None:
+            details['propagation'] = normalize_propagation(settings)
+        changed = row is not None and row != self.cloud_wave_row(details)
+        if changed:
+            details.update({key: str(value) for key, value in row.items()})
+        if details != self.wave_details:
+            self.write_wave_details(details)
+            self.wave_details = details
+            self.body_settings['wave_details'] = dict(details)
+            if changed:
+                self._sync_wave_fields()
+            self._sync_propagation_controls()
+        self.wave_saved = row is not None
 
     def build_propagation_controls(self, parent):
         controls = ttk.Frame(parent)
@@ -14906,6 +14939,10 @@ class CloudDualApp(DualApp):
                  continuous=True, harmonics=dict(g.harmonics), resonance=g.resonance_settings())
         propagation = [panel.wave_details['propagation'] for panel in self.material_panels]
         f['propagation'] = propagation[:4]
+        f['wave_details'] = [
+            p.cloud_wave_row(p.wave_details) if getattr(p, 'wave_saved', False) else None
+            for p in self.material_panels
+        ]
         f['band_signs'] = {name: SIGN_MODE[g.signs(name)] for name in f['bands'] if name != STATIC_BAND}
         def num(x):
             v=float(x); return int(v) if v.is_integer() else v
@@ -14955,11 +14992,15 @@ class CloudDualApp(DualApp):
         extra_propagation = extra.get('propagation', [])
         if not all(isinstance(item, dict) for item in propagation + extra_propagation):
             raise ValueError('空間伝搬設定の形式が不正です')
-        for panel, settings in zip(self.material_panels, propagation):
-            panel.apply_propagation(normalize_propagation(settings))
-        if len(propagation) <= 4:
-            for panel, settings in zip(self.material_panels[4:], extra_propagation):
-                panel.apply_propagation(normalize_propagation(settings))
+        rows = f.get('wave_details', [])
+        if not isinstance(rows, list) or len(rows) > len(self.material_panels):
+            raise ValueError('波の詳細設定の形式が不正です')
+        waves = [MaterialGroupPanel.cloud_wave_row(row) if row is not None else None for row in rows]
+        for i, panel in enumerate(self.material_panels):
+            settings = propagation[i] if i < len(propagation) else None
+            if settings is None and 4 <= i < 4 + len(extra_propagation):
+                settings = extra_propagation[i - 4]
+            panel.apply_cloud_wave(settings, waves[i] if i < len(waves) else None)
         g = self.groups[0]
         g.active = set(bands)
         g.resonance_enabled.set(registered_resonance_enabled(f.get('resonance')))

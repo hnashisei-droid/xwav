@@ -64,7 +64,7 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
 .pc-update{display:grid;justify-items:end;gap:2px}
 #remoteStatus{max-width:14em;text-align:right;overflow-wrap:anywhere}
 
-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="209">v209</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
+</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="211">v211</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期とPC版更新">
   <div id="cloudPanel">
     <h2>クラウド同期 <span id="syncStatus" role="status">未接続</span></h2>
@@ -160,6 +160,9 @@ try{
         group.diffraction_mode=autoDiffraction;
       migrated=true;
     }
+    // Old web versions only stored wave settings locally.
+    group.wave_saved=previous?.wave_saved===true||group.diffraction_mode!==autoDiffraction||
+      waveDetailFields.some(([key,,fallback])=>group[key]!==fallback);
     if(!hasPreset)migrated=true;
   });
   if(migrated)localStorage.setItem('xwav-wave-details',JSON.stringify(waveDetails));
@@ -213,7 +216,7 @@ function propagationBins(settings,details,transmission,reflection){
   return {power,angles};
 }
 
-const propagationRefresh=[];
+const propagationRefresh=[],waveRefresh=[];
 function propagationPanel(group){
   const block=el('div'),header=el('div'),label=el('label'),toggle=el('input');
   block.className='panel';
@@ -353,10 +356,16 @@ function waveDetailPanel(i){
         '%。薄い帯状障害物を1 nm〜100 mの12寸法で試算。';
     }
   }
+  waveRefresh[i]=()=>{
+    for(const [key] of waveDetailFields)inputs[key].value=waveDetails[i][key];
+    mode.value=waveDetails[i].diffraction_mode;
+    preview();
+    note.textContent='クラウドから受信済み';
+  };
   mode.onchange=preview;
   for(const [key] of diffractionFields)inputs[key].oninput=preview;
   save.onclick=()=>{
-    const next={...waveDetails[i],diffraction_mode:mode.value};
+    const next={...waveDetails[i],wave_saved:true,diffraction_mode:mode.value};
     for(const [key,label,fallback,lo,hi] of waveDetailFields){
       const value=inputs[key].valueAsNumber;
       if(!validWaveDetail(key,value,lo,hi)){
@@ -569,11 +578,26 @@ const auth=getAuth(app),db=getDatabase(app),e=id=>document.getElementById(id),st
 function path(){if(!auth.currentUser)throw Error('ログインしてください');return ref(db,'users/'+auth.currentUser.uid+'/settings')}
 function action(id,fn){e(id).onclick=async()=>{try{await fn()}catch(err){status(err.message)}}}
 let unsub=null,ready=false,timer=null,remoteKey='',busy=false;
+function waveRow(group){
+  if(!group||!diffractionModes.includes(group.diffraction_mode))throw Error('回折方式が不正です');
+  const row={diffraction_mode:group.diffraction_mode};
+  for(const [key,label,,lo,hi] of waveDetailFields){
+    if(!validWaveDetail(key,group[key],lo,hi))throw Error(label+'の同期値が不正です');
+    row[key]=group[key];
+  }
+  return row;
+}
+function waveRows(f){
+  const rows=f.wave_details??[];
+  if(!Array.isArray(rows)||rows.length>names.length)throw Error('波の詳細設定の形式が不正です');
+  return names.map((_,i)=>rows[i]==null?null:waveRow(rows[i]));
+}
 function snapshot(){
+  const wave_details=waveDetails.map(group=>group.wave_saved?waveRow(group):null);
   const propagation=waveDetails.map(group=>group.propagation);
   const rates=linkedMaterialRates().map(r=>[r.transmission,r.absorption,r.reflection]);
   const additional_groups={rates:rates.slice(4),propagation:propagation.slice(4)};
-  return {frequency:JSON.stringify({...fstate,propagation:propagation.slice(0,4),additional_groups}),
+  return {frequency:JSON.stringify({...fstate,propagation:propagation.slice(0,4),additional_groups,wave_details}),
     rates:JSON.stringify(rates.slice(0,4))};
 }
 function extraRows(f,key){
@@ -616,19 +640,30 @@ function decodePropagation(f){
     return value===undefined?group.propagation:normalizePropagation(value);
   });
 }
-function key(v){return baseKey(v)+'|'+JSON.stringify(decodePropagation(JSON.parse(v.frequency)))}
-function applyPropagation(settings){
-  if(!settings)return;
-  const next=waveDetails.map((group,i)=>({...group,propagation:settings[i]}));
+function key(v){
+  const f=JSON.parse(v.frequency);
+  return baseKey(v)+'|'+JSON.stringify([decodePropagation(f),waveRows(f)]);
+}
+function applyWaveSettings(f){
+  const propagation=decodePropagation(f),rows=waveRows(f),changed=[];
+  const next=waveDetails.map((group,i)=>{
+    const copy={...group,propagation:propagation?.[i]??group.propagation};
+    if(rows[i]&&(!group.wave_saved||JSON.stringify(rows[i])!==JSON.stringify(waveRow(group)))){
+      Object.assign(copy,rows[i],{wave_saved:true});
+      changed.push(i);
+    }
+    return copy;
+  });
   localStorage.setItem('xwav-wave-details',JSON.stringify(next));
   waveDetails=next;
+  changed.forEach(i=>waveRefresh[i]?.());
   propagationRefresh.forEach(refresh=>refresh());
 }
 function apply(v){
   const f=JSON.parse(v.frequency);
   if(!f||typeof f!=='object')throw Error('設定形式が不正です');
   const r=decodeRates(v.rates,f);
-  applyPropagation(decodePropagation(f));
+  applyWaveSettings(f);
   if(baseKey(v)===baseKey(snapshot()))return;
   const flags=r.map(x=>x.some(n=>n!==0));
   localStorage.setItem('xwav-frequency',JSON.stringify(normalizeFrequency(f)));
@@ -657,15 +692,19 @@ onAuthStateChanged(auth,u=>{
         apply(v);
       }
       ready=true;status('自動同期ON');
-      if((needsCompatibleFormat||!decodePropagation(frequency))&&baseKey(v)===baseKey(current))scheduleSync();
+      if((needsCompatibleFormat||!decodePropagation(frequency)||waveDetails.some((g,i)=>g.wave_saved&&!frequency.wave_details?.[i]))&&baseKey(v)===baseKey(current))scheduleSync();
     }catch(err){status(err.message)}
   },err=>status(err.message));
 });
 document.addEventListener('change',queueSync);document.addEventListener('input',queueSync);document.addEventListener('click',queueSync);
 function queueSync(ev){
+  if(ev.target.closest('.wave-details')){
+    if(ev.type==='click'&&ev.target.closest('button')?.textContent==='保存')scheduleSync(0);
+    return;
+  }
   if(ev.target.closest('#freq,#mat'))scheduleSync();
 }
-function scheduleSync(){
+function scheduleSync(delay=700){
   if(!ready||!auth.currentUser)return;
   clearTimeout(timer);
   timer=setTimeout(async()=>{
@@ -673,7 +712,7 @@ function scheduleSync(){
     const v=snapshot();
     if(!needsCompatibleFormat&&key(v)===remoteKey)return;
     try{await sendSettings(v);status('自動同期済み')}catch(err){status(err.message)}
-  },700);
+  },delay);
 }
 async function sendSettings(v){
   busy=true;sendingKey=key(v);
