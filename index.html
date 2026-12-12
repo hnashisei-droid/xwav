@@ -13,13 +13,7 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
   #mat:not([hidden]){flex:none}
   #groupTabs button{min-height:44px}
   #groups .items{flex:none;max-height:55dvh}
-  #groups .wave-details{display:none}
-  #groups .propagation-settings > summary{min-height:44px;padding:10px 6px}
-  #groups .propagation-settings .rates label{
-    display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px
-  }
-  #groups .propagation-settings .rates input[type=checkbox]{width:20px;height:20px;margin:0}
-  #groups .propagation-settings .rates select{min-height:44px;font-size:16px}
+
 }
 #mat:not([hidden]),#freq:not([hidden]){overflow:auto}
 #groupTabs{display:none;gap:5px;margin-bottom:6px}
@@ -28,12 +22,18 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
 #groups{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:start}
 #groups .items{flex:none;max-height:42vh}
 #groups .group-rates label{font-size:12px}
-#propagationTop{flex:none}
+#propagationTop{flex:none;max-height:55vh;overflow:auto;margin-bottom:7px}
 #propagationTop h2{margin:6px 0 4px}
 #propagationGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;align-items:start}
 #propagationGrid>.panel{padding:6px}
 #propagationGrid .rates{display:grid;grid-template-columns:minmax(0,1fr)}
 #propagationGrid .rates label{display:flex;align-items:center;gap:5px}
+#propagationGrid .wave-details{margin:8px 0}
+#propagationGrid .wave-details h3{margin:0 0 4px;font-size:13px}
+#propagationGrid .wave-details .rates label{display:grid;grid-template-columns:minmax(5em,1fr) minmax(0,1fr)}
+#propagationGrid .wave-details input,#propagationGrid .wave-details select{min-width:0;width:100%}
+#propagationGrid canvas{display:block;width:100%;height:auto;max-width:210px}
+.propagation-settings{margin-top:4px}
 #propagationGrid input[type=checkbox]{width:auto;min-width:0}
 .propagation-header label{display:flex;align-items:center;gap:6px;font-weight:600}
 #freqLists{flex:none;min-height:280px;max-height:50vh}
@@ -47,10 +47,12 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
   #groups .group-rates{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
   #groups .group-rates label{display:block}
   #groups .group-rates input{font-size:16px;min-height:44px;margin-top:3px}
-  #propagationGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
-  #propagationGrid .rates label,.propagation-header label,#propagationGrid summary{min-height:44px}
+  #propagationTop{max-height:none;overflow:visible}
+  #propagationGrid{grid-template-columns:minmax(0,1fr)}
+  #propagationGrid>.panel:not(.selected-group){display:none}
+  #propagationGrid .rates label,.propagation-header label{min-height:44px}
   #propagationGrid input[type=checkbox]{width:20px;height:20px;margin:0}
-  #propagationGrid select{min-height:44px;font-size:16px}
+  #propagationGrid select,#propagationGrid .wave-details input{min-height:44px;font-size:16px}
   .view-tabs button,.cloud-top button{min-height:44px}
 }
 .cloud-top{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:7px;flex:none}
@@ -81,7 +83,10 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
   <button id="freqTab" aria-pressed="true">周波数・波形設定</button>
   <button id="matTab" aria-pressed="false">透過設定</button>
 </nav>
-<section id='freq' class='panel'><p>BIT指数：0（固定） <label><input id='resonanceEnabled' type='checkbox'> 仮想共鳴</label> <span id='resonanceSummary' aria-live='polite'></span></p><p id='linkedRates'></p><section id="propagationTop" aria-labelledby="propagationTitle"><h2 id="propagationTitle">空間伝搬</h2><div id="propagationGrid"></div></section><div id='freqLists' class='groups'></div></section><section id='mat' hidden><div class="toolbar"><input id="q" placeholder="全グループを検索"><button id="clear">クリア</button><span id="count"></span><button id="export">設定JSON保存</button></div><div id="groupTabs" aria-label="物質グループ"><button type="button" aria-pressed="true">G1 人体</button><button type="button" aria-pressed="false">G2 生物</button><button type="button" aria-pressed="false">G3 物質</button><button type="button" aria-pressed="false">G4 量子</button></div><div id="groups" class="groups"></div><p><small>透過・吸収・反射は仮想モデルの設定です。</small></p><p id="status" role="status"></p></section></main><script>
+<section id='freq' class='panel'><p>BIT指数：0（固定） <label><input id='resonanceEnabled' type='checkbox'> 仮想共鳴</label> <span id='resonanceSummary' aria-live='polite'></span></p><p id='linkedRates'></p><div id='freqLists' class='groups'></div></section><section id='mat' hidden><div id="groupTabs" aria-label="物質グループ"><button type="button" aria-pressed="true">G1 人体</button><button type="button" aria-pressed="false">G2 生物</button><button type="button" aria-pressed="false">G3 物質</button><button type="button" aria-pressed="false">G4 量子</button></div><section id="propagationTop" aria-labelledby="propagationTitle">
+  <h2 id="propagationTitle">空間伝搬・波の詳細設定</h2>
+  <div id="propagationGrid"></div>
+</section><div class="toolbar"><input id="q" placeholder="全グループを検索"><button id="clear">クリア</button><span id="count"></span><button id="export">設定JSON保存</button></div><div id="groups" class="groups"></div><p><small>透過・吸収・反射は仮想モデルの設定です。</small></p><p id="status" role="status"></p></section></main><script>
 const $=id=>document.getElementById(id);let enabled=[true,true,true,true];try{const x=JSON.parse(localStorage.getItem('xwav-enabled'));if(Array.isArray(x)&&x.length===4&&x.every(v=>typeof v==='boolean'))enabled=x}catch{}let catalog=[],rates=[[100,0],[100,0],[100,0],[100,0]];try{const r=JSON.parse(localStorage.getItem('xwav-rates'));if(Array.isArray(r)&&[3,4].includes(r.length)&&r.every(x=>Array.isArray(x)&&x.length===2&&x.every(v=>Number.isFinite(v)&&v>=0&&v<=100)&&x[0]+x[1]<=100))rates=r.length===3?[...r,[100,0]]:r}catch{}
 function el(tag,txt){const e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;return e}
 const names=['G1：人体・一般生物','G2：害虫・微生物等','G3：世界の物質','G4：最小構成単位・量子'];const lists=[],counts=[];
@@ -193,9 +198,8 @@ function propagationPanel(group){
   header.className='propagation-header';toggle.type='checkbox';
   label.append(toggle,document.createTextNode('G'+(group+1)+' 空間伝搬'));
   header.append(label);
-  const panel=el('details'),controls=el('div'),inputs={};
+  const panel=el('div'),controls=el('div'),inputs={};
   panel.className='propagation-settings';
-  panel.append(el('summary','設定'));
   block.append(header,panel);
   controls.className='rates';
   for(const [key,title] of propagationFlags){
@@ -214,7 +218,7 @@ function propagationPanel(group){
     inputs[key]=select;select.onchange=()=>change(key,Number(select.value));
     label.append(select);controls.append(label);
   }
-  panel.append(controls,el('small','2D仮想受信円・10°刻み。線の長さは方向別の相対値。保存済みの波の詳細とグループの透過率・反射率を使用。'));
+  panel.append(controls,waveDetailPanel(group),el('small','2D仮想受信円・10°刻み。線の長さは方向別の相対値。保存済みの波の詳細とグループの透過率・反射率を使用。'));
   const canvas=el('canvas'),summary=el('output'),saveStatus=el('small');
   canvas.width=320;canvas.height=230;canvas.style.maxWidth='100%';
   canvas.setAttribute('aria-label','方向別の仮想到達率');
@@ -224,7 +228,7 @@ function propagationPanel(group){
   header.append(saveStatus);
   let frame;
   function schedule(){
-    if(!panel.open||frame!==undefined)return;
+    if($('mat').hidden||frame!==undefined||!block.getClientRects().length)return;
     frame=requestAnimationFrame(()=>{frame=undefined;render()});
   }
   function change(key,value){
@@ -269,15 +273,14 @@ function propagationPanel(group){
     }
     schedule();
   }
-  panel.addEventListener('toggle',schedule);
   propagationRefresh[group]=refresh;
   refresh();
   return block;
 }
 function waveDetailPanel(i){
-  const panel=el('details');
+  const panel=el('section');
   panel.className='wave-details';
-  panel.append(el('summary','波の詳細設定'));
+  panel.append(el('h3','波の詳細設定'));
   const form=el('div'),inputs={};
   form.className='rates';
   panel.append(form);
@@ -348,7 +351,7 @@ function waveDetailPanel(i){
   preview();
   return panel;
 }
-function setup(){catalog.forEach((g,i)=>{const p=el('section');p.className='panel';p.append(el('h2',names[i]));const count=el('small');counts.push(count);p.append(count);const row=el('div');row.className='rates group-rates';const fields=['透過 %','吸収 %','反射 %'].map((name,j)=>{const l=el('label',name),n=el('input');n.type='text';n.inputMode='decimal';n.autocomplete='off';n.spellcheck=false;n.value=j===2?remaining(...rates[i]):rates[i][j];n.readOnly=j===2;l.append(n);row.append(l);return n});fields.slice(0,2).forEach((n,j)=>n.addEventListener('change',()=>{let v=Math.max(0,Math.min(100,Number(n.value.trim().replace(/．/g,'.').replace(',','.'))||0));rates[i][j]=v;rates[i][1-j]=Math.min(rates[i][1-j],remaining(v,0));fields[0].value=rates[i][0];fields[1].value=rates[i][1];fields[2].value=remaining(...rates[i]);refreshLinkedRates();propagationRefresh[i]?.();try{localStorage.setItem('xwav-rates',JSON.stringify(rates))}catch{ $('status').textContent='ブラウザ保存不可'}}));const toggle=el('input');toggle.type='checkbox';toggle.checked=enabled[i];const lab=el('label','有効 ');lab.append(toggle);p.append(lab);const refresh=()=>{fields.forEach(n=>n.disabled=!enabled[i]);fields[0].value=enabled[i]?rates[i][0]:0;fields[1].value=enabled[i]?rates[i][1]:0;fields[2].value=enabled[i]?remaining(...rates[i]):0};toggle.onchange=()=>{enabled[i]=toggle.checked;localStorage.setItem('xwav-enabled',JSON.stringify(enabled));refresh();refreshLinkedRates();propagationRefresh[i]?.()};refresh();p.append(row);p.append(waveDetailPanel(i));const list=el('div');list.className='items';lists.push(list);p.append(list);$('groups').append(p)});render()}
+function setup(){catalog.forEach((g,i)=>{const p=el('section');p.className='panel';p.append(el('h2',names[i]));const count=el('small');counts.push(count);p.append(count);const row=el('div');row.className='rates group-rates';const fields=['透過 %','吸収 %','反射 %'].map((name,j)=>{const l=el('label',name),n=el('input');n.type='text';n.inputMode='decimal';n.autocomplete='off';n.spellcheck=false;n.value=j===2?remaining(...rates[i]):rates[i][j];n.readOnly=j===2;l.append(n);row.append(l);return n});fields.slice(0,2).forEach((n,j)=>n.addEventListener('change',()=>{let v=Math.max(0,Math.min(100,Number(n.value.trim().replace(/．/g,'.').replace(',','.'))||0));rates[i][j]=v;rates[i][1-j]=Math.min(rates[i][1-j],remaining(v,0));fields[0].value=rates[i][0];fields[1].value=rates[i][1];fields[2].value=remaining(...rates[i]);refreshLinkedRates();propagationRefresh[i]?.();try{localStorage.setItem('xwav-rates',JSON.stringify(rates))}catch{ $('status').textContent='ブラウザ保存不可'}}));const toggle=el('input');toggle.type='checkbox';toggle.checked=enabled[i];const lab=el('label','有効 ');lab.append(toggle);p.append(lab);const refresh=()=>{fields.forEach(n=>n.disabled=!enabled[i]);fields[0].value=enabled[i]?rates[i][0]:0;fields[1].value=enabled[i]?rates[i][1]:0;fields[2].value=enabled[i]?remaining(...rates[i]):0};toggle.onchange=()=>{enabled[i]=toggle.checked;localStorage.setItem('xwav-enabled',JSON.stringify(enabled));refresh();refreshLinkedRates();propagationRefresh[i]?.()};refresh();p.append(row);const list=el('div');list.className='items';lists.push(list);p.append(list);$('groups').append(p)});render()}
 const normalizeMaterialName=s=>s.normalize('NFKC').toLowerCase();
 let renderJob;
 function render(){const q=normalizeMaterialName($('q').value.trim());let total=0;catalog.forEach((g,i)=>{const list=lists[i];list.replaceChildren();let n=0,budget=100;for(const [folder,items] of Object.entries(g)){const matches=!q||normalizeMaterialName(folder).includes(q)?items:items.filter(x=>normalizeMaterialName(x).includes(q));if(!matches.length)continue;n+=matches.length;const d=el('details');d.open=!!q&&matches.length<=budget;if(d.open)budget-=matches.length;d.append(el('summary',folder+' ('+matches.length+')'));const ul=el('ul');let offset=0;const more=el('button','さらに100件表示');more.type='button';const load=()=>{more.remove();for(const item of matches.slice(offset,offset+100))ul.append(el('li',item));offset+=100;if(offset<matches.length)ul.append(more)};more.onclick=load;d.addEventListener('toggle',()=>{if(d.open&&!offset)load()});if(d.open)load();d.append(ul);list.append(d)}counts[i].textContent=n+' 項目';total+=n});$('count').textContent=total+' 項目'}
@@ -512,11 +515,25 @@ function showView(material){
   $('mat').hidden=!material;
   $('freqTab').setAttribute('aria-pressed',String(!material));
   $('matTab').setAttribute('aria-pressed',String(material));
-  if(material)loadCatalog();
+  if(material){loadCatalog();propagationRefresh.forEach(refresh=>refresh());}
 }
 $('freqTab').onclick=()=>showView(false);
 $('matTab').onclick=()=>showView(true);
-$('export').onclick=()=>{const u=URL.createObjectURL(new Blob([JSON.stringify({frequency:fstate,rates:rates.map(([transmission,absorption])=>({transmission,absorption,reflection:remaining(transmission,absorption)}))},null,2)],{type:'application/json'}));const a=el('a');a.href=u;a.download='xwav-web-settings.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};const groupTabs=[...$('groupTabs').children];let selectedGroup=0;function selectGroup(i){selectedGroup=i;groupTabs.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));[...$('groups').children].forEach((p,j)=>p.classList.toggle('selected-group',i===j))}groupTabs.forEach((b,i)=>b.onclick=()=>selectGroup(i));new MutationObserver(()=>selectGroup(selectedGroup)).observe($('groups'),{childList:true});selectGroup(0);</script><script type="module">
+$('export').onclick=()=>{const u=URL.createObjectURL(new Blob([JSON.stringify({frequency:fstate,rates:rates.map(([transmission,absorption])=>({transmission,absorption,reflection:remaining(transmission,absorption)}))},null,2)],{type:'application/json'}));const a=el('a');a.href=u;a.download='xwav-web-settings.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
+const groupTabs=[...$('groupTabs').children];
+let selectedGroup=0;
+function selectGroup(i){
+  selectedGroup=i;
+  groupTabs.forEach((button,j)=>button.setAttribute('aria-pressed',String(i===j)));
+  for(const id of ['propagationGrid','groups']){
+    [...$(id).children].forEach((panel,j)=>panel.classList.toggle('selected-group',i===j));
+  }
+  propagationRefresh[i]?.();
+}
+groupTabs.forEach((button,i)=>button.onclick=()=>selectGroup(i));
+new MutationObserver(()=>selectGroup(selectedGroup)).observe($('groups'),{childList:true});
+selectGroup(0);
+</script><script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {getAuth,signInWithEmailAndPassword,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 import {getDatabase,ref,set,onValue,update,serverTimestamp,runTransaction} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
