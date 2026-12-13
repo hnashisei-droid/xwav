@@ -14,13 +14,13 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
   #groupTabs button{min-height:44px}
 
 }
-#groupTabs{display:none;gap:5px;margin-bottom:6px}
+#groupTabs{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:5px;margin-bottom:6px}
 #groupTabs button,.view-tabs button{flex:1}
 #groupTabs button[aria-pressed=true],.view-tabs button[aria-pressed=true]{background:#22354c;color:white}
-#groups{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:start}
+#groups{display:grid;grid-template-columns:minmax(0,1fr);align-items:start}#groups>.panel:not(.selected-group),#propagationGrid>.panel:not(.selected-group){display:none}
 #propagationTop{flex:none;max-height:55vh;overflow:auto;margin-bottom:7px}
 #propagationTop h2{margin:6px 0 4px}
-#propagationGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;align-items:start}
+#propagationGrid{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;align-items:start}
 #propagationGrid>.panel{padding:6px}
 #propagationGrid .rates{display:grid;grid-template-columns:minmax(0,1fr)}
 #propagationGrid .rates label{display:flex;align-items:center;gap:5px}
@@ -34,7 +34,7 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
 .propagation-header label{display:flex;align-items:center;gap:6px;font-weight:600}
 #freqLists{flex:none;min-height:280px;max-height:50vh}
 @media(max-width:720px){
-  #groupTabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+  #groupTabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
   #groups{grid-template-columns:minmax(0,1fr)}
   #groups>.panel:not(.selected-group){display:none}
   #groups .group-rates{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
@@ -57,7 +57,7 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
 .pc-update{display:grid;justify-items:end;gap:2px}
 #remoteStatus{max-width:14em;text-align:right;overflow-wrap:anywhere}
 
-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="220">v220</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
+</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="221">v221</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期とPC版更新">
   <div id="cloudPanel">
     <h2>クラウド同期 <span id="syncStatus" role="status">未接続</span></h2>
@@ -76,24 +76,29 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
   <button id="freqTab" aria-pressed="true">周波数・波形設定</button>
   <button id="matTab" aria-pressed="false">透過設定</button>
 </nav>
-<section id='freq' class='panel'><p>BIT指数：0（固定） <label><input id='resonanceEnabled' type='checkbox'> 仮想共鳴</label> <span id='resonanceSummary' aria-live='polite'></span></p><p id='linkedRates'></p><div id='freqLists' class='groups'></div></section><section id='mat' hidden><div id="groupTabs" aria-label="物質グループ"><button type="button" aria-pressed="true">G5 水分子</button><button type="button" aria-pressed="false">G6 金属原子</button><button type="button" aria-pressed="false">G7 大気・気体</button><button type="button" aria-pressed="false">G8 電子</button></div><section id="propagationTop" aria-labelledby="propagationTitle">
+<section id='freq' class='panel'><p>BIT指数：0（固定） <label><input id='resonanceEnabled' type='checkbox'> 仮想共鳴</label> <span id='resonanceSummary' aria-live='polite'></span></p><p id='linkedRates'></p><div id='freqLists' class='groups'></div></section><section id='mat' hidden><div id="groupTabs" aria-label="物質グループ"><button type="button" aria-pressed="true">G1</button><button type="button" aria-pressed="false">G2</button><button type="button" aria-pressed="false">G3</button><button type="button" aria-pressed="false">G4</button><button type="button" aria-pressed="false">G5</button><button type="button" aria-pressed="false">G6</button><button type="button" aria-pressed="false">G7</button><button type="button" aria-pressed="false">G8</button><button type="button" aria-pressed="false">G9</button><button type="button" aria-pressed="false">G10</button></div><section id="propagationTop" aria-labelledby="propagationTitle">
   <h2 id="propagationTitle">空間伝搬・波の詳細設定</h2>
   <div id="propagationGrid"></div>
 </section><div class="toolbar"><input id="q" placeholder="全グループを検索"><button id="clear">クリア</button><span id="count"></span><button id="export">設定JSON保存</button></div><div id="groups" class="groups"></div><p><small>透過・吸収・反射は仮想モデルの設定です。</small></p><p id="status" role="status"></p></section></main><script>
 const $=id=>document.getElementById(id);
-const names=['G5：水分子','G6：金属原子','G7：大気・気体（水蒸気を除く）','G8：電子'];
+const names=Array.from({length:10},(_,i)=>`G${i+1}：水分子`);
 const lists=[],counts=[];
 const defaultRate=()=>[100,0];
 // Keep the old key until its replacement has been stored successfully.
 function readGroups(key){
-  const current=localStorage.getItem(key+'-g5-g8')??localStorage.getItem(key+'-g5-g7');
+  const current=localStorage.getItem(key+'-g1-g10-water');
   if(current!==null)return JSON.parse(current);
-  const rows=JSON.parse(localStorage.getItem(key));
-  return Array.isArray(rows)?rows.slice(4,8):[];
+  const old=localStorage.getItem(key+'-g5-g8')??localStorage.getItem(key+'-g5-g7');
+  const rows=old!==null?JSON.parse(old):JSON.parse(localStorage.getItem(key));
+  const water=Array.isArray(rows)?rows[old!==null?0:4]:undefined;
+  // Sparse migration must respect type validation by caller.
+  if(water===undefined)return [];
+  const fallback=key==='xwav-enabled'?true:key==='xwav-rates'?[100,0]:{};
+  return Array.from({length:10},(_,i)=>i===4?water:fallback);
 }
 function saveGroups(key,rows){
-  localStorage.setItem(key+'-g5-g8',JSON.stringify(rows));
-  localStorage.removeItem(key);
+  localStorage.setItem(key+'-g1-g10-water',JSON.stringify(rows));
+  // Keep old local settings as recovery data.
 }
 let enabled=names.map(()=>true),catalog=[],rates=names.map(defaultRate);
 try{
@@ -110,7 +115,7 @@ try{
 function el(tag,txt){const e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;return e}
 function remaining(a,b){return Math.max(0,Number((100-a-b).toFixed(12)))}
 function linkedMaterialRates(){return rates.map(([transmission,absorption],i)=>enabled[i]?({transmission,absorption,reflection:remaining(transmission,absorption)}):({transmission:0,absorption:0,reflection:0}))}
-function refreshLinkedRates(){ $('linkedRates').textContent='電磁波・音波 共通（仮想） T/A/R%：'+linkedMaterialRates().map((r,i)=>`G${i+5}: ${r.transmission}/${r.absorption}/${r.reflection}`).join(' / ')}
+function refreshLinkedRates(){ $('linkedRates').textContent='電磁波・音波 共通（仮想） T/A/R%：'+linkedMaterialRates().map((r,i)=>`G${i+1}: ${r.transmission}/${r.absorption}/${r.reflection}`).join(' / ')}
 refreshLinkedRates();
 const detailSpec=[['scattering','散乱率 (%)',0,0,100],['refraction','屈折角 (°)',0,-180,180],['diffraction','回折強度 (%)',0,0,100],['reemission','再放射率 (%)',0,0,100],['resonance','共振倍率',1,0,Infinity]];
 const autoDiffraction='全周波数に自動',autoWidthRatio=0.1;
@@ -506,7 +511,7 @@ function loadCatalog(){
   catalogLoad=fetch('catalog.json',{cache:'no-store'}).then(response=>{
     if(!response.ok)throw Error(response.status);
     return response.json();
-  }).then(data=>{catalog=names.map((_,i)=>data[data.length<=4?i:i+4]??(i===3?{'素粒子':['電子（e⁻）']}:{}));setup();selectGroup(selectedGroup);$('status').textContent=''}).catch(error=>{
+  }).then(data=>{if(!Array.isArray(data)||data.length!==10)throw Error('水分子カタログの形式が不正です');catalog=names.map((_,i)=>data[i]);setup();selectGroup(selectedGroup);$('status').textContent=''}).catch(error=>{
     catalogLoad=null;
     $('status').textContent='分類データの読み込み失敗: '+error.message;
   });
@@ -703,9 +708,10 @@ function waveRow(group){
   return row;
 }
 function waveRows(f){
-  const rows=['g5-g7','g5-g8'].includes(f.material_layout)?f.wave_details??[]:(f.wave_details??[]).slice(4);
+  const modern=f.material_layout==='g1-g10-water';
+  const rows=(modern||['g5-g7','g5-g8'].includes(f.material_layout))?f.wave_details??[]:(f.wave_details??[]).slice(4);
   if(!Array.isArray(rows)||rows.length>names.length)throw Error('波の詳細設定の形式が不正です');
-  return names.map((_,i)=>rows[i]==null?null:waveRow(rows[i]));
+  return names.map((_,i)=>{const r=modern?rows[i]:i===4?rows[0]:null;return r==null?null:waveRow(r)});
 }
 function snapshot(){
   const wave_details=waveDetails.map(group=>group.wave_saved?waveRow(group):null);
@@ -713,7 +719,7 @@ function snapshot(){
   const rates=linkedMaterialRates().map(r=>[r.transmission,r.absorption,r.reflection]);
   // Four empty slots keep the existing cloud protocol compatible.
   const additional_groups={rates,propagation};
-  return {frequency:JSON.stringify({...fstate,material_layout:'g5-g8',additional_groups,wave_details}),rates:'[[0,0,0],[0,0,0],[0,0,0],[0,0,0]]'};
+  return {frequency:JSON.stringify({...fstate,material_layout:'g1-g10-water',additional_groups,wave_details}),rates:'[[0,0,0],[0,0,0],[0,0,0],[0,0,0]]'};
 }
 function extraRows(f,key){
   const extra=f.additional_groups;
@@ -735,6 +741,7 @@ function decodeRates(raw,f){
     if(row.length===3&&Math.abs(rest-row[2])>1e-8)throw Error('透過設定が不正です');
     return [row[0],row[1],rest];
   });
+  if(f.material_layout!=='g1-g10-water')return linkedMaterialRates().map(({transmission,absorption,reflection},i)=>i===4&&out.length?out[0]:[transmission,absorption,reflection]);
   for(const {transmission,absorption,reflection} of linkedMaterialRates().slice(out.length))
     out.push([transmission,absorption,reflection]);
   return out;
@@ -750,7 +757,8 @@ function decodePropagation(f){
   if((rows!==undefined&&(!Array.isArray(rows)||rows.length<4||rows.length>8||!rows.every(isRecord)))||
      !extra.every(isRecord))throw Error('空間伝搬設定の形式が不正です');
   return waveDetails.map((group,i)=>{
-    const value=rows?.[i+4]??extra[i];
+    const modern=f.material_layout==='g1-g10-water';
+    const value=modern?extra[i]:i===4?(rows?.[4]??extra[0]):undefined;
     return value===undefined?group.propagation:normalizePropagation(value);
   });
 }
@@ -799,7 +807,7 @@ onAuthStateChanged(auth,u=>{
       }
       initialSync=false;
       const v=s.val(),current=snapshot(),frequency=JSON.parse(v.frequency);
-      needsCompatibleFormat=frequency.material_layout!=='g5-g8';
+      needsCompatibleFormat=frequency.material_layout!=='g1-g10-water';
       remoteKey=key(v);
       if(remoteKey!==sendingKey&&remoteKey!==key(current)){
         clearTimeout(timer);
