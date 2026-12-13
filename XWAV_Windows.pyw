@@ -10,7 +10,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 224
+APP_VERSION = 225
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'
@@ -842,7 +842,7 @@ def propagation_bins(settings, details, transmission, reflection, group=None, lo
     return [value * gain for value in power]
 
 
-MATERIAL_GROUP_LABELS = tuple(f'G{i} 水分子' for i in range(1, 11))
+MATERIAL_GROUP_LABELS = tuple(f'G{i} 水分子' for i in range(1, 7))
 
 
 class MaterialGroupPanel(ttk.Frame):
@@ -855,7 +855,7 @@ class MaterialGroupPanel(ttk.Frame):
 
     def persist(self):
         self.owner.material_group_states[self.index]=self.body_settings
-        self.owner.body_settings={'model':'g1_g10_water','material_groups':self.owner.material_group_states}
+        self.owner.body_settings={'model':'g1_g6_water','material_groups':self.owner.material_group_states}
         if len(self.owner.material_panels) == len(MATERIAL_GROUP_LABELS):
             self.owner.persist()
 
@@ -1309,7 +1309,7 @@ LEGACY_STATES = (
 def clean_legacy_data(path):
     # Validate migrated data without deleting prior sources.
     body = json.loads(path.read_text(encoding='utf-8'))['body_settings']
-    if body.get('model') != 'g1_g10_water' or len(body['material_groups']) != len(MATERIAL_GROUP_LABELS):
+    if body.get('model') != 'g1_g6_water' or len(body['material_groups']) != len(MATERIAL_GROUP_LABELS):
         raise ValueError('移行後の設定を確認できません')
     # Keep prior state and wave-detail files as recovery data.
 
@@ -1324,8 +1324,8 @@ class DualApp(tk.Tk):
         self.geometry(f'{width}x{max(500,self.winfo_screenheight()-100)}+{max(0, screen_width-width)}+0')
         self.minsize(min(800, screen_width), 500)
         self.groups=[]
-        self.path=DATA / 'em_material_g1_g10_water.json'
-        source=next((DATA / name for name in (self.path.name,'em_material_g5_g8.json','em_material_g5_g7.json',*LEGACY_STATES) if (DATA / name).exists()),None)
+        self.path=DATA / 'em_material_g1_g6_water.json'
+        source=next((DATA / name for name in (self.path.name,'em_material_g1_g10_water.json','em_material_g5_g8.json','em_material_g5_g7.json',*LEGACY_STATES) if (DATA / name).exists()),None)
         if source:
             try:
                 data=json.loads(source.read_text(encoding='utf-8'))
@@ -1337,8 +1337,8 @@ class DualApp(tk.Tk):
         else:
             data={'groups':[load_state()]}
         self.body_settings = dict(data.get('body_settings', {}))
-        if self.body_settings.get('model') not in ('g5_g7','g5_g8','g1_g10_water') and not self.body_settings.get('world_catalog_v2'): self.body_settings = {}
-        self.migrating_water_groups = self.body_settings.get('model') != 'g1_g10_water'
+        if self.body_settings.get('model') not in ('g5_g7','g5_g8','g1_g10_water','g1_g6_water') and not self.body_settings.get('world_catalog_v2'): self.body_settings = {}
+        self.migrating_water_groups = self.body_settings.get('model') not in ('g1_g10_water','g1_g6_water')
         self.band_memos = dict(data.get('band_memos', {}))
         states=data['groups']
         states=states[:1] or [{'version':1,'active':[],'band_signs':{}}]
@@ -1414,10 +1414,10 @@ class DualApp(tk.Tk):
     def build_body_panel(self, parent):
         old=self.body_settings
         saved=[]
-        water={'水':['水分子（H₂O）'],'安定同位体の水':['半重水（HDO）','重水（D₂O）','酸素17水（H₂¹⁷O）','酸素18水（H₂¹⁸O）']}
+        water={"水":["水分子（H₂O）"],"安定同位体の水":["半重水（HDO）","重水（D₂O）","酸素17水（H₂¹⁷O）","酸素18水（H₂¹⁸O）","酸素17半重水（HD¹⁷O）","酸素18半重水（HD¹⁸O）","酸素17重水（D₂¹⁷O）","酸素18重水（D₂¹⁸O）"],"水の状態":["液体の水","氷（固体の水）","水蒸気（気体の水）"]}
         catalogs=[water for _ in MATERIAL_GROUP_LABELS]
         prior=old.get('material_groups',[])
-        if old.get('model') != 'g1_g10_water':
+        if old.get('model') not in ('g1_g10_water','g1_g6_water'):
             if old.get('model') not in ('g5_g7','g5_g8'):
                 prior=prior[4:8]
             # Only old G5 describes water; retain its settings at G5.
@@ -1428,7 +1428,7 @@ class DualApp(tk.Tk):
             names=[n for items in catalog.values() for n in items]
             mapping={n:f for f,items in catalog.items() for n in items}
             prev=prior[i] if i<len(prior) else {}
-            # All ten groups start with the same canonical water catalog.
+            # All six groups share the same canonical water catalog.
             aliases={}
             catalog=dict.fromkeys(mapping.values())
             rates=prev.get('common_rates',{'transmission':'100','absorption':'0','reflection':'0'})
@@ -1439,7 +1439,7 @@ class DualApp(tk.Tk):
                               common_rates=rates,merge_aliases=aliases,
                               wave_details=prev.get('wave_details',{})))
         self.material_group_states=saved
-        self.body_settings={'model':'g1_g10_water','material_groups':saved}
+        self.body_settings={'model':'g1_g6_water','material_groups':saved}
         self.material_panels=[]
         panes = ttk.Panedwindow(parent, orient='vertical')
         panes.pack(fill='both', expand=True)
@@ -1664,7 +1664,7 @@ class DualApp(tk.Tk):
         g.refresh()
 
     def persist(self):
-        if len(self.groups)!=1 or self.body_settings.get("model")!="g1_g10_water": return
+        if len(self.groups)!=1 or self.body_settings.get("model")!="g1_g6_water": return
         self.refresh_linked_rates()
         DATA.mkdir(parents=True,exist_ok=True)
         tmp=self.path.with_suffix('.tmp')
@@ -2063,7 +2063,9 @@ class CloudDualApp(DualApp):
                     self.cloud_status.set('遠隔更新確認中'); self.update_check(remote=True); continue
                 try:
                     if v is not None: self.cloud_apply(v)
-                    legacy = v is not None and json.loads(v['frequency']).get('material_layout') != 'g1-g10-water'
+                    incoming = json.loads(v['frequency']) if v is not None else {}
+                    legacy = v is not None and (incoming.get('material_layout') != 'g1-g10-water' or
+                        len(incoming.get('additional_groups',{}).get('rates',[])) > len(self.material_panels))
                     self.cloud_baseline = None if legacy else self.cloud_snapshot()
                     self.cloud_ready = v is not None
                     self.cloud_status.set('双方向同期ON' if self.cloud_ready else 'ブラウザ版でログインしてください')
@@ -2123,11 +2125,11 @@ class CloudDualApp(DualApp):
             raise ValueError('グループ数が不正です')
         extra = f.get('additional_groups', {})
         if not isinstance(extra, dict) or any(
-            not isinstance(rows, list) or len(rows) > len(self.material_panels)
+            not isinstance(rows, list) or len(rows) > (10 if new_layout else 4)
             for rows in (extra.get('rates', []), extra.get('propagation', []))
         ):
             raise ValueError('追加グループの同期設定が不正です')
-        rates = rates[4:] if len(rates)>4 else extra.get('rates', [])
+        rates = (rates[4:] if len(rates)>4 else extra.get('rates', []))[:len(self.material_panels)]
         checked=[]
         for row in rates:
             if not isinstance(row, list):
@@ -2153,8 +2155,7 @@ class CloudDualApp(DualApp):
             raise ValueError('波の詳細設定の形式が不正です')
         if f.get('material_layout') not in ('g5-g7','g5-g8','g1-g10-water'):
             rows = rows[4:]
-        if len(rows) > len(self.material_panels):
-            raise ValueError('波の詳細設定のグループ数が不正です')
+        rows = rows[:len(self.material_panels)]
         waves = [MaterialGroupPanel.cloud_wave_row(row) if row is not None else None for row in rows]
         active_settings = propagation[4:] or extra_propagation
         for i, panel in enumerate(self.material_panels):
