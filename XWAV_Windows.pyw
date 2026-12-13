@@ -10,7 +10,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 223
+APP_VERSION = 224
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'
@@ -26,7 +26,7 @@ def symbolic_tiny_step(raw):
         return '10^-' + str(int(match.group(1)))
     return None
 
-# 境界は概算。区間は [start, end) として重複を避ける。
+# 境界は概算。通常は [start, end)、0Hzは別処理、可聴音のみ上端20kHzを含む。
 BANDS = [
     ('静的電磁場','静的 0Hz',0,1),
     ('超低周波変動','0Hz超〜3Hz未満',0,3),
@@ -59,13 +59,13 @@ BANDS = [
 ]
 
 SOUND_BANDS = [
-    ('音波','音波：超低周波音（20Hz未満）',1,20),
-    ('音波','音波：可聴音（20Hz〜20kHz）',20,20001),
-    ('音波','音波：超音波（20kHz超・上限なし）',20001,None),
+    ('音波','音波：超低周波音（20Hz未満）',0,20),
+    ('音波','音波：可聴音（20Hz〜20kHz）',20,20000),
+    ('音波','音波：超音波（20kHz超・上限なし）',20000,None),
 ]
 BANDS.extend(SOUND_BANDS)
 # Symbolic registration domains, not physical frequency limits.
-BANDS.extend([("力学波","力学波：弾性波",1,None),("力学波","力学波：地震波",1,None),("力学波","力学波：水面波",1,None),("力学波","力学波：内部波",1,None),("力学波","力学波：衝撃波",1,None),("重力波","重力波：時空の変動",1,None),("物質波","物質波：電子波",1,None),("物質波","物質波：中性子波",1,None),("物質波","物質波：原子波",1,None),("プラズマ波","プラズマ波：電子波",1,None),("プラズマ波","プラズマ波：イオン波",1,None),("スピン波","スピン波：磁性体",1,None),("熱波","熱波：温度変動",1,None),("反応・興奮波","反応・興奮波：化学波",1,None),("反応・興奮波","反応・興奮波：神経興奮波",1,None)])
+BANDS.extend([("力学波","力学波：弾性波",0,None),("力学波","力学波：地震波",0,None),("力学波","力学波：水面波",0,None),("力学波","力学波：内部波",0,None),("力学波","力学波：衝撃波",0,None),("重力波","重力波：時空の変動",0,None),("物質波","物質波：電子波",0,None),("物質波","物質波：中性子波",0,None),("物質波","物質波：原子波",0,None),("プラズマ波","プラズマ波：電子波",0,None),("プラズマ波","プラズマ波：イオン波",0,None),("スピン波","スピン波：磁性体",0,None),("熱波","熱波：温度変動",0,None),("反応・興奮波","反応・興奮波：化学波",0,None),("反応・興奮波","反応・興奮波：神経興奮波",0,None)])
 BAND_NAMES = {name for _, name, _, _ in BANDS}
 
 
@@ -551,10 +551,12 @@ class App(ttk.Frame):
             else:
                 lower = str(lo)
                 upper = '∞' if hi is None else str(hi)
+                lower_closed = bool(lo) and name != SOUND_BANDS[2][1]
+                upper_closed = name == SOUND_BANDS[1][1]
                 if sign == -1:
-                    hz = f'(-{upper}, {"-" if lo else ""}{lower}' + (']' if lo else ')') + ' Hz'
+                    hz = ('[' if upper_closed else '(') + f'-{upper}, {"-" if lo else ""}{lower}' + (']' if lower_closed else ')') + ' Hz'
                 else:
-                    hz = ('[' if lo else '(') + f'{lower}, {upper}) Hz'
+                    hz = ('[' if lower_closed else '(') + f'{lower}, {upper}' + (']' if upper_closed else ')') + ' Hz'
                 wave = SINE_WAVE
                 state = self.harmonic_description() if self.harmonics['enabled'] else '連続区間'
                 response = '100.00%' if resonance else '—'
@@ -722,6 +724,21 @@ def mean_loss_db(losses):
     return best-10*math.log10(sum(10**(-(v-best)/10) for v in losses)/len(losses))
 
 
+def adaptive_band_loss(lo, hi, orders, modes, distance_km):
+    # Bounded midpoint refinement in the existing normalized log-domain measure.
+    # The difference between refinements is an estimate, not a guaranteed bound.
+    previous = None
+    for n in (17, 34, 68):
+        samples = log_samples(lo, hi, n)
+        current = mean_loss_db([path_loss_db(mode, f+h, distance_km)
+                                for f in samples for h in orders for mode in modes])
+        if n >= 34 and (current == previous or (math.isfinite(current) and
+                math.isfinite(previous) and abs(current-previous) <= 0.05)):
+            return current
+        previous = current
+    return previous
+
+
 def long_range_loss(settings, group, distance_km=0.0):
     """Loss function for every nonnegative distance; default is the upper-power envelope."""
     modes = [key for key in ('ionosphere','duct','ground','troposcatter') if settings[key]]
@@ -736,9 +753,7 @@ def long_range_loss(settings, group, distance_km=0.0):
             continue
         a = math.log10(lo) if lo else -math.inf
         b = math.log10(hi) if hi is not None else math.inf
-        samples = log_samples(a, b)
-        band = mean_loss_db([path_loss_db(mode, f+h, distance_km)
-                             for f in samples for h in orders for mode in modes])
+        band = adaptive_band_loss(a, b, orders, modes, distance_km)
         losses.extend([band]*len(group.signs(name)))
     return mean_loss_db(losses)
 
@@ -748,29 +763,53 @@ def long_range_gain(settings, group=None, distance_km=0.0):
     return 10**(-loss/10)
 
 
+ANGLE_STEP = 5
+ANGLE_BINS = 360 // ANGLE_STEP
+
+
+def diffraction_sector(width, wavelength, center):
+    # Integrate the continuous forward diffraction kernel over a display sector.
+    lo, hi = max(-90, center-ANGLE_STEP/2), min(90, center+ANGLE_STEP/2)
+    if hi <= lo:
+        return 0.0
+    previous = None
+    for n in (3, 9, 27):
+        value = (hi-lo)/n * sum(strip_diffraction(width, wavelength,
+                    abs(lo+(i+0.5)*(hi-lo)/n))[0] for i in range(n))
+        if previous is not None and abs(value-previous) <= 1e-4*max(1e-12, value, previous):
+            return value
+        previous = value
+    return previous
+
+
 def propagation_bins(settings, details, transmission, reflection, group=None, loss=None):
-    """Relative power at 36 equal sectors of one virtual receiver ring."""
-    bins = 36
+    """Relative power integrated/approximated in equal display sectors."""
+    bins = ANGLE_BINS
     power = [0.0] * bins
     layers = settings['layers'] if settings['transmission'] else 0
     reflect = reflection if settings['reflection'] else 0
     transmit = transmission if layers else 1 - reflect
     scatter = float(details['scattering']) / 100 if settings['scattering'] else 0
-    shift = float(details['refraction']) / 10 if settings['refraction'] else 0
+    shift = float(details['refraction']) / ANGLE_STEP if settings['refraction'] else 0
     kernel = [(0, 1.0)]
-    if settings['diffraction']:
+    if settings['diffraction'] and not settings['omni']:
         if details.get('diffraction_mode') == AUTO_DIFFRACTION:
             width, wavelength = AUTO_WIDTH_RATIO, 1.0
         else:
             width = float(details['obstacle_width'])
             wavelength = float(details['diffraction_wavelength'])
-        samples = [(i, strip_diffraction(width, wavelength, abs(i)*10)[0]) for i in range(-9, 10)]
+        limit = 90 // ANGLE_STEP
+        samples = [(i, diffraction_sector(width, wavelength, i*ANGLE_STEP)) for i in range(-limit, limit+1)]
         total = sum(weight for _, weight in samples)
         kernel = [(i, weight / total) for i, weight in samples]
 
     directions = range(bins) if settings['omni'] else (0,)
     def send(amount, turn):
         if not amount:
+            return
+        if settings['omni']:
+            for i in range(bins):
+                power[i] += amount/bins
             return
         unit = amount / len(directions)
         diffuse = amount * scatter / bins
@@ -788,16 +827,17 @@ def propagation_bins(settings, details, transmission, reflection, group=None, lo
 
     send(transmit ** max(1, layers), 0)
     pool = reflect * sum(transmit ** i for i in range(max(1, layers)))
-    # Turns repeat every nine reflections (36 sectors, four-sector step).
+    # Turns repeat every nine reflections (40 degree step).
     # Sum each geometric series without expanding individual reflections.
     if pool and 0 < reflect < 1:
-        period = bins // math.gcd(bins, 4)
+        turn_step = 40 // ANGLE_STEP
+        period = bins // math.gcd(bins, turn_step)
         denominator = sum(reflect**j for j in range(period))
         log_r = math.log(reflect)
         for j in range(min(period, settings['bounces'])):
             count = (settings['bounces'] - 1 - j)//period + 1
             amount = pool * reflect**j * (-math.expm1(period*count*log_r)) / denominator
-            send(amount, 18 + 4*j)
+            send(amount, bins//2 + turn_step*j)
     gain = long_range_gain(settings, group) if loss is None else 10**(-loss/10)
     return [value * gain for value in power]
 
@@ -1113,16 +1153,16 @@ class MaterialGroupPanel(ttk.Frame):
                 for i, value in enumerate(power):
                     if value <= 0:
                         continue
-                    angle = math.radians(i*10)
+                    angle = math.radians(i*ANGLE_STEP)
                     distance = radius * math.sqrt(value / scale)
                     canvas.create_line(cx, cy, cx+distance*math.cos(angle), cy-distance*math.sin(angle), fill='#0a6880', width=2)
             total = sum(power) if self.body_enabled.get() else 0
             maximum = power.index(scale)
-            peak = f'｜最大 {maximum*10}°・{scale:.2%}' if total else ''
+            peak = f'｜最大 {maximum*ANGLE_STEP}°・{scale:.2%}' if total else ''
             static = '｜0Hz 静的（別処理）' if group and STATIC_BAND in group.active else ''
             remote = any(settings[key] for key in ('ionosphere','duct','ground','troposcatter'))
             label = (f'{loss:.1f}～∞ dB' if remote else f'{loss:.1f} dB') if math.isfinite(loss) else '対象なし／極限'
-            summary.set(f'仮想到達率上限 {total*100:.3e}%{peak}｜全距離近似損失 {label}{static}')
+            summary.set(f'仮想到達率上限 {total*100:.3e}%{peak}｜数値近似・全距離損失 {label}{static}')
 
         def flush():
             nonlocal pending
