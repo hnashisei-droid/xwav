@@ -10,7 +10,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 218
+APP_VERSION = 219
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'
@@ -616,7 +616,8 @@ def strip_diffraction(width, wavelength, angle):
     return intensity, first_zero
 
 
-MAX_PROPAGATION_BOUNCES = 256
+MAX_PROPAGATION_BOUNCES = 1_000_000
+BOUNCE_PRESETS = (*range(1, 257), 300, 500, 512, 1000, 1024, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, MAX_PROPAGATION_BOUNCES)
 PROPAGATION_FLAGS = (
     ('enabled', '空間伝搬モード'),
     ('omni', '全方向伝搬'),
@@ -787,11 +788,16 @@ def propagation_bins(settings, details, transmission, reflection, group=None, lo
 
     send(transmit ** max(1, layers), 0)
     pool = reflect * sum(transmit ** i for i in range(max(1, layers)))
-    for bounce in range(1, settings['bounces'] + 1):
-        if not pool or reflect == 1:
-            break
-        send(pool * (1 - reflect), 18 + 4*(bounce-1))
-        pool *= reflect
+    # Turns repeat every nine reflections (36 sectors, four-sector step).
+    # Sum each geometric series without expanding individual reflections.
+    if pool and 0 < reflect < 1:
+        period = bins // math.gcd(bins, 4)
+        denominator = sum(reflect**j for j in range(period))
+        log_r = math.log(reflect)
+        for j in range(min(period, settings['bounces'])):
+            count = (settings['bounces'] - 1 - j)//period + 1
+            amount = pool * reflect**j * (-math.expm1(period*count*log_r)) / denominator
+            send(amount, 18 + 4*j)
     gain = long_range_gain(settings, group) if loss is None else 10**(-loss/10)
     return [value * gain for value in power]
 
@@ -1073,8 +1079,9 @@ class MaterialGroupPanel(ttk.Frame):
         for row, (key, label, maximum) in enumerate((('layers','層数',8),('bounces','最大反射回数',MAX_PROPAGATION_BOUNCES)), len(PROPAGATION_FLAGS)):
             ttk.Label(controls, text=label).grid(row=row, column=0, sticky='w')
             counts[key] = tk.StringVar(value=str(settings[key]))
-            ttk.Combobox(controls, textvariable=counts[key], values=tuple(range(1, maximum+1)),
-                         state='readonly', width=4).grid(row=row, column=1, sticky='w')
+            values = BOUNCE_PRESETS if key == 'bounces' else tuple(range(1, maximum+1))
+            ttk.Combobox(controls, textvariable=counts[key], values=values,
+                         state='readonly', width=8 if key == 'bounces' else 4).grid(row=row, column=1, sticky='w')
         ttk.Label(controls, text='全帯域・全距離（指定なし）', wraplength=146).grid(row=len(PROPAGATION_FLAGS)+2,column=0,columnspan=2,sticky='w')
         self.build_wave_details(parent)
         canvas = tk.Canvas(parent, width=122, height=106, background='#f3f6f9', highlightthickness=0)
