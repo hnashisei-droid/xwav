@@ -85,7 +85,7 @@ jobs:
                       js=scripts[0]
                       bounds=js[js.index('const bands='):js.index('const ultrasound=')]
                       target=pathlib.Path('/tmp/xwav-bounds.mjs')
-                      target.write_text(bounds+"\\nif(bandLogBounds.length!==bands.length||bandLogBounds[34][0]!==-Infinity||bandLogBounds[35][1]!==Math.log10(20000)||bandLogBounds.slice(37).some(b=>b[0]!==-Infinity||b[1]!==Infinity))throw Error('invalid domains');")
+                      target.write_text(bounds+"\nif(bandLogBounds.length!==bands.length||bandLogBounds[34][0]!==-Infinity||bandLogBounds[35][1]!==Math.log10(20000)||bandLogBounds.slice(37).some(b=>b[0]!==-Infinity||b[1]!==Infinity))throw Error('invalid domains');")
                       subprocess.run(['node',str(target)],check=True)
               print(f'Validated v{v}')
           PY
