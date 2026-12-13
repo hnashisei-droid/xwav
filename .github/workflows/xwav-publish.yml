@@ -36,19 +36,32 @@ jobs:
                   break
               subprocess.run(['git','apply','--unidiff-zero','--check',str(patch)],check=True)
               subprocess.run(['git','apply','--unidiff-zero',str(patch)],check=True)
-              assert set(subprocess.check_output(['git','diff','--name-only'],text=True).splitlines()) <= {str(p),str(m)}
+              assert set(subprocess.check_output(['git','diff','--name-only'],text=True).splitlines()) <= {str(p),str(m),'index.html','catalog.json'}
               data=p.read_bytes()
               compile(data,str(p),'exec')
               v+=1
               assert re.search(rb'^APP_VERSION\s*=\s*'+str(v).encode()+rb'\s*$',data,re.M)
               m.write_text(json.dumps({'version':v,'file':str(p),'sha256':hashlib.sha256(data).hexdigest()},ensure_ascii=False)+'\n')
+              if v == 221:
+                  catalog=json.loads(pathlib.Path('catalog.json').read_text())
+                  assert len(catalog)==10 and all(g==catalog[4] for g in catalog)
+                  assert sum(map(len,catalog[4].values()))==5
+                  html=pathlib.Path('index.html').read_text()
+                  assert 'data-version="221"' in html
+                  scripts=re.findall(r'<script(?: type="module")?>(.*?)</script>',html,re.S)
+                  assert len(scripts)==2
+                  for i,script in enumerate(scripts):
+                      target=pathlib.Path(f'/tmp/xwav-check-{i}.mjs')
+                      target.write_text(script)
+                      subprocess.run(['node','--check',str(target)],check=True)
+                  assert "g1-g10-water" in html
               print(f'Validated v{v}')
           PY
       - name: Publish
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add XWAV_Windows.pyw windows-version.json
+          git add XWAV_Windows.pyw windows-version.json index.html catalog.json
           if git diff --cached --quiet; then
             echo "Already current"
             exit 0
