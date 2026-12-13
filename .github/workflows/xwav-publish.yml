@@ -42,7 +42,7 @@ jobs:
               v+=1
               assert re.search(rb'^APP_VERSION\s*=\s*'+str(v).encode()+rb'\s*$',data,re.M)
               m.write_text(json.dumps({'version':v,'file':str(p),'sha256':hashlib.sha256(data).hexdigest()},ensure_ascii=False)+'\n')
-              if v in (221, 223):
+              if v in (221, 223, 224):
                   catalog=json.loads(pathlib.Path('catalog.json').read_text())
                   assert len(catalog)==10 and all(g==catalog[4] for g in catalog)
                   assert sum(map(len,catalog[4].values()))==5
@@ -60,6 +60,33 @@ jobs:
                       assert "group+5" not in html
                       assert "：水分子" in html
                       assert "G{i} 水分子" in data.decode('utf-8')
+                  if v == 224:
+                      import ast, math
+                      tree=ast.parse(data)
+                      selected=[]
+                      for item in tree.body:
+                          if isinstance(item,ast.Assign) and any(isinstance(t,ast.Name) and t.id in ('BANDS','SOUND_BANDS','ANGLE_STEP','ANGLE_BINS') for t in item.targets):
+                              selected.append(item)
+                          elif isinstance(item,ast.Expr) and isinstance(item.value,ast.Call) and isinstance(item.value.func,ast.Attribute) and isinstance(item.value.func.value,ast.Name) and item.value.func.value.id=='BANDS':
+                              selected.append(item)
+                          elif isinstance(item,ast.FunctionDef) and item.name in ('log_samples','path_loss_db','mean_loss_db','adaptive_band_loss','strip_diffraction','diffraction_sector'):
+                              selected.append(item)
+                      env={'math':math}
+                      exec(compile(ast.Module(body=selected,type_ignores=[]),'<v224-test>','exec'),env)
+                      bands=env['BANDS']
+                      assert len(bands)==52
+                      assert all(a[3]==b[2] for a,b in zip(bands[1:33],bands[2:34]))
+                      assert bands[1][2]==0 and bands[33][3] is None
+                      assert [row[2:] for row in env['SOUND_BANDS']]==[(0,20),(20,20000),(20000,None)]
+                      assert all(row[2:]==(0,None) for row in bands[37:])
+                      assert env['ANGLE_BINS']==72
+                      assert math.isfinite(env['adaptive_band_loss'](-math.inf,math.inf,[0],['ground'],0))
+                      assert env['diffraction_sector'](0.1,1,0)>0
+                      js=scripts[0]
+                      bounds=js[js.index('const bands='):js.index('const ultrasound=')]
+                      target=pathlib.Path('/tmp/xwav-bounds.mjs')
+                      target.write_text(bounds+"\\nif(bandLogBounds.length!==bands.length||bandLogBounds[34][0]!==-Infinity||bandLogBounds[35][1]!==Math.log10(20000)||bandLogBounds.slice(37).some(b=>b[0]!==-Infinity||b[1]!==Infinity))throw Error('invalid domains');")
+                      subprocess.run(['node',str(target)],check=True)
               print(f'Validated v{v}')
           PY
       - name: Publish
