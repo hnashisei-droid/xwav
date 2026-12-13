@@ -42,10 +42,10 @@ jobs:
               v+=1
               assert re.search(rb'^APP_VERSION\s*=\s*'+str(v).encode()+rb'\s*$',data,re.M)
               m.write_text(json.dumps({'version':v,'file':str(p),'sha256':hashlib.sha256(data).hexdigest()},ensure_ascii=False)+'\n')
-              if v in (221, 223, 224):
+              if v in (221, 223, 224, 225):
                   catalog=json.loads(pathlib.Path('catalog.json').read_text())
-                  assert len(catalog)==10 and all(g==catalog[4] for g in catalog)
-                  assert sum(map(len,catalog[4].values()))==5
+                  assert len(catalog)==(6 if v==225 else 10) and all(g==catalog[4] for g in catalog)
+                  assert sum(map(len,catalog[4].values()))==(12 if v==225 else 5)
                   html=pathlib.Path('index.html').read_text()
                   assert f'data-version="{v}"' in html
                   scripts=re.findall(r'<script(?: type="module")?>(.*?)</script>',html,re.S)
@@ -60,6 +60,16 @@ jobs:
                       assert "group+5" not in html
                       assert "：水分子" in html
                       assert "G{i} 水分子" in data.decode('utf-8')
+                  if v == 225:
+                      import ast
+                      tree=ast.parse(data)
+                      water=next(n.value for n in ast.walk(tree) if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='water' for t in n.targets))
+                      assert ast.literal_eval(water)==catalog[0]
+                      assert 'range(1, 7)' in data.decode('utf-8')
+                      assert 'em_material_g1_g6_water.json' in data.decode('utf-8')
+                      assert re.findall(r'<button type="button" aria-pressed="(?:true|false)">(G[0-9]+)</button>',html)==[f'G{i}' for i in range(1,7)]
+                      assert 'length:6' in html
+                      assert 'g1-g6-water' in html
                   if v == 224:
                       import ast, math
                       tree=ast.parse(data)
