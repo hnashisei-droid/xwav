@@ -10,7 +10,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 219
+APP_VERSION = 220
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'
@@ -616,8 +616,8 @@ def strip_diffraction(width, wavelength, angle):
     return intensity, first_zero
 
 
-MAX_PROPAGATION_BOUNCES = 1_000_000
-BOUNCE_PRESETS = (*range(1, 257), 300, 500, 512, 1000, 1024, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, MAX_PROPAGATION_BOUNCES)
+MAX_PROPAGATION_BOUNCES = 1_000_000_000_000
+BOUNCE_PRESETS = (*range(1, 257), 300, 500, 512, 1000, 1024, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1_000_000, 2_000_000, 5_000_000, 10_000_000, 50_000_000, 100_000_000, 500_000_000, 1_000_000_000, 10_000_000_000, 100_000_000_000, MAX_PROPAGATION_BOUNCES)
 PROPAGATION_FLAGS = (
     ('enabled', '空間伝搬モード'),
     ('omni', '全方向伝搬'),
@@ -1081,7 +1081,7 @@ class MaterialGroupPanel(ttk.Frame):
             counts[key] = tk.StringVar(value=str(settings[key]))
             values = BOUNCE_PRESETS if key == 'bounces' else tuple(range(1, maximum+1))
             ttk.Combobox(controls, textvariable=counts[key], values=values,
-                         state='readonly', width=8 if key == 'bounces' else 4).grid(row=row, column=1, sticky='w')
+                         state='readonly', width=14 if key == 'bounces' else 4).grid(row=row, column=1, sticky='w')
         ttk.Label(controls, text='全帯域・全距離（指定なし）', wraplength=146).grid(row=len(PROPAGATION_FLAGS)+2,column=0,columnspan=2,sticky='w')
         self.build_wave_details(parent)
         canvas = tk.Canvas(parent, width=122, height=106, background='#f3f6f9', highlightthickness=0)
