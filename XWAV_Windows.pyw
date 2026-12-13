@@ -10,7 +10,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 221
+APP_VERSION = 222
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'
@@ -802,7 +802,7 @@ def propagation_bins(settings, details, transmission, reflection, group=None, lo
     return [value * gain for value in power]
 
 
-MATERIAL_GROUP_LABELS = tuple(f'G{i} 水分子' for i in range(1, 11))
+MATERIAL_GROUP_LABELS = tuple(f'G{i}' for i in range(1, 11))
 
 
 class MaterialGroupPanel(ttk.Frame):
