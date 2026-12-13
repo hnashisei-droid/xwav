@@ -42,12 +42,12 @@ jobs:
               v+=1
               assert re.search(rb'^APP_VERSION\s*=\s*'+str(v).encode()+rb'\s*$',data,re.M)
               m.write_text(json.dumps({'version':v,'file':str(p),'sha256':hashlib.sha256(data).hexdigest()},ensure_ascii=False)+'\n')
-              if v == 221:
+              if v in (221, 223):
                   catalog=json.loads(pathlib.Path('catalog.json').read_text())
                   assert len(catalog)==10 and all(g==catalog[4] for g in catalog)
                   assert sum(map(len,catalog[4].values()))==5
                   html=pathlib.Path('index.html').read_text()
-                  assert 'data-version="221"' in html
+                  assert f'data-version="{v}"' in html
                   scripts=re.findall(r'<script(?: type="module")?>(.*?)</script>',html,re.S)
                   assert len(scripts)==3
                   for i,script in enumerate(scripts):
@@ -55,6 +55,11 @@ jobs:
                       target.write_text(script)
                       subprocess.run(['node','--check',str(target)],check=True)
                   assert "g1-g10-water" in html
+                  if v == 223:
+                      assert "'G'+(group+1)+' 空間伝搬'" in html
+                      assert "group+5" not in html
+                      assert "：水分子" in html
+                      assert "G{i} 水分子" in data.decode('utf-8')
               print(f'Validated v{v}')
           PY
       - name: Publish

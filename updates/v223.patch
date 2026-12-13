@@ -1,0 +1,24 @@
+diff --git a/XWAV_Windows.pyw b/XWAV_Windows.pyw
+--- a/XWAV_Windows.pyw
++++ b/XWAV_Windows.pyw
+@@ -13 +13 @@
+-APP_VERSION = 222
++APP_VERSION = 223
+@@ -805 +805 @@
+-MATERIAL_GROUP_LABELS = tuple(f'G{i}' for i in range(1, 11))
++MATERIAL_GROUP_LABELS = tuple(f'G{i} 水分子' for i in range(1, 11))
+@@ -850 +850 @@
+-        rate_panel = ttk.LabelFrame(parent, text='グループの透過設定', padding=6)
++        rate_panel = ttk.LabelFrame(parent, text=f'{MATERIAL_GROUP_LABELS[self.index]}｜透過設定', padding=6)
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -60 +60 @@
+-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="222">v222</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
++</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="223">v223</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
+@@ -84 +84 @@
+-const names=Array.from({length:10},(_,i)=>`G${i+1}`);
++const names=Array.from({length:10},(_,i)=>`G${i+1}：水分子`);
+@@ -306 +306 @@
+-  label.append(toggle,document.createTextNode('G'+(group+5)+' 空間伝搬'));
++  label.append(toggle,document.createTextNode('G'+(group+1)+' 空間伝搬'));
