@@ -10,7 +10,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 216
+APP_VERSION = 217
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'
@@ -796,7 +796,7 @@ def propagation_bins(settings, details, transmission, reflection, group=None, lo
     return [value * gain for value in power]
 
 
-MATERIAL_GROUP_LABELS = ('G5 水分子', 'G6 金属原子', 'G7 大気・気体')
+MATERIAL_GROUP_LABELS = ('G5 水分子', 'G6 金属原子', 'G7 大気・気体', 'G8 電子')
 
 
 class MaterialGroupPanel(ttk.Frame):
@@ -809,7 +809,7 @@ class MaterialGroupPanel(ttk.Frame):
 
     def persist(self):
         self.owner.material_group_states[self.index]=self.body_settings
-        self.owner.body_settings={'model':'g5_g7','material_groups':self.owner.material_group_states}
+        self.owner.body_settings={'model':'g5_g8','material_groups':self.owner.material_group_states}
         if len(self.owner.material_panels) == len(MATERIAL_GROUP_LABELS):
             self.owner.persist()
 
@@ -1256,9 +1256,9 @@ LEGACY_STATES = (
 )
 
 def clean_legacy_data(path):
-    # Never remove the source until all three panels have been persisted.
+    # Never remove legacy sources until all four panels have been persisted.
     body = json.loads(path.read_text(encoding='utf-8'))['body_settings']
-    if body.get('model') != 'g5_g7' or len(body['material_groups']) != 3:
+    if body.get('model') != 'g5_g8' or len(body['material_groups']) != len(MATERIAL_GROUP_LABELS):
         raise ValueError('移行後の設定を確認できません')
     obsolete = [*LEGACY_STATES, 'em_uv_3hz_waiting.json','em_all_3hz_waiting.json',
                 'auto_catalog_preferences.json', 'auto_catalog.sqlite3',
@@ -1279,8 +1279,8 @@ class DualApp(tk.Tk):
         self.geometry(f'{width}x{max(500,self.winfo_screenheight()-100)}+{max(0, screen_width-width)}+0')
         self.minsize(min(800, screen_width), 500)
         self.groups=[]
-        self.path=DATA / 'em_material_g5_g7.json'
-        source=next((DATA / name for name in (self.path.name,*LEGACY_STATES) if (DATA / name).exists()),None)
+        self.path=DATA / 'em_material_g5_g8.json'
+        source=next((DATA / name for name in (self.path.name,'em_material_g5_g7.json',*LEGACY_STATES) if (DATA / name).exists()),None)
         if source:
             try:
                 data=json.loads(source.read_text(encoding='utf-8'))
@@ -1292,7 +1292,7 @@ class DualApp(tk.Tk):
         else:
             data={'groups':[load_state()]}
         self.body_settings = dict(data.get('body_settings', {}))
-        if self.body_settings.get('model') != 'g5_g7' and not self.body_settings.get('world_catalog_v2'): self.body_settings = {}
+        if self.body_settings.get('model') not in ('g5_g7','g5_g8') and not self.body_settings.get('world_catalog_v2'): self.body_settings = {}
         self.band_memos = dict(data.get('band_memos', {}))
         states=data['groups']
         states=states[:1] or [{'version':1,'active':[],'band_signs':{}}]
@@ -1372,9 +1372,10 @@ class DualApp(tk.Tk):
         catalogs.append({'水': ['水分子（H₂O）']})
         catalogs.append({'実用金属': ['鉄原子（Fe）', 'アルミニウム原子（Al）', '銅原子（Cu）', '亜鉛原子（Zn）', 'チタン原子（Ti）', 'ニッケル原子（Ni）', 'クロム原子（Cr）', 'コバルト原子（Co）', 'マンガン原子（Mn）', 'スズ原子（Sn）', '鉛原子（Pb）', 'マグネシウム原子（Mg）'], '貴金属': ['金原子（Au）', '銀原子（Ag）', '白金原子（Pt）', 'パラジウム原子（Pd）', 'ロジウム原子（Rh）', 'イリジウム原子（Ir）', 'ルテニウム原子（Ru）', 'オスミウム原子（Os）'], 'その他の金属': ['リチウム原子（Li）', 'ナトリウム原子（Na）', 'カリウム原子（K）', 'カルシウム原子（Ca）', 'タングステン原子（W）', 'モリブデン原子（Mo）', 'バナジウム原子（V）', '水銀原子（Hg）', 'ビスマス原子（Bi）', 'ガリウム原子（Ga）'], '電子・産業用金属': ['インジウム原子（In）', 'タンタル原子（Ta）', 'ニオブ原子（Nb）', 'ジルコニウム原子（Zr）', 'ハフニウム原子（Hf）'], '希土類金属': ['ネオジム原子（Nd）', 'ランタン原子（La）', 'セリウム原子（Ce）', 'イットリウム原子（Y）', 'ジスプロシウム原子（Dy）']})
         catalogs.append({'主要成分': ['窒素分子（N₂）', '酸素分子（O₂）', 'アルゴン原子（Ar）', '二酸化炭素分子（CO₂）'], '微量の希ガス': ['ネオン原子（Ne）', 'ヘリウム原子（He）', 'クリプトン原子（Kr）', 'キセノン原子（Xe）'], 'その他の微量成分': ['メタン分子（CH₄）', '水素分子（H₂）', 'オゾン分子（O₃）', '一酸化二窒素分子（N₂O）']})
+        catalogs.append({'素粒子': ['電子（e⁻）']})
         prior=old.get('material_groups',[])
-        if old.get('model') != 'g5_g7':
-            prior=prior[4:7]
+        if old.get('model') not in ('g5_g7','g5_g8'):
+            prior=prior[4:8]
         for i,catalog in enumerate(catalogs):
             names=[n for items in catalog.values() for n in items]
             mapping={n:f for f,items in catalog.items() for n in items}
@@ -1616,7 +1617,7 @@ class DualApp(tk.Tk):
         g.refresh()
 
     def persist(self):
-        if len(self.groups)!=1 or self.body_settings.get("model")!="g5_g7": return
+        if len(self.groups)!=1 or self.body_settings.get("model")!="g5_g8": return
         self.refresh_linked_rates()
         DATA.mkdir(parents=True,exist_ok=True)
         tmp=self.path.with_suffix('.tmp')
@@ -2015,7 +2016,7 @@ class CloudDualApp(DualApp):
                     self.cloud_status.set('遠隔更新確認中'); self.update_check(remote=True); continue
                 try:
                     if v is not None: self.cloud_apply(v)
-                    legacy = v is not None and json.loads(v['frequency']).get('material_layout') != 'g5-g7'
+                    legacy = v is not None and json.loads(v['frequency']).get('material_layout') != 'g5-g8'
                     self.cloud_baseline = None if legacy else self.cloud_snapshot()
                     self.cloud_ready = v is not None
                     self.cloud_status.set('双方向同期ON' if self.cloud_ready else 'ブラウザ版でログインしてください')
@@ -2049,7 +2050,7 @@ class CloudDualApp(DualApp):
                  basic_waves=[SINE_WAVE], waves=[SINE_WAVE], composite=[], modes=[],
                  continuous=True, harmonics=dict(g.harmonics), resonance=g.resonance_settings())
         propagation = [panel.wave_details['propagation'] for panel in self.material_panels]
-        f['material_layout'] = 'g5-g7'
+        f['material_layout'] = 'g5-g8'
         f['wave_details'] = [
             p.cloud_wave_row(p.wave_details) if getattr(p, 'wave_saved', False) else None
             for p in self.material_panels
@@ -2070,7 +2071,7 @@ class CloudDualApp(DualApp):
         if not bands.keys() <= BAND_NAMES:
             raise ValueError('未対応の帯域があります')
         harmonics = normalize_harmonics(f['harmonics']) if 'harmonics' in f else None
-        if not isinstance(rates, list) or not 3 <= len(rates) <= 7:
+        if not isinstance(rates, list) or not 3 <= len(rates) <= 8:
             raise ValueError('グループ数が不正です')
         extra = f.get('additional_groups', {})
         if not isinstance(extra, dict) or any(
@@ -2094,15 +2095,15 @@ class CloudDualApp(DualApp):
             else: raise ValueError('透過設定が不正です')
             checked.append(normalize_material_rates(r))
         propagation = f.get('propagation', [])
-        if 'propagation' in f and (not isinstance(propagation, list) or not 4 <= len(propagation) <= 7):
+        if 'propagation' in f and (not isinstance(propagation, list) or not 4 <= len(propagation) <= 8):
             raise ValueError('空間伝搬設定の形式が不正です')
         extra_propagation = extra.get('propagation', [])
         if not all(isinstance(item, dict) for item in propagation + extra_propagation):
             raise ValueError('空間伝搬設定の形式が不正です')
         rows = f.get('wave_details', [])
-        if not isinstance(rows, list) or len(rows) > 7:
+        if not isinstance(rows, list) or len(rows) > 8:
             raise ValueError('波の詳細設定の形式が不正です')
-        if f.get('material_layout') != 'g5-g7':
+        if f.get('material_layout') not in ('g5-g7','g5-g8'):
             rows = rows[4:]
         if len(rows) > len(self.material_panels):
             raise ValueError('波の詳細設定のグループ数が不正です')
