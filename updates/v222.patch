@@ -1,0 +1,18 @@
+diff --git a/XWAV_Windows.pyw b/XWAV_Windows.pyw
+--- a/XWAV_Windows.pyw
++++ b/XWAV_Windows.pyw
+@@ -13 +13 @@
+-APP_VERSION = 221
++APP_VERSION = 222
+@@ -805 +805 @@
+-MATERIAL_GROUP_LABELS = tuple(f'G{i} 水分子' for i in range(1, 11))
++MATERIAL_GROUP_LABELS = tuple(f'G{i}' for i in range(1, 11))
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -60 +60 @@
+-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="221">v221</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
++</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="222">v222</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
+@@ -84 +84 @@
+-const names=Array.from({length:10},(_,i)=>`G${i+1}：水分子`);
++const names=Array.from({length:10},(_,i)=>`G${i+1}`);
