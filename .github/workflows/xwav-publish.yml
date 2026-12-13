@@ -49,7 +49,7 @@ jobs:
                   html=pathlib.Path('index.html').read_text()
                   assert 'data-version="221"' in html
                   scripts=re.findall(r'<script(?: type="module")?>(.*?)</script>',html,re.S)
-                  assert len(scripts)==2
+                  assert len(scripts)==3
                   for i,script in enumerate(scripts):
                       target=pathlib.Path(f'/tmp/xwav-check-{i}.mjs')
                       target.write_text(script)
