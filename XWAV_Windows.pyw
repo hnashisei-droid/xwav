@@ -10,7 +10,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 222
+APP_VERSION = 223
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'
@@ -802,7 +802,7 @@ def propagation_bins(settings, details, transmission, reflection, group=None, lo
     return [value * gain for value in power]
 
 
-MATERIAL_GROUP_LABELS = tuple(f'G{i}' for i in range(1, 11))
+MATERIAL_GROUP_LABELS = tuple(f'G{i} 水分子' for i in range(1, 11))
 
 
 class MaterialGroupPanel(ttk.Frame):
@@ -847,7 +847,7 @@ class MaterialGroupPanel(ttk.Frame):
                 self.write_wave_details(self.wave_details)
             except OSError as exc:
                 self._wave_detail_save_error = str(exc)
-        rate_panel = ttk.LabelFrame(parent, text='グループの透過設定', padding=6)
+        rate_panel = ttk.LabelFrame(parent, text=f'{MATERIAL_GROUP_LABELS[self.index]}｜透過設定', padding=6)
         rate_panel.pack(fill='x', pady=(0, 4))
         ttk.Checkbutton(rate_panel, text=f'G{self.index+1} を有効', variable=self.body_enabled,
                         command=self.apply_body).pack(anchor='w', pady=(0, 4))

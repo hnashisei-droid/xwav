@@ -57,7 +57,7 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
 .pc-update{display:grid;justify-items:end;gap:2px}
 #remoteStatus{max-width:14em;text-align:right;overflow-wrap:anywhere}
 
-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="222">v222</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
+</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="223">v223</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期とPC版更新">
   <div id="cloudPanel">
     <h2>クラウド同期 <span id="syncStatus" role="status">未接続</span></h2>
@@ -81,7 +81,7 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
   <div id="propagationGrid"></div>
 </section><div class="toolbar"><input id="q" placeholder="全グループを検索"><button id="clear">クリア</button><span id="count"></span><button id="export">設定JSON保存</button></div><div id="groups" class="groups"></div><p><small>透過・吸収・反射は仮想モデルの設定です。</small></p><p id="status" role="status"></p></section></main><script>
 const $=id=>document.getElementById(id);
-const names=Array.from({length:10},(_,i)=>`G${i+1}`);
+const names=Array.from({length:10},(_,i)=>`G${i+1}：水分子`);
 const lists=[],counts=[];
 const defaultRate=()=>[100,0];
 // Keep the old key until its replacement has been stored successfully.
@@ -303,7 +303,7 @@ function propagationPanel(group){
   const block=el('div'),header=el('div'),label=el('label'),toggle=el('input');
   block.className='panel';
   header.className='propagation-header';toggle.type='checkbox';
-  label.append(toggle,document.createTextNode('G'+(group+5)+' 空間伝搬'));
+  label.append(toggle,document.createTextNode('G'+(group+1)+' 空間伝搬'));
   header.append(label);
   const panel=el('div'),controls=el('div'),inputs={};
   panel.className='propagation-settings';
