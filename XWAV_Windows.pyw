@@ -11,7 +11,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 238
+APP_VERSION = 239
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'
@@ -530,6 +530,15 @@ def resonance_demo():
              1/(1+(2*10*i/20)**2)) for i in range(-10,11)]
 
 
+def normalize_moving_receiver(raw):
+    raw = raw if isinstance(raw, dict) else {}
+    kind = raw.get('kind')
+    speed = raw.get('speed')
+    return {'enabled': raw.get('enabled') is not False,
+            'kind': kind if kind in ('sound', 'light') else 'sound',
+            'speed': speed if type(speed) is int and -3 <= speed <= 3 else -2}
+
+
 def moving_receiver_demo(kind, speed):
     """Standalone radial-motion lesson; no hardware or propagation settings."""
     if kind not in ('sound', 'light') or speed not in (-3, -2, -1, 0, 1, 2, 3):
@@ -553,6 +562,7 @@ class App(ttk.Frame):
         self.state_data = {}
         self.continuous = tk.BooleanVar(value=state.get('continuous') is not False)
         self.duty_percent = tk.IntVar(value=normalize_duty(state.get('duty_percent')))
+        self.moving_receiver = normalize_moving_receiver(state.get('moving_receiver'))
         self.resonance_enabled = tk.BooleanVar(value=registered_resonance_enabled(state.get('resonance')))
         self.active = {name for name in state.get('active', ()) if name in BAND_NAMES}
         self.band_signs = dict(state.get('band_signs', {}))
@@ -594,7 +604,7 @@ class App(ttk.Frame):
         ttk.Label(timing, text='%（100%＝時間完全連続）').pack(side='left')
         ttk.Label(root, text='非干渉モデル（強度加算・固定）／位相・時間波形は未計算', wraplength=290).pack(anchor='w')
         ttk.Button(root, text='周波数連続性・欠落チェック', command=self.show_coverage).pack(anchor='w', pady=2)
-        ttk.Button(root, text='移動受信点・ドップラー（学習用）', command=self.show_moving_receiver).pack(anchor='w', pady=2)
+        ttk.Button(root, text='移動受信点の設定（仮想モデル）', command=self.show_moving_receiver).pack(anchor='w', pady=2)
         ttk.Button(root, text='共鳴応答曲線（学習用）', command=self.show_resonance_demo).pack(anchor='w', pady=2)
         self.make_harmonic_controls(root)
 
@@ -649,6 +659,7 @@ class App(ttk.Frame):
         self.state_data = dict(
             version=1,
             continuous=self.continuous.get(), duty_percent=self.duty_percent.get(), interference_model='incoherent',
+            moving_receiver=dict(self.moving_receiver),
             active=[b[1] for b in BANDS if b[1] in self.active],
             band_signs={name: SIGN_MODE[self.signs(name)] for name in self.active if name != STATIC_BAND},
             harmonic_enabled=self.harmonics['enabled'], harmonic_count=self.harmonics['count'],
@@ -823,15 +834,18 @@ class App(ttk.Frame):
 
     def show_moving_receiver(self):
         dialog = tk.Toplevel(self)
-        dialog.title('移動受信点・ドップラー（学習用）')
-        dialog.geometry('680x400')
+        dialog.title('移動受信点の設定（仮想モデル）')
+        dialog.geometry('680x440')
         frame = ttk.Frame(dialog, padding=8)
         frame.pack(fill='both', expand=True)
         ttk.Label(frame, text='静止点源・半径方向の等速移動。開始20m、4秒。実際の発信・追跡・生体反応なし。', wraplength=640).pack(anchor='w')
         options = ttk.Frame(frame)
         options.pack(fill='x', pady=5)
-        kind = tk.StringVar(value='sound')
-        speed = tk.StringVar(value='-2')
+        saved = self.moving_receiver
+        active = tk.BooleanVar(value=saved['enabled'])
+        kind = tk.StringVar(value=saved['kind'])
+        speed = tk.StringVar(value=str(saved['speed']))
+        ttk.Checkbutton(frame,text='仮想移動受信点を有効にする',variable=active).pack(anchor='w')
         for title,value in [('音波（1000Hz）','sound'),('光（5×10^14Hz）','light')]:
             ttk.Radiobutton(options,text=title,value=value,variable=kind).pack(side='left')
         ttk.Label(options,text='速度 m/s（負＝接近）').pack(side='left', padx=4)
@@ -843,10 +857,26 @@ class App(ttk.Frame):
         table.pack(fill='both',expand=True)
         def render(*_):
             table.delete(*table.get_children())
+            if not active.get():
+                return
             for t,r,f,relative in moving_receiver_demo(kind.get(),int(speed.get())):
                 table.insert('', 'end', values=(f'{t:.1f}',f'{r:.1f}',f'{f:.12g}',f'{relative:.6f}'))
         kind.trace_add('write',render)
         speed.trace_add('write',render)
+        active.trace_add('write',render)
+        status = tk.StringVar(value='変更後は設定を保存してください。')
+        def save_settings():
+            previous = self.moving_receiver
+            self.moving_receiver = normalize_moving_receiver({'enabled':active.get(),'kind':kind.get(),'speed':int(speed.get())})
+            try:
+                self.save()
+            except (ValueError,OSError) as exc:
+                self.moving_receiver = previous
+                status.set('保存できません：'+str(exc))
+                return
+            status.set('保存済み（仮想モデル設定）')
+        ttk.Button(frame,text='設定を保存',command=save_settings).pack(anchor='w',pady=3)
+        ttk.Label(frame,textvariable=status).pack(anchor='w')
         ttk.Label(frame,text='強度は自由空間の点源を仮定した距離二乗則のみ。反射・吸収・既存G設定は適用しません。',wraplength=640).pack(anchor='w')
         render()
 
@@ -2502,6 +2532,7 @@ class CloudDualApp(DualApp):
         f = dict(bit=FIXED_BIT_INDEX, bands=[b[1] for b in BANDS if b[1] in g.active],
                  basic_waves=[SINE_WAVE], waves=[SINE_WAVE], composite=[], modes=[],
                  continuous=g.continuous.get(), duty_percent=g.duty_percent.get(), interference_model='incoherent',
+                 moving_receiver=dict(g.moving_receiver),
                  harmonics=dict(g.harmonics), resonance=g.resonance_settings())
         propagation = [panel.wave_details['propagation'] for panel in self.material_panels]
         f['material_layout'] = 'g1-g10-water'
@@ -2573,6 +2604,7 @@ class CloudDualApp(DualApp):
         g.active = set(bands)
         g.continuous.set(f.get('continuous') is not False)
         g.duty_percent.set(normalize_duty(f.get('duty_percent')))
+        g.moving_receiver = normalize_moving_receiver(f.get('moving_receiver'))
         g.resonance_enabled.set(registered_resonance_enabled(f.get('resonance')))
         g.band_signs = bands
         if harmonics is not None:
