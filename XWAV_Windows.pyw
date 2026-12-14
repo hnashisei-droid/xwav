@@ -6,11 +6,12 @@ import re
 from decimal import Decimal, InvalidOperation
 import os
 import math
+from functools import lru_cache
 import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 233
+APP_VERSION = 234
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'
@@ -383,6 +384,59 @@ def normalize_harmonics(settings):
     }
 
 
+def coverage_runs(rows, selected):
+    # Catalog families are contiguous partitions with complementary endpoints.
+    runs = []
+    for i, (_, name, _, _) in enumerate(rows):
+        active = name in selected
+        if runs and runs[-1][0] == active:
+            runs[-1] = (active, runs[-1][1], i)
+        else:
+            runs.append((active, i, i))
+    return runs
+
+
+def coverage_label(rows, first, last, continuous, sign):
+    _, a, lo, hi0 = rows[first]
+    _, b, lo1, hi = rows[last]
+    def short(n):
+        if n is None:
+            return '∞'
+        t = str(n)
+        return t if len(t) <= 24 else ('10^'+str(len(t)-1) if t[0]=='1' and not t[1:].strip('0') else t[:10]+'…('+str(len(t))+'桁)')
+    if not continuous:
+        lo = integer_band_bounds(a, lo, hi0)[0]
+        hi = integer_band_bounds(b, lo1, hi)[1]
+        return (('-'+short(hi)+' ～ -'+short(lo)) if sign < 0 else (short(lo)+' ～ '+short(hi)))+' Hz（1Hz刻み）'
+    left = '[' if lo and a != SOUND_BANDS[2][1] else '('
+    right = ']' if b == SOUND_BANDS[1][1] else ')'
+    if sign < 0:
+        return ('[' if right == ']' else '(')+'-'+short(hi)+', '+('-'+short(lo) if lo else '0')+(']' if left == '[' else ')')+' Hz'
+    return left+short(lo)+', '+short(hi)+right+' Hz'
+
+
+def frequency_coverage(active, signs, continuous):
+    lines = ['基本帯域・カタログ範囲の検査（高調波は別扱い）',
+             '0Hz：'+('登録済み（1件）' if STATIC_BAND in active else '未登録（静的成分）')]
+    other = BANDS[37:]
+    for title, rows in (('電磁波', BANDS[1:34]), ('音波', SOUND_BANDS)):
+        for sign in (1, -1):
+            selected = {name for _,name,_,_ in rows if name in active and sign in registered_signs(name, signs)}
+            runs = coverage_runs(rows, selected)
+            gaps = sum(not on for on,_,_ in runs)
+            lines.append(f'{title} {"正" if sign==1 else "負"}：{len(selected)}/{len(rows)}帯域｜欠落{gaps}区間')
+            for on, first, last in runs:
+                lines.append('  '+('登録 ' if on else '欠落 ')+coverage_label(rows,first,last,continuous,sign))
+    for sign in (1,-1):
+        selected = [name for _,name,_,_ in other if name in active and sign in registered_signs(name,signs)]
+        lines.append(f'その他の波（仮想・種類別）{"正" if sign==1 else "負"}：{len(selected)}/{len(other)}種')
+        missing = [name for _,name,_,_ in other if name not in selected]
+        if missing:
+            lines.append('  未登録：'+'、'.join(missing))
+    lines.append('隣接区間は表示上統合。異なる波の種類・正負は混合しません。登録設定は変更しません。')
+    return '\n'.join(lines)
+
+
 def normalize_duty(value):
     return value if type(value) is int and 0 <= value <= 100 else 100
 
@@ -434,6 +488,7 @@ class App(ttk.Frame):
         duty.bind('<<ComboboxSelected>>', lambda _: self.save_frequency_selection())
         ttk.Label(timing, text='%（100%＝時間完全連続）').pack(side='left')
         ttk.Label(root, text='非干渉モデル（強度加算・固定）／位相・時間波形は未計算', wraplength=290).pack(anchor='w')
+        ttk.Button(root, text='周波数連続性・欠落チェック', command=self.show_coverage).pack(anchor='w', pady=2)
         self.make_harmonic_controls(root)
 
         info = ttk.LabelFrame(root, text='現在の設定情報', padding=2)
@@ -637,6 +692,20 @@ class App(ttk.Frame):
             if refresh:
                 refresh()
 
+    def show_coverage(self):
+        dialog = tk.Toplevel(self)
+        dialog.title('周波数連続性・欠落チェック')
+        dialog.geometry('650x440')
+        frame = ttk.Frame(dialog, padding=8)
+        frame.pack(fill='both', expand=True)
+        scrollbar = ttk.Scrollbar(frame, orient='vertical')
+        scrollbar.pack(side='right', fill='y')
+        content = tk.Text(frame, wrap='char', yscrollcommand=scrollbar.set)
+        content.pack(fill='both', expand=True)
+        scrollbar.configure(command=content.yview)
+        content.insert('1.0', frequency_coverage(self.active, self.band_signs, self.continuous.get()))
+        content.configure(state='disabled')
+
     def copy_selected(self):
         selection = self.tree.selection()
         if not selection: return
@@ -806,15 +875,24 @@ def integer_log_samples(bounds, n):
             if v < math.log10(2**53) else v for v in samples]
 
 def adaptive_band_loss(lo, hi, orders, modes, distance_km, integer_bounds=None):
-    # Bounded midpoint refinement in the existing normalized log-domain measure.
-    # The difference between refinements is an estimate, not a guaranteed bound.
+    return _cached_band_loss(lo, hi, tuple(orders), tuple(modes), distance_km, integer_bounds)
+
+
+@lru_cache(maxsize=512)
+def _cached_band_loss(lo, hi, orders, modes, distance_km, integer_bounds):
+    # Bounded refinement; shared across identical group calculations.
     previous = None
-    for n in (17, 34, 68):
+    stable = 0
+    for n in (17, 34, 68, 136, 272):
         samples = log_samples(lo, hi, n) if integer_bounds is None else integer_log_samples(integer_bounds, n)
         current = mean_loss_db([path_loss_db(mode, f+h, distance_km)
                                 for f in samples for h in orders for mode in modes])
-        if n >= 34 and (current == previous or (math.isfinite(current) and
-                math.isfinite(previous) and abs(current-previous) <= 0.05)):
+        if integer_bounds is not None and integer_bounds[1] is not None and integer_bounds[1]-integer_bounds[0]+1 <= n:
+            return current
+        close = previous is not None and (current == previous or (math.isfinite(current) and
+                math.isfinite(previous) and abs(current-previous) <= 0.025))
+        stable = stable+1 if close else 0
+        if stable >= 2:
             return current
         previous = current
     return previous
