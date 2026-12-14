@@ -10,7 +10,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 228
+APP_VERSION = 229
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'
@@ -87,6 +87,23 @@ BANDS.extend([
     ("量子集団波", "量子集団波：第二音波", 0, None),
 ])
 BAND_NAMES = {name for _, name, _, _ in BANDS}
+
+def integer_band_bounds(name, lo, hi):
+    if name == STATIC_BAND:
+        return 0, 0
+    first = max(1, lo + (name == SOUND_BANDS[2][1]))
+    last = None if hi is None else hi - (name != SOUND_BANDS[1][1])
+    return first, last
+
+def integer_band_label(name, lo, hi, sign):
+    first, last = integer_band_bounds(name, lo, hi)
+    def short(n):
+        t = str(n)
+        return t if len(t) <= 24 else t[:10] + '…（' + str(len(t)) + '桁）'
+    if sign < 0:
+        return ('-∞' if last is None else '-' + short(last)) + ' ～ -' + short(first) + ' Hz / 1 Hz'
+    return short(first) + ' ～ ' + ('∞' if last is None else short(last)) + ' Hz / 1 Hz'
+
 
 
 BAND_SIGNS = {'正のみ': (1,), '負のみ': (-1,), '両方': (1, -1)}
@@ -371,6 +388,7 @@ class App(ttk.Frame):
         super().__init__(master)
         self.coordinator = coordinator
         self.state_data = {}
+        self.continuous = tk.BooleanVar(value=state.get('continuous') is not False)
         self.resonance_enabled = tk.BooleanVar(value=registered_resonance_enabled(state.get('resonance')))
         self.active = {name for name in state.get('active', ()) if name in BAND_NAMES}
         self.band_signs = dict(state.get('band_signs', {}))
@@ -397,7 +415,12 @@ class App(ttk.Frame):
         root.pack(fill='both', expand=True)
         ttk.Checkbutton(self.coordinator.resonance_controls, text='仮想共鳴', variable=self.resonance_enabled,
                         command=self.save_frequency_selection).pack(side='left', padx=(0, 5))
-        ttk.Label(root, text='正弦波・完全連続（Δf→0）').pack(anchor='w', pady=(0, 2))
+        ttk.Label(root, text='正弦波・周波数刻み').pack(anchor='w')
+        frequency_mode = ttk.Frame(root)
+        frequency_mode.pack(anchor='w', pady=(0, 2))
+        for title, value in (('完全連続（Δf→0）', True), ('1Hz刻み', False)):
+            ttk.Radiobutton(frequency_mode, text=title, value=value, variable=self.continuous,
+                            command=self.save_frequency_selection).pack(side='left', padx=(0, 4))
         self.make_harmonic_controls(root)
 
         info = ttk.LabelFrame(root, text='現在の設定情報', padding=2)
@@ -450,6 +473,7 @@ class App(ttk.Frame):
     def save(self):
         self.state_data = dict(
             version=1,
+            continuous=self.continuous.get(),
             active=[b[1] for b in BANDS if b[1] in self.active],
             band_signs={name: SIGN_MODE[self.signs(name)] for name in self.active if name != STATIC_BAND},
             harmonic_enabled=self.harmonics['enabled'], harmonic_count=self.harmonics['count'],
@@ -557,8 +581,18 @@ class App(ttk.Frame):
                      if scope in ('すべて', band[0], band[1])
                      for sign in self.signs(band[1])]
         dynamic = any(band[1] != STATIC_BAND for band, _ in intervals)
-        total = '𝔠 = 2^ℵ₀（非可算無限）' if dynamic else str(len(intervals))
-        status = ['完全連続（Δf→0・仮想）', '登録総数：' + total]
+        continuous = self.continuous.get()
+        if continuous:
+            total = '𝔠 = 2^ℵ₀（非可算無限）' if dynamic else str(len(intervals))
+        else:
+            bounds = [integer_band_bounds(name, lo, hi) for (_, name, lo, hi), _ in intervals]
+            if any(last is None for _, last in bounds):
+                total = 'ℵ₀（可算無限）'
+            else:
+                digits = str(sum(last-first+1 for first, last in bounds))
+                total = digits if len(digits) <= 24 else digits[:10] + '…（' + str(len(digits)) + '桁）'
+        status = ['完全連続（Δf→0・仮想）' if continuous else '1Hz刻み（整数Hz・仮想）',
+                  '基本周波数登録総数（帯域・符号別）：' + total]
         if self.harmonics['enabled']:
             status.append(self.harmonic_description())
         self.status.set('\n'.join(status))
@@ -577,11 +611,13 @@ class App(ttk.Frame):
                     hz = ('[' if upper_closed else '(') + f'-{upper}, {"-" if lo else ""}{lower}' + (']' if lower_closed else ')') + ' Hz'
                 else:
                     hz = ('[' if lower_closed else '(') + f'{lower}, {upper}' + (']' if upper_closed else ')') + ' Hz'
+                if not continuous:
+                    hz = integer_band_label(name, lo, hi, sign)
                 wave = SINE_WAVE
-                state = self.harmonic_description() if self.harmonics['enabled'] else '連続区間'
+                state = ('連続区間' if continuous else '1Hz刻み') + (' / ' + self.harmonic_description() if self.harmonics['enabled'] else '')
                 response = '100.00%' if resonance else '—'
             self.tree.insert('', 'end', values=(i, name, hz, wave, state, response), tags=('pos',))
-        self.interval_info.set(f'連続区間：{count}件')
+        self.interval_info.set(f'{"連続区間" if continuous else "整数Hz範囲"}：{count}件')
         for panel in getattr(self.coordinator, 'material_panels', ()):
             refresh = getattr(panel, '_refresh_propagation', None)
             if refresh:
@@ -744,12 +780,23 @@ def mean_loss_db(losses):
     return best-10*math.log10(sum(10**(-(v-best)/10) for v in losses)/len(losses))
 
 
-def adaptive_band_loss(lo, hi, orders, modes, distance_km):
+def integer_log_samples(bounds, n):
+    first, last = bounds
+    if last is not None and last-first+1 <= n:
+        return [math.log10(f) for f in range(first, last+1)]
+    a = math.log10(first)
+    b = math.log10(last) if last is not None else math.inf
+    # Above 2**53, one-Hz differences are below float resolution; retain log approximation.
+    samples = log_samples(a, b, n)
+    return [math.log10(max(first, min(last if last is not None else 2**53, round(10**v))))
+            if v < math.log10(2**53) else v for v in samples]
+
+def adaptive_band_loss(lo, hi, orders, modes, distance_km, integer_bounds=None):
     # Bounded midpoint refinement in the existing normalized log-domain measure.
     # The difference between refinements is an estimate, not a guaranteed bound.
     previous = None
     for n in (17, 34, 68):
-        samples = log_samples(lo, hi, n)
+        samples = log_samples(lo, hi, n) if integer_bounds is None else integer_log_samples(integer_bounds, n)
         current = mean_loss_db([path_loss_db(mode, f+h, distance_km)
                                 for f in samples for h in orders for mode in modes])
         if n >= 34 and (current == previous or (math.isfinite(current) and
@@ -773,7 +820,8 @@ def long_range_loss(settings, group, distance_km=0.0):
             continue
         a = math.log10(lo) if lo else -math.inf
         b = math.log10(hi) if hi is not None else math.inf
-        band = adaptive_band_loss(a, b, orders, modes, distance_km)
+        bounds = None if group.continuous.get() else integer_band_bounds(name, lo, hi)
+        band = adaptive_band_loss(a, b, orders, modes, distance_km, bounds)
         losses.extend([band]*len(group.signs(name)))
     return mean_loss_db(losses)
 
@@ -2134,7 +2182,7 @@ class CloudDualApp(DualApp):
         g = self.groups[0]
         f = dict(bit=FIXED_BIT_INDEX, bands=[b[1] for b in BANDS if b[1] in g.active],
                  basic_waves=[SINE_WAVE], waves=[SINE_WAVE], composite=[], modes=[],
-                 continuous=True, harmonics=dict(g.harmonics), resonance=g.resonance_settings())
+                 continuous=g.continuous.get(), harmonics=dict(g.harmonics), resonance=g.resonance_settings())
         propagation = [panel.wave_details['propagation'] for panel in self.material_panels]
         f['material_layout'] = 'g1-g10-water'
         f['wave_details'] = [
@@ -2203,6 +2251,7 @@ class CloudDualApp(DualApp):
             panel.apply_cloud_wave(settings, waves[source_i] if source_i < len(waves) else None)
         g = self.groups[0]
         g.active = set(bands)
+        g.continuous.set(f.get('continuous') is not False)
         g.resonance_enabled.set(registered_resonance_enabled(f.get('resonance')))
         g.band_signs = bands
         if harmonics is not None:
