@@ -57,7 +57,7 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
 .pc-update{display:grid;justify-items:end;gap:2px}
 #remoteStatus{max-width:14em;text-align:right;overflow-wrap:anywhere}
 
-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="227">v227</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
+</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="228">v228</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期とPC版更新">
   <div id="cloudPanel">
     <h2>クラウド同期 <span id="syncStatus" role="status">未接続</span></h2>
@@ -126,7 +126,7 @@ const diffractionFields=[
   ['diffraction_angle','観測角 (°)',45,0,90],
 ];
 const maxPropagationBounces=1000000000000;
-const bouncePresets=[...Array.from({length:256},(_,i)=>i+1),300,500,512,1000,1024,2000,5000,10000,20000,50000,100000,200000,500000,1000000,2000000,5000000,10000000,50000000,100000000,500000000,1000000000,10000000000,100000000000,maxPropagationBounces];
+const bouncePresets=[...Array.from({length:256},(_,i)=>i+1),300,500,512,1000,1024,2000,5000,10000,20000,50000,100000,200000,500000,1000000,2000000,5000000,10000000,50000000,100000000,500000000,1000000000,10000000000,100000000000,maxPropagationBounces,'∞'];
 const propagationFlags=[
   ['enabled','空間伝搬モード'],['omni','全方向伝搬'],['diffraction','自動回折'],
   ['reflection','多重反射'],['transmission','多層透過'],['scattering','散乱'],
@@ -140,7 +140,7 @@ function normalizePropagation(raw){
   const flags=Object.fromEntries(propagationFlags.map(([key])=>[key,(raw?.[key]===undefined?key==='omni':raw[key]===true)]));
   for(const [key,max] of [['layers',8],['bounces',maxPropagationBounces]]){
     const value=raw?.[key];
-    flags[key]=Number.isInteger(value)&&value>=1&&value<=max?value:2;
+    flags[key]=key==='bounces'&&value==='∞'?'∞':Number.isInteger(value)&&value>=1&&value<=max?value:2;
   }
   return flags;
 }
@@ -321,9 +321,10 @@ function propagationBins(settings,details,transmission,reflection,state,loss){
   if(pool&&reflect>0&&reflect<1){
     const period=9,denominator=Array.from({length:period},(_,j)=>reflect**j).reduce((a,b)=>a+b,0);
     const logR=Math.log(reflect);
-    for(let j=0;j<Math.min(period,settings.bounces);j++){
-      const count=Math.floor((settings.bounces-1-j)/period)+1;
-      send(pool*reflect**j*(-Math.expm1(period*count*logR))/denominator,bins/2+(40/angleStep)*j);
+    const infinite=settings.bounces==='∞';
+    for(let j=0;j<(infinite?period:Math.min(period,settings.bounces));j++){
+      const fraction=infinite?1:-Math.expm1(period*(Math.floor((settings.bounces-1-j)/period)+1)*logR);
+      send(pool*reflect**j*fraction/denominator,bins/2+(40/angleStep)*j);
     }
   }
   const gain=loss===undefined?longRangeGain(settings,state):10**(-loss/10);
@@ -355,7 +356,7 @@ function propagationPanel(group){
     for(const value of values){
       const option=el('option',String(value));option.value=value;select.append(option);
     }
-    inputs[key]=select;select.onchange=()=>change(key,Number(select.value));
+    inputs[key]=select;select.onchange=()=>change(key,key==='bounces'&&select.value==='∞'?'∞':Number(select.value));
     label.append(select);controls.append(label);
   }
   controls.append(el('small','全帯域・全距離（指定なし）'));
@@ -412,7 +413,7 @@ function propagationPanel(group){
     for(const [key,input] of Object.entries(inputs)){
       if(input.type==='checkbox')input.checked=settings[key];
       else {
-        if(key==='bounces'&&!Array.from(input.options).some(o=>Number(o.value)===settings[key])){
+        if(key==='bounces'&&!Array.from(input.options).some(o=>o.value===String(settings[key]))){
           const option=el('option',String(settings[key]));option.value=settings[key];input.append(option);
         }
         input.value=settings[key];
