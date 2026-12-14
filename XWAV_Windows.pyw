@@ -11,7 +11,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 235
+APP_VERSION = 236
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'
@@ -488,19 +488,31 @@ def exact_family_coverage(rows, selected, continuous):
 
 def frequency_coverage(active, signs, continuous):
     lines = ['基本帯域・カタログ範囲の検査（高調波は別扱い）',
+             '検査対象：'+('連続実数区間（仮想）' if continuous else '整数Hz格子（非整数Hzは対象外）'),
              '0Hz：'+('登録済み（1件）' if STATIC_BAND in active else '未登録（静的成分）')]
+    summaries = []
     other = BANDS[37:]
     for title, rows in (('電磁波', BANDS[1:34]), ('音波', SOUND_BANDS)):
+        family_ok = True
         for sign in (1, -1):
             selected = {name for _,name,_,_ in rows if name in active and sign in registered_signs(name, signs)}
             segments = exact_family_coverage(rows, selected, continuous)
             gaps = sum(n==0 for n,_,_,_,_ in segments)
             points = sum(n==0 and lo==hi for n,lo,hi,_,_ in segments)
             overlaps = sum(n>1 for n,_,_,_,_ in segments)
+            family_ok = family_ok and gaps == 0
+            if not continuous:
+                missing = [(lo,hi) for n,lo,hi,_,_ in segments if n==0]
+                count = 'ℵ₀' if any(hi is None for _,hi in missing) else str(sum(hi-lo+1 for lo,hi in missing))
+                if len(count)>24:
+                    count = count[:10]+'…（'+str(len(count))+'桁）'
+                lines.append(f'{title} {"正" if sign==1 else "負"}：未登録の整数Hz点数 {count}')
             lines.append(f'{title} {"正" if sign==1 else "負"}：{len(selected)}/{len(rows)}帯域｜欠落{gaps}区間（1点欠落{points}）｜重複{overlaps}区間')
             for segment in segments:
                 n = segment[0]
                 lines.append('  '+('欠落 ' if n==0 else '登録 ' if n==1 else f'重複×{n} ')+exact_coverage_label(segment,continuous,sign))
+        summaries.append(title+' 正負：'+('登録範囲に欠落なし' if family_ok else '未登録区間あり'))
+    lines[2:2] = summaries
     for sign in (1,-1):
         selected = [name for _,name,_,_ in other if name in active and sign in registered_signs(name,signs)]
         lines.append(f'その他の波（仮想・種類別）{"正" if sign==1 else "負"}：{len(selected)}/{len(other)}種')
@@ -508,6 +520,7 @@ def frequency_coverage(active, signs, continuous):
         if missing:
             lines.append('  未登録：'+'、'.join(missing))
     lines.append('境界は整数Hz値と開閉端点で厳密検査（浮動小数点不使用）。隣接区間は表示上統合。異なる波の種類・正負は混合しません。登録設定は変更しません。')
+    lines.append('注意：登録の完全性は実際の出力や伝搬の保証ではありません。整数Hz格子の欠落0は実数軸の完全連続を意味しません。')
     return '\n'.join(lines)
 
 
