@@ -10,7 +10,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 232
+APP_VERSION = 233
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'
@@ -383,12 +383,17 @@ def normalize_harmonics(settings):
     }
 
 
+def normalize_duty(value):
+    return value if type(value) is int and 0 <= value <= 100 else 100
+
+
 class App(ttk.Frame):
     def __init__(self, master, state, coordinator):
         super().__init__(master)
         self.coordinator = coordinator
         self.state_data = {}
         self.continuous = tk.BooleanVar(value=state.get('continuous') is not False)
+        self.duty_percent = tk.IntVar(value=normalize_duty(state.get('duty_percent')))
         self.resonance_enabled = tk.BooleanVar(value=registered_resonance_enabled(state.get('resonance')))
         self.active = {name for name in state.get('active', ()) if name in BAND_NAMES}
         self.band_signs = dict(state.get('band_signs', {}))
@@ -421,6 +426,14 @@ class App(ttk.Frame):
         for title, value in (('完全連続（Δf→0）', True), ('1Hz刻み', False)):
             ttk.Radiobutton(frequency_mode, text=title, value=value, variable=self.continuous,
                             command=self.save_frequency_selection).pack(side='left', padx=(0, 4))
+        timing = ttk.Frame(root)
+        timing.pack(anchor='w', pady=(0, 2))
+        ttk.Label(timing, text='時間連続性（仮想）').pack(side='left')
+        duty = ttk.Combobox(timing, textvariable=self.duty_percent, values=tuple(range(100,-1,-1)), state='readonly', width=5)
+        duty.pack(side='left', padx=4)
+        duty.bind('<<ComboboxSelected>>', lambda _: self.save_frequency_selection())
+        ttk.Label(timing, text='%（100%＝時間完全連続）').pack(side='left')
+        ttk.Label(root, text='非干渉モデル（強度加算・固定）／位相・時間波形は未計算', wraplength=290).pack(anchor='w')
         self.make_harmonic_controls(root)
 
         info = ttk.LabelFrame(root, text='現在の設定情報', padding=2)
@@ -473,7 +486,7 @@ class App(ttk.Frame):
     def save(self):
         self.state_data = dict(
             version=1,
-            continuous=self.continuous.get(),
+            continuous=self.continuous.get(), duty_percent=self.duty_percent.get(), interference_model='incoherent',
             active=[b[1] for b in BANDS if b[1] in self.active],
             band_signs={name: SIGN_MODE[self.signs(name)] for name in self.active if name != STATIC_BAND},
             harmonic_enabled=self.harmonics['enabled'], harmonic_count=self.harmonics['count'],
@@ -592,7 +605,8 @@ class App(ttk.Frame):
                 digits = str(sum(last-first+1 for first, last in bounds))
                 total = digits if len(digits) <= 24 else digits[:10] + '…（' + str(len(digits)) + '桁）'
         status = ['完全連続（Δf→0・仮想）' if continuous else '1Hz刻み（整数Hz・仮想）',
-                  '基本周波数登録総数（帯域・符号別）：' + total]
+                  '基本周波数登録総数（帯域・符号別）：' + total,
+                  f'時間：{self.duty_percent.get()}%（仮想デューティ比）｜非干渉（強度加算）']
         if self.harmonics['enabled']:
             status.append(self.harmonic_description())
         self.status.set('\n'.join(status))
@@ -914,7 +928,9 @@ def propagation_bins(settings, details, transmission, reflection, group=None, lo
             amount = pool * reflect**j * fraction / denominator
             send(amount, bins//2 + turn_step*j)
     gain = long_range_gain(settings, group) if loss is None else 10**(-loss/10)
-    return [value * gain for value in power]
+    # Duty is an explicit time-average assumption, not a time-domain waveform.
+    duty = group.duty_percent.get()/100 if group is not None else 1.0
+    return [value * gain * duty for value in power]
 
 
 MATERIAL_GROUP_LABELS = tuple(f'G{i} 水分子' for i in range(1, 7))
@@ -1252,7 +1268,7 @@ class MaterialGroupPanel(ttk.Frame):
             static = '｜0Hz 静的（別処理）' if group and STATIC_BAND in group.active else ''
             remote = any(settings[key] for key in ('ionosphere','duct','ground','troposcatter'))
             label = (f'{loss:.1f}～∞ dB' if remote else f'{loss:.1f} dB') if math.isfinite(loss) else '対象なし／極限'
-            summary.set(f'仮想到達率上限 {total*100:.3e}%{peak}｜数値近似・全距離損失 {label}{static}')
+            summary.set(f'仮想時間平均到達率上限 {total*100:.3e}%{peak}｜非干渉・数値近似・全距離損失 {label}{static}')
 
         def flush():
             nonlocal pending
@@ -2244,7 +2260,8 @@ class CloudDualApp(DualApp):
         g = self.groups[0]
         f = dict(bit=FIXED_BIT_INDEX, bands=[b[1] for b in BANDS if b[1] in g.active],
                  basic_waves=[SINE_WAVE], waves=[SINE_WAVE], composite=[], modes=[],
-                 continuous=g.continuous.get(), harmonics=dict(g.harmonics), resonance=g.resonance_settings())
+                 continuous=g.continuous.get(), duty_percent=g.duty_percent.get(), interference_model='incoherent',
+                 harmonics=dict(g.harmonics), resonance=g.resonance_settings())
         propagation = [panel.wave_details['propagation'] for panel in self.material_panels]
         f['material_layout'] = 'g1-g10-water'
         f['wave_details'] = [
@@ -2314,6 +2331,7 @@ class CloudDualApp(DualApp):
         g = self.groups[0]
         g.active = set(bands)
         g.continuous.set(f.get('continuous') is not False)
+        g.duty_percent.set(normalize_duty(f.get('duty_percent')))
         g.resonance_enabled.set(registered_resonance_enabled(f.get('resonance')))
         g.band_signs = bands
         if harmonics is not None:
