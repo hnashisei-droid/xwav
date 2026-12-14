@@ -57,13 +57,59 @@ public class SyncService extends Service {
         if(stopped){c.disconnect();throw new InterruptedException();}
         return c;
     }
-    private static class HttpFailure extends IOException { final int code; HttpFailure(int code){this.code=code;} }
+    private static class HttpFailure extends IOException {
+        final int code; final String reason;
+        HttpFailure(int code){this(code,"");}
+        HttpFailure(int code,String reason){this.code=code;this.reason=reason;}
+    }
+    // Never expose raw response bodies, credentials, or request URLs in UI/logs.
+    private static String errorReason(HttpURLConnection c){
+        try(InputStream in=c.getErrorStream()){
+            if(in==null)return "";
+            ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+            byte[] buffer=new byte[1024]; int n;
+            while((n=in.read(buffer))!=-1){if(bytes.size()+n>65536)return "";bytes.write(buffer,0,n);}
+            JSONObject error=new JSONObject(bytes.toString("UTF-8")).optJSONObject("error");
+            if(error==null)return "";
+            org.json.JSONArray details=error.optJSONArray("details");
+            if(details!=null)for(int i=0;i<details.length();i++){
+                JSONObject item=details.optJSONObject(i);
+                String reason=item==null?"":item.optString("reason");
+                if(reason.matches("[A-Z][A-Z0-9_]{2,80}"))return reason;
+            }
+            String message=error.optString("message").split("[: ]",2)[0];
+            return message.matches("[A-Z][A-Z0-9_]{2,80}")?message:"";
+        }catch(Exception ignored){return "";}
+    }
+    private static String authMessage(Exception e){
+        if(e instanceof HttpFailure){
+            HttpFailure f=(HttpFailure)e;
+            String note;
+            switch(f.reason){
+                case "INVALID_LOGIN_CREDENTIALS": case "INVALID_PASSWORD": case "EMAIL_NOT_FOUND":
+                    note="メールアドレスまたはパスワードが一致しません。ブラウザ版と同じ情報を確認してください。";break;
+                case "INVALID_EMAIL":note="メールアドレスの形式を確認してください。";break;
+                case "USER_DISABLED":note="アカウントが無効になっています。";break;
+                case "TOO_MANY_ATTEMPTS_TRY_LATER":note="試行回数が多すぎます。時間をおいて再試行してください。";break;
+                case "OPERATION_NOT_ALLOWED":note="Firebaseでメール・パスワード認証が許可されていません。";break;
+                case "API_KEY_HTTP_REFERRER_BLOCKED":case "API_KEY_ANDROID_APP_BLOCKED":case "API_KEY_SERVICE_BLOCKED":case "API_KEY_INVALID":case "API_KEY_EXPIRED":
+                    note="Firebase APIキーの利用制限または設定を確認する必要があります。";break;
+                default:note=f.code==403?"Firebaseからアクセスを拒否されました。APIキーの制限を確認してください。":"Firebaseの認証要求が失敗しました。";
+            }
+            return "ログイン失敗：HTTP "+f.code+(f.reason.isEmpty()?"":" / "+f.reason)+"\n"+note;
+        }
+        if(e instanceof javax.net.ssl.SSLException)return "ログイン失敗：TLS通信エラー。端末の日時・ネットワークを確認してください。";
+        if(e instanceof UnknownHostException)return "ログイン失敗：DNSエラー。ネット接続を確認してください。";
+        if(e instanceof SocketTimeoutException)return "ログイン失敗：通信タイムアウト。";
+        if(e instanceof org.json.JSONException)return "ログイン失敗：認証応答の形式が不正です。";
+        return "ログイン失敗："+e.getClass().getSimpleName()+"。ネット接続を確認してください。";
+    }
     private JSONObject post(String url,String type,String body)throws Exception{
         HttpURLConnection c=open(url);
         try{
-            c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("Content-Type",type);
+            c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("Content-Type",type+"; charset=UTF-8");c.setRequestProperty("Accept","application/json");
             try(OutputStream out=c.getOutputStream()){out.write(body.getBytes(StandardCharsets.UTF_8));}
-            int code=c.getResponseCode();if(code!=200)throw new HttpFailure(code);
+            int code=c.getResponseCode();if(code!=200)throw new HttpFailure(code,errorReason(c));
             try(BufferedReader r=new BufferedReader(new InputStreamReader(c.getInputStream(),StandardCharsets.UTF_8))){
                 StringBuilder b=new StringBuilder();String line;while((line=r.readLine())!=null){b.append(line);if(b.length()>1000000)throw new IOException("response size");}
                 return new JSONObject(b.toString());
@@ -114,8 +160,18 @@ public class SyncService extends Service {
         }finally{c.disconnect();if(connection==c)connection=null;}
     }
     private void runSync(String email,String password){
-        try{authenticate(email,password);}
-        catch(Exception e){finishWith("認証できません。通信・アカウントを確認してください。");return;}
+        for(int attempt=0;;attempt++){
+            try{authenticate(email,password);break;}
+            catch(Exception e){
+                boolean temporary=e instanceof SocketTimeoutException||e instanceof UnknownHostException||
+                    (e instanceof HttpFailure&&((HttpFailure)e).code>=500);
+                if(stopped)return;
+                if(!temporary||attempt>=2){finishWith(authMessage(e));return;}
+                publish("認証通信を再試行中");
+                try{Thread.sleep(1000L<<attempt);}catch(InterruptedException interrupted){return;}
+            }
+        }
+        publish("認証成功・クラウド接続確認中");
         email=null;password=null;
         long retry=1000;
         while(!stopped){
@@ -126,7 +182,7 @@ public class SyncService extends Service {
                 if(SystemClock.elapsedRealtime()>=refreshAt){retry=1000;continue;}
             }catch(HttpFailure e){
                 if(e.code==401){refreshAt=0;}
-                else if(e.code==403||e.code==400){finishWith("接続権限または認証が無効です。再ログインしてください。");return;}
+                else if(e.code==403||e.code==400){finishWith("同期失敗：HTTP "+e.code+"。接続権限または認証更新を確認してください。");return;}
             }catch(SecurityException e){finishWith("接続先の検証に失敗しました。");return;}
             catch(Exception ignored){}
             if(stopped)break;
