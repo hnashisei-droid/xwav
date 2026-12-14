@@ -31,7 +31,7 @@ public class MainActivity extends Activity {
         int pad=(int)(20*getResources().getDisplayMetrics().density);
         layout.setPadding(pad,pad,pad,pad);
         ScrollView scroll=new ScrollView(this); scroll.addView(layout); setContentView(scroll);
-        TextView title=new TextView(this); title.setText("XWAV Android v0.2 — バックグラウンド同期"); title.setTextSize(23); layout.addView(title);
+        TextView title=new TextView(this); title.setText("XWAV Android v0.3 — バックグラウンド同期"); title.setTextSize(23); layout.addView(title);
         TextView note=new TextView(this);
         note.setText("既存のXWAVアカウントでクラウドの設定を受信します。設定編集はブラウザ版から行います。パスワードは保存しません。");
         layout.addView(note);
@@ -42,6 +42,8 @@ public class MainActivity extends Activity {
         start=new Button(this); start.setText("バックグラウンド接続 ON"); layout.addView(start);
         stop=new Button(this); stop.setText("接続 OFF"); layout.addView(stop);
         status=new TextView(this); status.setTextSize(17); layout.addView(status);
+        Button reset=new Button(this); reset.setText("パスワード再設定"); layout.addView(reset);
+        reset.setOnClickListener(v->resetPassword(reset));
         Button web=new Button(this); web.setText("XWAV設定を開く"); layout.addView(web);
         web.setOnClickListener(v->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://hnashisei-droid.github.io/xwav/"))));
         start.setOnClickListener(v->{
@@ -53,6 +55,50 @@ public class MainActivity extends Activity {
             begin();
         });
         stop.setOnClickListener(v->stopService(new Intent(this,SyncService.class)));
+    }
+    private void resetPassword(Button button){
+        String address=email.getText().toString().trim();
+        if(!android.util.Patterns.EMAIL_ADDRESS.matcher(address).matches()){
+            Toast.makeText(this,"登録済みメールアドレスを入力してください",Toast.LENGTH_LONG).show();return;
+        }
+        new android.app.AlertDialog.Builder(this).setTitle("パスワード再設定")
+            .setMessage("入力したメールアドレスに再設定メールを送信しますか？")
+            .setNegativeButton("キャンセル",null).setPositiveButton("送信",(d,w)->{
+                button.setEnabled(false);
+                new Thread(()->{
+                    String result="登録済みであれば再設定メールが届きます。迷惑メールも確認してください。";
+                    java.net.HttpURLConnection connection=null;
+                    try{
+                        connection=(java.net.HttpURLConnection)new java.net.URL("https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=AIzaSyDBXgzBUuGZeAuNPUOWe9iktIzda79ghsA").openConnection();
+                        connection.setConnectTimeout(15000);connection.setReadTimeout(15000);connection.setInstanceFollowRedirects(false);
+                        connection.setRequestMethod("POST");connection.setDoOutput(true);
+                        connection.setRequestProperty("Content-Type","application/json");connection.setRequestProperty("X-Firebase-Locale","ja");
+                        byte[] body=new org.json.JSONObject().put("requestType","PASSWORD_RESET").put("email",address).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                        try(java.io.OutputStream out=connection.getOutputStream()){out.write(body);}
+                        int code=connection.getResponseCode();
+                        if(code!=200){
+                            String reason="";
+                            try(java.io.InputStream in=connection.getErrorStream()){
+                                if(in!=null){
+                                    java.io.ByteArrayOutputStream data=new java.io.ByteArrayOutputStream();
+                                    byte[] buf=new byte[1024];int n;
+                                    while((n=in.read(buf))!=-1){if(data.size()+n>65536)break;data.write(buf,0,n);}
+                                    org.json.JSONObject error=new org.json.JSONObject(data.toString("UTF-8")).optJSONObject("error");
+                                    if(error!=null)reason=error.optString("message");
+                                }
+                            }catch(Exception ignored){}
+                            if(!"EMAIL_NOT_FOUND".equals(reason))result="再設定要求に失敗しました。通信・認証設定を確認してください（HTTP "+code+"）。";
+                        }
+                    }catch(Exception e){result="通信に失敗しました。ネット接続を確認してください。";}
+                    finally{if(connection!=null)connection.disconnect();}
+                    final String message=result;
+                    runOnUiThread(()->{
+                        if(isFinishing()||isDestroyed())return;
+                        new android.app.AlertDialog.Builder(this).setTitle("パスワード再設定").setMessage(message).setPositiveButton("OK",null).show();
+                        button.postDelayed(()->button.setEnabled(true),30000);
+                    });
+                },"xwav-password-reset").start();
+            }).show();
     }
     private void begin(){
         Intent i=new Intent(this,SyncService.class);
