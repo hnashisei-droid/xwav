@@ -57,14 +57,14 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
 .pc-update{display:grid;justify-items:end;gap:2px}
 #remoteStatus{max-width:14em;text-align:right;overflow-wrap:anywhere}
 
-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="230">v230</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
+</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="231">v231</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期とPC版更新">
   <div id="cloudPanel">
     <h2>クラウド同期 <span id="syncStatus" role="status">未接続</span></h2>
     <div class="cloud-login">
       <input id="email" type="email" placeholder="メールアドレス" aria-label="メールアドレス">
       <input id="password" type="password" placeholder="パスワード" aria-label="パスワード">
-      <button id="login">ログイン</button>
+      <button id="login">ログイン</button><button id="resetPassword" type="button">パスワード再設定</button><small id="resetStatus" role="status" aria-live="polite"></small>
     </div>
   </div>
   <div class="pc-update">
@@ -785,7 +785,7 @@ groupTabs.forEach((button,i)=>button.onclick=()=>selectGroup(i));
 selectGroup(0);
 </script><script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
-import {getAuth,signInWithEmailAndPassword,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+import {getAuth,signInWithEmailAndPassword,sendPasswordResetEmail,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 import {getDatabase,ref,set,onValue,update,serverTimestamp,runTransaction} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
 const app=initializeApp({apiKey:"AIzaSyDBXgzBUuGZeAuNPUOWe9iktIzda79ghsA",authDomain:"xwav-553ad.firebaseapp.com",databaseURL:"https://xwav-553ad-default-rtdb.asia-southeast1.firebasedatabase.app",projectId:"xwav-553ad",storageBucket:"xwav-553ad.firebasestorage.app",messagingSenderId:"148847706357",appId:"1:148847706357:web:f8224010e233d64df485bc"});
 const auth=getAuth(app),db=getDatabase(app),e=id=>document.getElementById(id),status=s=>e('syncStatus').textContent=s;
@@ -944,7 +944,23 @@ async function sendSettings(v){
   }
 }
 
-action('login',async()=>{await signInWithEmailAndPassword(auth,e('email').value,e('password').value);e('password').value=''});
+action('login',async()=>{await signInWithEmailAndPassword(auth,e('email').value.trim(),e('password').value);e('password').value=''});
+e('resetPassword').onclick=async()=>{
+  const address=e('email').value.trim(), note=e('resetStatus'), button=e('resetPassword');
+  if(!address||!e('email').checkValidity()){note.textContent='登録済みメールアドレスを入力してください。';return;}
+  if(!confirm('入力したメールアドレスにパスワード再設定メールを送信しますか？'))return;
+  button.disabled=true;note.textContent='送信中…';
+  try{
+    auth.languageCode='ja';
+    await sendPasswordResetEmail(auth,address);
+    note.textContent='登録済みであれば再設定メールが届きます。迷惑メールも確認してください。';
+  }catch(err){
+    if(err.code==='auth/user-not-found')note.textContent='登録済みであれば再設定メールが届きます。迷惑メールも確認してください。';
+    else if(err.code==='auth/too-many-requests')note.textContent='送信回数が多すぎます。時間をおいて再試行してください。';
+    else if(err.code==='auth/invalid-email')note.textContent='メールアドレスの形式を確認してください。';
+    else note.textContent='再設定要求に失敗しました。通信・認証設定を確認してください。';
+  }finally{setTimeout(()=>{button.disabled=false},30000);}
+};
 
 let remoteUnsub=null,remoteState=null;
 function remotePath(){return ref(db,'users/'+auth.currentUser.uid+'/remoteUpdate')}
