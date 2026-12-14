@@ -10,7 +10,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 227
+APP_VERSION = 228
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'
@@ -639,7 +639,7 @@ def strip_diffraction(width, wavelength, angle):
 
 
 MAX_PROPAGATION_BOUNCES = 1_000_000_000_000
-BOUNCE_PRESETS = (*range(1, 257), 300, 500, 512, 1000, 1024, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1_000_000, 2_000_000, 5_000_000, 10_000_000, 50_000_000, 100_000_000, 500_000_000, 1_000_000_000, 10_000_000_000, 100_000_000_000, MAX_PROPAGATION_BOUNCES)
+BOUNCE_PRESETS = (*range(1, 257), 300, 500, 512, 1000, 1024, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1_000_000, 2_000_000, 5_000_000, 10_000_000, 50_000_000, 100_000_000, 500_000_000, 1_000_000_000, 10_000_000_000, 100_000_000_000, MAX_PROPAGATION_BOUNCES, '∞')
 PROPAGATION_FLAGS = (
     ('enabled', '空間伝搬モード'),
     ('omni', '全方向伝搬'),
@@ -660,7 +660,7 @@ def normalize_propagation(raw):
     result = {name: raw.get(name, name == 'omni') is True for name, _ in PROPAGATION_FLAGS}
     for key, maximum in (('layers', 8), ('bounces', MAX_PROPAGATION_BOUNCES)):
         value = raw.get(key, 2)
-        result[key] = value if type(value) is int and 1 <= value <= maximum else 2
+        result[key] = '∞' if key == 'bounces' and value == '∞' else value if type(value) is int and 1 <= value <= maximum else 2
     return result
 
 
@@ -854,9 +854,11 @@ def propagation_bins(settings, details, transmission, reflection, group=None, lo
         period = bins // math.gcd(bins, turn_step)
         denominator = sum(reflect**j for j in range(period))
         log_r = math.log(reflect)
-        for j in range(min(period, settings['bounces'])):
-            count = (settings['bounces'] - 1 - j)//period + 1
-            amount = pool * reflect**j * (-math.expm1(period*count*log_r)) / denominator
+        bounces = settings['bounces']
+        infinite = bounces == '∞'
+        for j in range(period if infinite else min(period, bounces)):
+            fraction = 1.0 if infinite else -math.expm1(period*((bounces - 1 - j)//period + 1)*log_r)
+            amount = pool * reflect**j * fraction / denominator
             send(amount, bins//2 + turn_step*j)
     gain = long_range_gain(settings, group) if loss is None else 10**(-loss/10)
     return [value * gain for value in power]
@@ -1216,7 +1218,7 @@ class MaterialGroupPanel(ttk.Frame):
             if updating:
                 return
             updated = {key: var.get() for key, var in flags.items()}
-            updated.update({key: int(var.get()) for key, var in counts.items()})
+            updated.update({key: '∞' if key == 'bounces' and var.get() == '∞' else int(var.get()) for key, var in counts.items()})
             self.wave_details['propagation'] = normalize_propagation(updated)
             self.body_settings['wave_details'] = dict(self.wave_details)
             if pending is not None:
