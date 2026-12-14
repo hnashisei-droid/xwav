@@ -1,0 +1,68 @@
+diff --git a/XWAV_Windows.pyw b/XWAV_Windows.pyw
+--- a/XWAV_Windows.pyw
++++ b/XWAV_Windows.pyw
+@@ -10,7 +10,7 @@
+ from tkinter import ttk, messagebox
+ from pathlib import Path
+ 
+-APP_VERSION = 230
++APP_VERSION = 231
+ ROOT = Path(__file__).resolve().parent
+ DATA = ROOT / 'xwav_binary_entries'
+ STORE = DATA / 'em_all_3hz_waiting.json'
+@@ -1885,6 +1885,7 @@
+         ttk.Button(actions, text='ログイン', command=self.cloud_login).pack(side='left', padx=(0, 4))
+         ttk.Button(actions, text='ログアウト', command=self.cloud_logout).pack(side='left')
+         ttk.Button(actions, text='ブラウザ版', command=open_xwav_browser).pack(side='left', padx=4)
++        ttk.Button(form, text='パスワード再設定', command=self.cloud_reset_password).grid(row=5, columnspan=2, sticky='w', pady=(6, 0))
+ 
+     def update_check(self,manual=False,remote=False):
+         import threading, queue
+@@ -2035,6 +2036,47 @@
+         self.cloud_stop=None; self.cloud_ready=False; self.cloud_password.set(''); self.cloud_status.set('未ログイン')
+         self.cloud_token_path.unlink(missing_ok=True); self.cloud_remember.set(False)
+ 
++    def cloud_reset_password(self):
++        import threading, queue, time
++        email = self.cloud_email.get().strip()
++        if not email or '@' not in email:
++            messagebox.showinfo('パスワード再設定', '登録済みメールアドレスを入力してください。', parent=self)
++            return
++        if time.monotonic() < getattr(self, '_reset_until', 0):
++            messagebox.showinfo('パスワード再設定', '時間をおいて再試行してください。', parent=self)
++            return
++        if not messagebox.askyesno('パスワード再設定', '入力したメールアドレスに再設定メールを送信しますか？', parent=self):
++            return
++        self._reset_until = time.monotonic() + 30
++        q = queue.Queue()
++        def worker():
++            import urllib.request, urllib.error
++            url = 'https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=AIzaSyDBXgzBUuGZeAuNPUOWe9iktIzda79ghsA'
++            body = json.dumps({'requestType':'PASSWORD_RESET','email':email}).encode('utf-8')
++            ok = '登録済みであれば再設定メールが届きます。迷惑メールも確認してください。'
++            try:
++                req = urllib.request.Request(url, data=body, headers={'Content-Type':'application/json','X-Firebase-Locale':'ja'})
++                with urllib.request.urlopen(req, timeout=15) as response:
++                    response.read(65536)
++                q.put(ok)
++            except urllib.error.HTTPError as exc:
++                try:
++                    reason = json.loads(exc.read(65536)).get('error', {}).get('message', '')
++                except Exception:
++                    reason = ''
++                q.put(ok if reason == 'EMAIL_NOT_FOUND' else '再設定要求に失敗しました。通信・認証設定を確認してください（HTTP %s）。' % exc.code)
++            except Exception:
++                q.put('通信に失敗しました。ネット接続を確認してください。')
++        def poll():
++            try:
++                result = q.get_nowait()
++            except queue.Empty:
++                self.after(200, poll)
++                return
++            messagebox.showinfo('パスワード再設定', result, parent=self)
++        threading.Thread(target=worker, daemon=True).start()
++        self.after(200, poll)
++
+     def cloud_login(self):
+         import threading
+         email=self.cloud_email.get().strip(); password=self.cloud_password.get()
