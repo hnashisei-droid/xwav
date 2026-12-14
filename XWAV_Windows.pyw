@@ -11,7 +11,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 234
+APP_VERSION = 235
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'
@@ -415,6 +415,77 @@ def coverage_label(rows, first, last, continuous, sign):
     return left+short(lo)+', '+short(hi)+right+' Hz'
 
 
+def exact_coverage_segments(intervals, continuous):
+    """Partition positive magnitudes by exact integer endpoints, not floating point.
+    Each input is (lo, hi or None, includes_lo, includes_hi).
+    The output counts registration multiplicity over disjoint segments.
+    """
+    atoms = []
+    def add(count, lo, hi, left, right):
+        if atoms and atoms[-1][0] == count:
+            old = atoms[-1]
+            atoms[-1] = (count, old[1], hi, old[3], right)
+        else:
+            atoms.append((count, lo, hi, left, right))
+
+    if not continuous:
+        # Closed integer ranges become half-open ranges, including huge endpoints.
+        ranges = [(lo, None if hi is None else hi+1) for lo,hi,_,_ in intervals]
+        edges = sorted({1, *(lo for lo,_ in ranges), *(hi for _,hi in ranges if hi is not None)})
+        for i, lo in enumerate(edges):
+            hi = edges[i+1] if i+1 < len(edges) else None
+            count = sum(a <= lo and (b is None or lo < b) for a,b in ranges)
+            add(count, lo, None if hi is None else hi-1, True, hi is not None)
+        return atoms
+
+    edges = sorted({0, *(lo for lo,_,_,_ in intervals), *(hi for _,hi,_,_ in intervals if hi is not None)})
+    for i, lo in enumerate(edges):
+        if lo > 0:
+            count = sum((a < lo or (a == lo and lc)) and
+                        (b is None or lo < b or (lo == b and rc))
+                        for a,b,lc,rc in intervals)
+            add(count, lo, lo, True, True)
+        hi = edges[i+1] if i+1 < len(edges) else None
+        count = sum(a <= lo and (b is None or lo < b) for a,b,_,_ in intervals)
+        add(count, lo, hi, False, False)
+    return atoms
+
+
+def exact_coverage_label(segment, continuous, sign):
+    _, lo, hi, lc, rc = segment
+    def fmt(n):
+        if n is None:
+            return '∞'
+        t = str(n)
+        if len(t) > 24 and t[0]=='1' and not t[1:].strip('0'):
+            return '10^'+str(len(t)-1)
+        if len(t) > 24 and not t.strip('9'):
+            return '(10^'+str(len(t))+'−1)'
+        return t
+    a,b = fmt(lo),fmt(hi)
+    if sign < 0:
+        a,b = '-'+b, '-'+a if lo else '0'
+        lc,rc = rc,lc
+    if lo == hi:
+        return a+' Hz（1点）'
+    if not continuous:
+        return a+' ～ '+b+' Hz（1Hz刻み）'
+    return ('[' if lc else '(')+a+', '+b+(']' if rc else ')')+' Hz'
+
+
+def exact_family_coverage(rows, selected, continuous):
+    intervals = []
+    for _,name,lo,hi in rows:
+        if name not in selected:
+            continue
+        if continuous:
+            intervals.append((lo,hi,bool(lo) and name != SOUND_BANDS[2][1],name == SOUND_BANDS[1][1]))
+        else:
+            a,b = integer_band_bounds(name,lo,hi)
+            intervals.append((a,b,True,b is not None))
+    return exact_coverage_segments(intervals,continuous)
+
+
 def frequency_coverage(active, signs, continuous):
     lines = ['基本帯域・カタログ範囲の検査（高調波は別扱い）',
              '0Hz：'+('登録済み（1件）' if STATIC_BAND in active else '未登録（静的成分）')]
@@ -422,18 +493,21 @@ def frequency_coverage(active, signs, continuous):
     for title, rows in (('電磁波', BANDS[1:34]), ('音波', SOUND_BANDS)):
         for sign in (1, -1):
             selected = {name for _,name,_,_ in rows if name in active and sign in registered_signs(name, signs)}
-            runs = coverage_runs(rows, selected)
-            gaps = sum(not on for on,_,_ in runs)
-            lines.append(f'{title} {"正" if sign==1 else "負"}：{len(selected)}/{len(rows)}帯域｜欠落{gaps}区間')
-            for on, first, last in runs:
-                lines.append('  '+('登録 ' if on else '欠落 ')+coverage_label(rows,first,last,continuous,sign))
+            segments = exact_family_coverage(rows, selected, continuous)
+            gaps = sum(n==0 for n,_,_,_,_ in segments)
+            points = sum(n==0 and lo==hi for n,lo,hi,_,_ in segments)
+            overlaps = sum(n>1 for n,_,_,_,_ in segments)
+            lines.append(f'{title} {"正" if sign==1 else "負"}：{len(selected)}/{len(rows)}帯域｜欠落{gaps}区間（1点欠落{points}）｜重複{overlaps}区間')
+            for segment in segments:
+                n = segment[0]
+                lines.append('  '+('欠落 ' if n==0 else '登録 ' if n==1 else f'重複×{n} ')+exact_coverage_label(segment,continuous,sign))
     for sign in (1,-1):
         selected = [name for _,name,_,_ in other if name in active and sign in registered_signs(name,signs)]
         lines.append(f'その他の波（仮想・種類別）{"正" if sign==1 else "負"}：{len(selected)}/{len(other)}種')
         missing = [name for _,name,_,_ in other if name not in selected]
         if missing:
             lines.append('  未登録：'+'、'.join(missing))
-    lines.append('隣接区間は表示上統合。異なる波の種類・正負は混合しません。登録設定は変更しません。')
+    lines.append('境界は整数Hz値と開閉端点で厳密検査（浮動小数点不使用）。隣接区間は表示上統合。異なる波の種類・正負は混合しません。登録設定は変更しません。')
     return '\n'.join(lines)
 
 
@@ -703,8 +777,13 @@ class App(ttk.Frame):
         content = tk.Text(frame, wrap='char', yscrollcommand=scrollbar.set)
         content.pack(fill='both', expand=True)
         scrollbar.configure(command=content.yview)
-        content.insert('1.0', frequency_coverage(self.active, self.band_signs, self.continuous.get()))
-        content.configure(state='disabled')
+        def refresh_report():
+            content.configure(state='normal')
+            content.delete('1.0','end')
+            content.insert('1.0', frequency_coverage(self.active, self.band_signs, self.continuous.get()))
+            content.configure(state='disabled')
+        ttk.Button(dialog, text='再検査', command=refresh_report).pack(pady=4)
+        refresh_report()
 
     def copy_selected(self):
         selection = self.tree.selection()
