@@ -11,7 +11,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 237
+APP_VERSION = 238
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'
@@ -524,6 +524,12 @@ def frequency_coverage(active, signs, continuous):
     return '\n'.join(lines)
 
 
+def resonance_demo():
+    """Illustrative normalized Lorentzian response; no material or output model."""
+    return [(i/20, 1/(1+(2*2*i/20)**2), 1/(1+(2*5*i/20)**2),
+             1/(1+(2*10*i/20)**2)) for i in range(-10,11)]
+
+
 def moving_receiver_demo(kind, speed):
     """Standalone radial-motion lesson; no hardware or propagation settings."""
     if kind not in ('sound', 'light') or speed not in (-3, -2, -1, 0, 1, 2, 3):
@@ -589,6 +595,7 @@ class App(ttk.Frame):
         ttk.Label(root, text='非干渉モデル（強度加算・固定）／位相・時間波形は未計算', wraplength=290).pack(anchor='w')
         ttk.Button(root, text='周波数連続性・欠落チェック', command=self.show_coverage).pack(anchor='w', pady=2)
         ttk.Button(root, text='移動受信点・ドップラー（学習用）', command=self.show_moving_receiver).pack(anchor='w', pady=2)
+        ttk.Button(root, text='共鳴応答曲線（学習用）', command=self.show_resonance_demo).pack(anchor='w', pady=2)
         self.make_harmonic_controls(root)
 
         info = ttk.LabelFrame(root, text='現在の設定情報', padding=2)
@@ -626,7 +633,7 @@ class App(ttk.Frame):
         self.tree = ttk.Treeview(listing, columns=('number','band','hz','wave','state','resonance'),
                                  show='headings', selectmode='browse', height=4)
         for col, label, width in [('number','番号',55),('band','帯域',125),('hz','周波数（Hz）',155),
-                                  ('wave','波形',110),('state','状態',130),('resonance','共鳴応答',80)]:
+                                  ('wave','波形',110),('state','状態',130),('resonance','共鳴登録',100)]:
             self.tree.heading(col, text=label)
             self.tree.column(col, width=width, anchor='w', stretch=col=='hz')
         self.tree.tag_configure('pos', background='#e7f2ff')
@@ -740,7 +747,7 @@ class App(ttk.Frame):
         if resonance:
             columns += ('resonance',)
             targets = sum(len(self.signs(name)) for name in self.active if name != STATIC_BAND)
-            self.coordinator.resonance_summary.set(f'ON：登録済み全帯域（{targets:,} 帯域・符号）')
+            self.coordinator.resonance_summary.set(f'ON：登録対象 {targets:,} 帯域・符号（応答未計算）')
         else:
             self.coordinator.resonance_summary.set('OFF')
         self.tree.configure(displaycolumns=columns)
@@ -784,13 +791,35 @@ class App(ttk.Frame):
                     hz = integer_band_label(name, lo, hi, sign)
                 wave = SINE_WAVE
                 state = ('連続区間' if continuous else '1Hz刻み') + (' / ' + self.harmonic_description() if self.harmonics['enabled'] else '')
-                response = '100.00%' if resonance else '—'
+                response = '登録対象' if resonance else '—'
             self.tree.insert('', 'end', values=(i, name, hz, wave, state, response), tags=('pos',))
         self.interval_info.set(f'{"連続区間" if continuous else "整数Hz範囲"}：{count}件')
         for panel in getattr(self.coordinator, 'material_panels', ()):
             refresh = getattr(panel, '_refresh_propagation', None)
             if refresh:
                 refresh()
+
+    def show_resonance_demo(self):
+        dialog = tk.Toplevel(self)
+        dialog.title('共鳴応答曲線（学習用）')
+        dialog.geometry('620x390')
+        frame = ttk.Frame(dialog, padding=8)
+        frame.pack(fill='both', expand=True)
+        ttk.Label(frame,text='規格化ローレンツ型の模式曲線。横軸：無次元離調、縦軸：相対応答（中心=1）。',wraplength=580).pack(anchor='w')
+        canvas = tk.Canvas(frame,width=560,height=250,background='white',highlightthickness=0)
+        canvas.pack(pady=5)
+        canvas.create_line(45,215,545,215,fill='#64748b')
+        canvas.create_line(45,15,45,215,fill='#64748b')
+        for x,label in [(45,'−0.5'),(295,'0'),(545,'0.5')]:
+            canvas.create_text(x,230,text=label)
+        for y,label in [(15,'1'),(115,'0.5'),(215,'0')]:
+            canvas.create_text(25,y,text=label)
+        rows = resonance_demo()
+        for col,(q,color) in enumerate(((2,'#2563eb'),(5,'#059669'),(10,'#9333ea')),1):
+            points = [v for row in rows for v in (295+500*row[0],215-200*row[col])]
+            canvas.create_line(*points,fill=color,width=2)
+            canvas.create_text(110+155*(col-1),245,text=f'Q={q}',fill=color)
+        ttk.Label(frame,text='架空の応答を比較する独立教材です。物質固有周波数、G設定、共振倍率、発信・生体作用とは連動しません。',wraplength=580).pack(anchor='w')
 
     def show_moving_receiver(self):
         dialog = tk.Toplevel(self)
