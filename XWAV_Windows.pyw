@@ -11,7 +11,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 251
+APP_VERSION = 252
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'
@@ -1257,10 +1257,10 @@ def propagation_bins(settings, details, transmission, reflection, group=None, lo
 def material_search_key(value):
     import unicodedata
     value = unicodedata.normalize('NFKC', value).casefold()
-    return ''.join(chr(ord(ch)-96) if 'ァ' <= ch <= 'ヶ' else ch for ch in value)
+    return ''.join(chr(ord(ch)-96) if 'ァ' <= ch <= 'ヶ' else ch for ch in value).replace("うぃるす","ういるす")
 
 
-MATERIAL_GROUP_LABELS = ('G1 水分子', 'G2 水分子', 'G3 水分子', 'G4 金属・鉱物・土・建材', 'G5 プラスチック', 'G6 色材・着色剤', 'G7 食材', 'G8 植物', 'G9 人体・動物')
+MATERIAL_GROUP_LABELS = ('G1 水分子', 'G2 水分子', 'G3 水分子', 'G4 金属・鉱物・土・建材', 'G5 プラスチック', 'G6 色材・着色剤', 'G7 食材', 'G8 植物', 'G9 人体・動物', 'G10 有害生物・有害物質')
 
 
 class MaterialGroupPanel(ttk.Frame):
@@ -1273,7 +1273,7 @@ class MaterialGroupPanel(ttk.Frame):
 
     def persist(self):
         self.owner.material_group_states[self.index]=self.body_settings
-        self.owner.body_settings={'model':'g1_g9_life','material_groups':self.owner.material_group_states}
+        self.owner.body_settings={'model':'g1_g10_hazards','material_groups':self.owner.material_group_states}
         if len(self.owner.material_panels) == len(MATERIAL_GROUP_LABELS):
             self.owner.persist()
 
@@ -1286,7 +1286,9 @@ class MaterialGroupPanel(ttk.Frame):
         self.body_enabled=tk.BooleanVar(value=bool(old.get('enabled',True)))
         self.common_rates=normalize_material_rates(old.get('common_rates',{}))
         detail_path = self.owner.path.with_name('wave_details_food_g7.json' if self.index == 6 else 'wave_details_water_g%d.json' % (self.index+1))
-        if self.index >= 7:
+        if self.index == 9:
+            detail_path = self.owner.path.with_name('wave_details_hazards_g10.json')
+        elif self.index >= 7:
             detail_path = self.owner.path.with_name(f'wave_details_life_g{self.index+1}.json')
         self.wave_detail_path = detail_path
         raw_details = old.get('wave_details', {})
@@ -1820,7 +1822,7 @@ LEGACY_STATES = (
 def clean_legacy_data(path):
     # Validate migrated data without deleting prior sources.
     body = json.loads(path.read_text(encoding='utf-8'))['body_settings']
-    if body.get('model') != 'g1_g9_life' or len(body['material_groups']) != len(MATERIAL_GROUP_LABELS):
+    if body.get('model') != 'g1_g10_hazards' or len(body['material_groups']) != len(MATERIAL_GROUP_LABELS):
         raise ValueError('移行後の設定を確認できません')
     # Keep prior state and wave-detail files as recovery data.
 
@@ -1871,8 +1873,8 @@ class DualApp(tk.Tk):
         self.geometry(f'{width}x{max(500,self.winfo_screenheight()-100)}+{max(0, screen_width-width)}+0')
         self.minsize(min(800, screen_width), 500)
         self.groups=[]
-        self.path=DATA / 'em_material_g1_g9_life.json'
-        source=next((DATA / name for name in (self.path.name,'em_material_g1_g10_life.json','em_material_g1_g7_food.json','em_material_g1_g6_water.json','em_material_g1_g10_water.json','em_material_g5_g8.json','em_material_g5_g7.json',*LEGACY_STATES) if (DATA / name).exists()),None)
+        self.path=DATA / 'em_material_g1_g10_hazards.json'
+        source=next((DATA / name for name in (self.path.name,'em_material_g1_g9_life.json','em_material_g1_g10_life.json','em_material_g1_g7_food.json','em_material_g1_g6_water.json','em_material_g1_g10_water.json','em_material_g5_g8.json','em_material_g5_g7.json',*LEGACY_STATES) if (DATA / name).exists()),None)
         if source:
             try:
                 data=json.loads(source.read_text(encoding='utf-8'))
@@ -1884,8 +1886,8 @@ class DualApp(tk.Tk):
         else:
             data={'groups':[load_state()]}
         self.body_settings = dict(data.get('body_settings', {}))
-        if self.body_settings.get('model') not in ('g5_g7','g5_g8','g1_g10_water','g1_g6_water','g1_g7_food','g1_g10_life','g1_g9_life') and not self.body_settings.get('world_catalog_v2'): self.body_settings = {}
-        self.migrating_water_groups = self.body_settings.get('model') not in ('g1_g10_water','g1_g6_water','g1_g7_food','g1_g10_life','g1_g9_life')
+        if self.body_settings.get('model') not in ('g5_g7','g5_g8','g1_g10_water','g1_g6_water','g1_g7_food','g1_g10_life','g1_g9_life','g1_g10_hazards') and not self.body_settings.get('world_catalog_v2'): self.body_settings = {}
+        self.migrating_water_groups = self.body_settings.get('model') not in ('g1_g10_water','g1_g6_water','g1_g7_food','g1_g10_life','g1_g9_life','g1_g10_hazards')
         self.band_memos = dict(data.get('band_memos', {}))
         states=data['groups']
         states=states[:1] or [{'version':1,'active':[],'band_signs':{}}]
@@ -2264,13 +2266,58 @@ class DualApp(tk.Tk):
             "軟体動物・海の無脊椎動物": ["マダコ","ミズダコ","アオリイカ","スルメイカ","コウイカ","ダイオウイカ","ウミウシ","アメフラシ","タニシ","カワニナ","マガキ","アコヤガイ","ミズクラゲ","エチゼンクラゲ","アカクラゲ","カツオノエボシ","ヒドラ","ミドリイシ","オニヒトデ","クモヒトデ","バフンウニ","ムラサキウニ","マナマコ","ゴカイ","ケヤリムシ"],
             "身近な昆虫": ["ナナホシテントウ","ナミテントウ","ノコギリクワガタ","オオクワガタ","コクワガタ","ミヤマクワガタ","カナブン","コガネムシ","カミキリムシ","ゴマダラカミキリ","ゲンジボタル","ヘイケボタル","キアゲハ","クロアゲハ","ナミアゲハ","アオスジアゲハ","ヤマトシジミ（蝶）","ツマグロヒョウモン","ヤマトシロアリ","クロオオアリ","クロヤマアリ","ニホンミツバチ","セイヨウミツバチ","アシナガバチ","オオスズメバチ","アブラムシ","カメムシ","チャバネゴキブリ","クロゴキブリ","イエバエ","ショウジョウバエ","ヒトスジシマカ","アカイエカ","オオカマキリ","エンマコオロギ","ニイニイゼミ","ハグロトンボ"],
         }
-        catalogs=[water, water, water, metals_and_materials, plastics, colorants, food, plants, {**human, **{"動物｜"+k:v for k,v in animals.items()}}]
+        food.update({
+            "食品加工酵素・糖質分解": ["α-アミラーゼ","β-アミラーゼ","グルコアミラーゼ","プルラナーゼ","イソアミラーゼ","マルトジェニックアミラーゼ","インベルターゼ（転化酵素）","ラクターゼ（β-ガラクトシダーゼ）","α-ガラクトシダーゼ","グルコースイソメラーゼ","デキストラナーゼ","イヌリナーゼ"],
+            "食品加工酵素・植物繊維分解": ["セルラーゼ","ヘミセルラーゼ","キシラナーゼ","マンナナーゼ","ペクチナーゼ","ペクチンリアーゼ","ポリガラクツロナーゼ","ペクチンメチルエステラーゼ","β-グルカナーゼ","アラビナーゼ"],
+            "食品加工酵素・たんぱく質と脂質": ["プロテアーゼ（たんぱく質分解酵素）","ペプチダーゼ","キモシン（凝乳酵素）","レンネット（凝乳酵素製剤）","トランスグルタミナーゼ","リパーゼ","ホスホリパーゼA2","エステラーゼ","麹菌由来酸性プロテアーゼ","麹菌由来中性プロテアーゼ"],
+            "発酵・製パン用酵素": ["麹由来アミラーゼ","酵母由来インベルターゼ","チマーゼ（酵母の酵素群）","グルコースオキシダーゼ","カタラーゼ","アスコルビン酸オキシダーゼ","フィターゼ","タンナーゼ","グルタミナーゼ"],
+        })
+        plants.update({
+            "植物酵素・光合成と呼吸": ["RuBisCO（ルビスコ）","ルビスコアクチベース","ホスホエノールピルビン酸カルボキシラーゼ","NADPリンゴ酸酵素","ホスホリブロキナーゼ","フェレドキシンNADP還元酵素","葉緑体ATP合成酵素","グリコール酸オキシダーゼ","光呼吸型グリシン脱炭酸酵素複合体"],
+            "植物酵素・果実と香味": ["パパイン（パパイヤ）","ブロメライン（パイナップル）","アクチニジン（キウイ）","フィシン（イチジク）","ジンギバイン（ショウガ）","アリイナーゼ（ニンニク）","ミロシナーゼ（ワサビ・大根）","ポリフェノールオキシダーゼ（褐変酵素）","リポキシゲナーゼ","ヒドロペルオキシドリアーゼ","ペクチンメチルエステラーゼ","植物ポリガラクツロナーゼ"],
+            "植物酵素・成長と代謝": ["セルロース合成酵素","デンプン合成酵素","デンプン枝作り酵素","スクロース合成酵素","スクロースリン酸合成酵素","硝酸還元酵素","亜硝酸還元酵素","フェニルアラニンアンモニアリアーゼ","カルコン合成酵素","アントシアニジン合成酵素","ACC合成酵素","ACC酸化酵素","クロロフィラーゼ","アスコルビン酸ペルオキシダーゼ","西洋ワサビペルオキシダーゼ"],
+        })
+        human.update({
+            "消化・粘膜関連酵素": ["アミラーゼ（デンプン分解酵素）","ペプシン","リパーゼ（脂肪分解酵素）","ペプチダーゼ","膵エラスターゼ","リゾチーム","ラクトペルオキシダーゼ","唾液ペルオキシダーゼ","アミノペプチダーゼA","ジペプチダーゼ","ヌクレアーゼ","リボヌクレアーゼA","デオキシリボヌクレアーゼⅠ"],
+            "骨・筋肉・結合組織の酵素": ["骨型アルカリホスファターゼ","酒石酸抵抗性酸性ホスファターゼ","クレアチンキナーゼMM","クレアチンキナーゼMB","クレアチンキナーゼBB","ミオシンATPアーゼ","筋小胞体カルシウムATPアーゼ","リシルオキシダーゼ","プロリルヒドロキシラーゼ","ヒアルロン酸合成酵素","ヒアルロニダーゼ"],
+            "血液凝固・線溶酵素": ["活性化凝固第VII因子","活性化凝固第IX因子","活性化凝固第X因子","活性化凝固第XI因子","活性化凝固第XII因子","活性化凝固第XIII因子","組織型プラスミノーゲン活性化因子","活性化プロテインC","カリクレイン"],
+            "核酸・細胞内代謝酵素": ["DNAポリメラーゼβ","DNAポリメラーゼγ","RNAポリメラーゼⅠ","RNAポリメラーゼⅡ","RNAポリメラーゼⅢ","DNAリガーゼⅠ","DNAヘリカーゼ","トポイソメラーゼⅠ","トポイソメラーゼⅡ","ヒストンアセチル化酵素","ヒストン脱アセチル化酵素","ポリADPリボースポリメラーゼ"],
+            "動物由来酵素・分泌物中の酵素": ["ウシ由来キモシン","ブタ由来ペプシン","ブタ膵トリプシン","ウシ膵リボヌクレアーゼ","卵白リゾチーム","ミツバチ由来グルコースオキシダーゼ","ミツバチ由来インベルターゼ","ホタルルシフェラーゼ","ウミホタルルシフェラーゼ"],
+        })
+        hazards={
+            "吸血生物・蚊": ["ヒトスジシマカ","アカイエカ","チカイエカ","コガタアカイエカ","ネッタイシマカ","シナハマダラカ","オオクロヤブカ","キンイロヤブカ","トウゴウヤブカ"],
+            "吸血生物・ハエ類など": ["ブユ（ブヨ・ブト）","アブ","ウシアブ","イヨシロオビアブ","メクラアブ","サシバエ","ヌカカ","サシチョウバエ","ツェツェバエ"],
+            "吸血生物・トコジラミ・ノミ・シラミ": ["トコジラミ（南京虫）","ネッタイトコジラミ","サシガメ類（吸血性）","ネコノミ","イヌノミ","ヒトノミ","ケオプスネズミノミ","アタマジラミ","コロモジラミ","ケジラミ"],
+            "吸血生物・ダニ類": ["マダニ","フタトゲチマダニ","キチマダニ","ヤマトマダニ","シュルツェマダニ","タカサゴキララマダニ","クリイロコイタマダニ","イエダニ","ワクモ","トリサシダニ","ヒメダニ"],
+            "吸血生物・ヒルなど": ["ヤマビル","チスイビル","チスイコウモリ"],
+            "衛生害虫・屋内害虫": ["クロゴキブリ","チャバネゴキブリ","ワモンゴキブリ","ヤマトゴキブリ","イエバエ","ニクバエ","クロバエ","チョウバエ","ノミバエ","ショウジョウバエ","チャタテムシ","シミ（紙魚）","カツオブシムシ","ヒメマルカツオブシムシ","イガ","コイガ","シロアリ","ヤマトシロアリ","イエシロアリ","キクイムシ"],
+            "貯蔵食品の害虫": ["コクゾウムシ","ココクゾウムシ","ノシメマダラメイガ","スジコナマダラメイガ","コクヌストモドキ","シバンムシ","タバコシバンムシ","ジンサンシバンムシ","ケナガコナダニ"],
+            "刺咬・皮膚炎に関わる生物": ["オオスズメバチ","キイロスズメバチ","アシナガバチ","ヒアリ","ムカデ","トビズムカデ","セアカゴケグモ","チャドクガ","イラガ","アオバアリガタハネカクシ","ツメダニ","ツツガムシ","ヒゼンダニ"],
+            "アレルギー関連・ダニと花粉": ["ヤケヒョウヒダニ","コナヒョウヒダニ","ダニの死骸","ダニのふん","ハウスダスト","スギ花粉","ヒノキ花粉","シラカバ花粉","ブタクサ花粉","ヨモギ花粉","イネ科花粉"],
+            "寄生虫": ["アニサキス","回虫","蟯虫","鞭虫","イヌ回虫","ネコ回虫","広節裂頭条虫","日本海裂頭条虫","エキノコックス","肝吸虫","肺吸虫","トキソプラズマ","ジアルジア","クリプトスポリジウム"],
+            "虫歯菌・う蝕に関わる細菌": ["ミュータンス菌（Streptococcus mutans）","ソブリヌス菌（Streptococcus sobrinus）","スカルドビア・ウィグシアエ","ビフィドバクテリウム・デンティウム","アクチノマイセス属（根面う蝕関連）","乳酸桿菌群（う蝕進行関連）"],
+            "歯周病関連菌・口腔付着物": ["ポルフィロモナス・ジンジバリス（歯周病菌）","タンネレラ・フォーサイシア","トレポネーマ・デンティコーラ","フソバクテリウム・ヌクレアタム","プレボテラ・インターメディア","歯垢（プラーク）","歯石","舌苔"],
+            "ウイルス・呼吸器": ["インフルエンザウイルスA型","インフルエンザウイルスB型","インフルエンザウイルスC型","新型コロナウイルス（SARS-CoV-2）","季節性ヒトコロナウイルス","ライノウイルス","RSウイルス","ヒトメタニューモウイルス","パラインフルエンザウイルス","アデノウイルス"],
+            "ウイルス・消化器と肝炎": ["ノロウイルス","ロタウイルス","サポウイルス","アストロウイルス","腸管アデノウイルス","A型肝炎ウイルス","B型肝炎ウイルス","C型肝炎ウイルス","E型肝炎ウイルス"],
+            "ウイルス・皮膚や粘膜など": ["単純ヘルペスウイルス1型","単純ヘルペスウイルス2型","水痘帯状疱疹ウイルス","ヒトパピローマウイルス（HPV）","伝染性軟属腫ウイルス","麻疹ウイルス","風疹ウイルス","ムンプスウイルス","ヒトパルボウイルスB19","コクサッキーウイルス","エンテロウイルス71"],
+            "食品衛生・細菌": ["黄色ブドウ球菌","サルモネラ属菌","カンピロバクター","病原大腸菌","腸管出血性大腸菌（O157など）","腸炎ビブリオ","セレウス菌","ウェルシュ菌","リステリア・モノサイトゲネス"],
+            "生活環境・感染症関連細菌": ["レジオネラ属菌","緑膿菌","肺炎球菌","インフルエンザ菌","A群溶血性レンサ球菌","百日咳菌","肺炎マイコプラズマ","ヘリコバクター・ピロリ（ピロリ菌）"],
+            "真菌・カビ関連": ["クロカビ（クラドスポリウム属）","アオカビ（ペニシリウム属）","コウジカビ（アスペルギルス属）","ススカビ（アルテルナリア属）","ケカビ","クモノスカビ","白癬菌（水虫菌）","カンジダ・アルビカンス","マラセチア属","カビ胞子"],
+            "有害物質・室内空気と揮発性有機化合物": ["ホルムアルデヒド","アセトアルデヒド","トルエン","キシレン","エチルベンゼン","スチレン","ベンゼン","パラジクロロベンゼン","テトラデカン","ナフタレン","メタノール","トリクロロエチレン","テトラクロロエチレン","ジクロロメタン","クロロホルム"],
+            "有害物質・大気汚染と粉じん": ["一酸化炭素","二酸化窒素","二酸化硫黄","オゾン","アンモニア","硫化水素","微小粒子状物質（PM2.5）","浮遊粒子状物質（SPM）","黄砂","ばいじん","ディーゼル排気粒子","たばこの煙","石綿（アスベスト）","結晶質シリカ粉じん","木材粉じん","溶接ヒューム"],
+            "有害物質・金属とその化合物": ["鉛化合物","カドミウム化合物","水銀蒸気","メチル水銀","無機ヒ素化合物","六価クロム化合物","ニッケル化合物","ベリリウム化合物","マンガン粉じん"],
+            "有害物質・環境残留物": ["ポリ塩化ビフェニル（PCB）","ダイオキシン類","ポリ塩化ジベンゾフラン","多環芳香族炭化水素（PAH）","ベンゾ[a]ピレン","有機フッ素化合物（PFASの一部）","PFOS","PFOA","PFHxS","フタル酸ジエチルヘキシル（DEHP）","フタル酸ジブチル（DBP）","ビスフェノールA（BPA）","ノニルフェノール","有機スズ化合物"],
+            "有害物質・食品中の懸念物質": ["アクリルアミド","フラン","クロロプロパノール類","グリシドール脂肪酸エステル","ヒスタミン（食品中の過剰蓄積）","ソラニン","チャコニン","カビ毒（マイコトキシン）","パツリン","デオキシニバレノール","オクラトキシンA"],
+        }
+        catalogs=[water, water, water, metals_and_materials, plastics, colorants, food, plants, {**human, **{"動物｜"+k:v for k,v in animals.items()}}, hazards]
         prior=old.get('material_groups',[])
         if old.get('model') in ('g1_g10_water','g1_g6_water'):
             prior=prior[:6]
         elif old.get("model") == "g1_g7_food":
             prior=prior[:7]
-        if old.get('model') not in ('g1_g10_water','g1_g6_water','g1_g7_food','g1_g10_life','g1_g9_life'):
+        elif old.get('model') in ('g1_g10_life','g1_g9_life'):
+            prior=prior[:9]
+        if old.get('model') not in ('g1_g10_water','g1_g6_water','g1_g7_food','g1_g10_life','g1_g9_life','g1_g10_hazards'):
             if old.get('model') not in ('g5_g7','g5_g8'):
                 prior=prior[4:8]
             # Only old G5 describes water; retain its settings at G5.
@@ -2291,7 +2338,7 @@ class DualApp(tk.Tk):
                               common_rates=rates,merge_aliases=aliases,
                               wave_details=prev.get('wave_details',{})))
         self.material_group_states=saved
-        self.body_settings={'model':'g1_g9_life','material_groups':saved}
+        self.body_settings={'model':'g1_g10_hazards','material_groups':saved}
         self.material_panels=[]
         panes = ttk.Panedwindow(parent, orient='vertical')
         panes.pack(fill='both', expand=True)
@@ -2603,7 +2650,7 @@ class DualApp(tk.Tk):
         g.refresh()
 
     def persist(self):
-        if len(self.groups)!=1 or self.body_settings.get("model")!="g1_g9_life": return
+        if len(self.groups)!=1 or self.body_settings.get("model")!="g1_g10_hazards": return
         self.refresh_linked_rates()
         DATA.mkdir(parents=True,exist_ok=True)
         tmp=self.path.with_suffix('.tmp')
@@ -3046,7 +3093,7 @@ class CloudDualApp(DualApp):
                 try:
                     if v is not None: self.cloud_apply(v)
                     incoming = json.loads(v['frequency']) if v is not None else {}
-                    legacy = v is not None and (incoming.get('material_layout') != 'g1-g10-water' or incoming.get('food_group') != 7 or incoming.get('life_groups') is not True or
+                    legacy = v is not None and (incoming.get('material_layout') != 'g1-g10-water' or incoming.get('food_group') != 7 or incoming.get('life_groups') is not True or incoming.get('hazard_group') != 10 or
                         len(incoming.get('additional_groups',{}).get('rates',[])) > len(self.material_panels))
                     self.cloud_baseline = None if legacy else self.cloud_snapshot()
                     self.cloud_ready = v is not None
@@ -3087,6 +3134,7 @@ class CloudDualApp(DualApp):
         f['material_layout'] = 'g1-g10-water'
         f['food_group'] = 7
         f['life_groups'] = True
+        f['hazard_group'] = 10
         f['wave_details'] = [
             p.cloud_wave_row(p.wave_details) if getattr(p, 'wave_saved', False) else None
             for p in self.material_panels
@@ -3118,7 +3166,7 @@ class CloudDualApp(DualApp):
         ):
             raise ValueError('追加グループの同期設定が不正です')
         # Old ten-group snapshots used G7 for water.
-        limit = len(self.material_panels) if f.get("life_groups") is True else (7 if f.get("food_group") == 7 else 6)
+        limit = 10 if f.get("hazard_group") == 10 else 9 if f.get("life_groups") is True else 7 if f.get("food_group") == 7 else 6
         rates = (rates[4:] if len(rates)>4 else extra.get('rates', []))[:limit]
         checked=[]
         for row in rates:
