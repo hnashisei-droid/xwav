@@ -57,7 +57,7 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
 .pc-update{display:grid;justify-items:end;gap:2px}
 #remoteStatus{max-width:14em;text-align:right;overflow-wrap:anywhere}
 
-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="237">v237</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
+</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="238">v238</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期とPC版更新">
   <div id="cloudPanel">
     <h2>クラウド同期 <span id="syncStatus" role="status">未接続</span></h2>
@@ -723,6 +723,9 @@ function registrationCount(state){
 const oldUltrasound=["音波：超音波（20kHz超〜1MHz未満）","音波：高周波超音波（1MHz〜1GHz未満）","音波：極超音波（1GHz〜1THz未満）","音波：テラヘルツ音響波（1〜10THz）","音波：高周波フォノン（THz帯・仮想）","音波：極超音波（1GHz以上）"];
 const bandMode=(plus,minus)=>plus&&minus?'両方':plus?'正のみ':'負のみ';
 const sineWave=['正弦波'];
+function resonanceDemo(){
+  return Array.from({length:21},(_,i)=>{const x=(i-10)/20;return [x,...[2,5,10].map(q=>1/(1+(2*q*x)**2))];});
+}
 function movingReceiverDemo(kind,speed){
   if(!['sound','light'].includes(kind)||!Number.isInteger(speed)||Math.abs(speed)>3)throw Error('invalid demo setting');
   const [f,c]=kind==='sound'?[1000,343]:[5e14,299792458],beta=speed/c;
@@ -797,6 +800,22 @@ function saveFreq(){
     report.textContent='時間(s) / 距離(m) / 受信周波数(Hz) / 相対強度(初期=1)\n'+movingReceiverDemo(kind.value,Number(speed.value)).map(([t,r,f,g])=>[t.toFixed(1),r.toFixed(1),f.toPrecision(12),g.toFixed(6)].join(' / ')).join('\n');
   }
   kind.onchange=renderMoving;speed.onchange=renderMoving;renderMoving();p.append(moving);
+  const resonanceLesson=el('details');
+  resonanceLesson.append(el('summary','共鳴応答曲線（学習用）'),el('p','規格化ローレンツ型の模式曲線。横軸：無次元離調、縦軸：相対応答（中心=1）。'));
+  const plot=el('canvas');plot.width=560;plot.height=260;plot.style.maxWidth='100%';plot.style.height='auto';resonanceLesson.append(plot);
+  const ctx=plot.getContext('2d');
+  if(ctx){
+    ctx.fillStyle='white';ctx.fillRect(0,0,560,260);
+    ctx.strokeStyle='#64748b';ctx.beginPath();ctx.moveTo(45,15);ctx.lineTo(45,215);ctx.lineTo(545,215);ctx.stroke();
+    ctx.font='12px sans-serif';ctx.fillStyle='#334155';ctx.textAlign='center';
+    for(const [x,label] of [[45,'−0.5'],[295,'0'],[545,'0.5']])ctx.fillText(label,x,232);
+    for(const [y,label] of [[15,'1'],[115,'0.5'],[215,'0']])ctx.fillText(label,25,y+4);
+    const rows=resonanceDemo();
+    [[2,'#2563eb'],[5,'#059669'],[10,'#9333ea']].forEach(([q,color],i)=>{
+      ctx.strokeStyle=color;ctx.lineWidth=2;ctx.beginPath();rows.forEach((row,j)=>{const x=295+500*row[0],y=215-200*row[i+1];if(j)ctx.lineTo(x,y);else ctx.moveTo(x,y);});ctx.stroke();ctx.fillStyle=color;ctx.fillText('Q='+q,110+155*i,250);
+    });
+  }
+  resonanceLesson.append(el('small','架空の応答を比較する独立教材です。物質固有周波数、G設定、共振倍率、発信・生体作用とは連動しません。'));p.append(resonanceLesson);
   p.append(el('h2','高調波（仮想）'));
   const harmonic=el('label'),enabled=el('input');
   enabled.type='checkbox';enabled.checked=fstate.harmonics.enabled;
@@ -890,7 +909,7 @@ function updateResonance(){
   }
   const count=fstate.bands.reduce((sum,name)=>
     sum+(name===staticBand?0:fstate.band_signs[name]==='両方'?2:1),0);
-  $('resonanceSummary').textContent='ON：登録済み全帯域（'+count+' 帯域・符号）';
+  $('resonanceSummary').textContent='ON：登録対象 '+count+' 帯域・符号（応答未計算）';
 }
 $('resonanceEnabled').checked=fstate.resonance.enabled;
 $('resonanceEnabled').onchange=()=>{
