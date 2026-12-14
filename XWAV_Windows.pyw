@@ -11,7 +11,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 247
+APP_VERSION = 248
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'
@@ -967,7 +967,40 @@ def strip_diffraction(width, wavelength, angle):
 
 
 MAX_PROPAGATION_BOUNCES = 1_000_000_000_000
-BOUNCE_PRESETS = (*range(1, 257), 300, 500, 512, 1000, 1024, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1_000_000, 2_000_000, 5_000_000, 10_000_000, 50_000_000, 100_000_000, 500_000_000, 1_000_000_000, 10_000_000_000, 100_000_000_000, MAX_PROPAGATION_BOUNCES, '∞')
+BOUNCE_PRESETS = (*(10**n for n in range(13)), '∞')
+
+
+def step_count(var, choices, direction):
+    current = float('inf') if var.get() == '∞' else int(var.get())
+    for item in (choices if direction > 0 else reversed(choices)):
+        value = float('inf') if item == '∞' else item
+        if (direction > 0 and value > current) or (direction < 0 and value < current):
+            var.set(str(item))
+            return
+
+
+def step_wave_value(var, key, default, direction, bounds=None):
+    positive = key in ('obstacle_width', 'diffraction_wavelength')
+    step = Decimal(default) if positive else Decimal(1)
+    try:
+        old = Decimal(var.get())
+        if not old.is_finite():
+            raise InvalidOperation
+        value = old + direction * step
+    except (InvalidOperation, ValueError):
+        value = Decimal(default)
+    if positive and value <= 0:
+        return
+    low, high = bounds or {'refraction': (-180, 180), 'diffraction_angle': (0, 90)}.get(key, (0, None if positive or key == 'resonance' else 100))
+    value = max(low, value)
+    var.set(str(value if high is None else min(high, value)))
+
+
+def add_adjust_buttons(parent, adjust):
+    for direction, caption in ((-1, '−'), (1, '＋')):
+        ttk.Button(parent, text=caption, width=2, command=lambda d=direction: adjust(d)).pack(side='left', padx=1)
+
+
 PROPAGATION_FLAGS = (
     ('enabled', '空間伝搬モード'),
     ('omni', '全方向伝搬'),
@@ -987,8 +1020,9 @@ def normalize_propagation(raw):
     raw = raw if isinstance(raw, dict) else {}
     result = {name: raw.get(name, name == 'omni') is True for name, _ in PROPAGATION_FLAGS}
     for key, maximum in (('layers', 8), ('bounces', MAX_PROPAGATION_BOUNCES)):
-        value = raw.get(key, 2)
-        result[key] = '∞' if value == '∞' else value if type(value) is int and 1 <= value <= maximum else 2
+        default = 10 if key == "bounces" else 2
+        value = raw.get(key, default)
+        result[key] = '∞' if value == '∞' else value if type(value) is int and 1 <= value <= maximum else default
     return result
 
 
@@ -1371,21 +1405,23 @@ class MaterialGroupPanel(ttk.Frame):
         form.columnconfigure(1, weight=1)
         fields, entries, labels = {}, {}, {}
         definitions = [(k, label, default) for k, label, default, _, _ in self.WAVE_DETAILS]
-        for i, (key, label, _) in enumerate(definitions + list(self.DIFFRACTION_FIELDS)):
+        for i, (key, label, initial) in enumerate(definitions + list(self.DIFFRACTION_FIELDS)):
             row = i if i < len(definitions) else i + 2
             labels[key] = ttk.Label(form, text=label)
             labels[key].grid(row=row, column=0, sticky='w', padx=2, pady=1)
             fields[key] = tk.StringVar(value=self.wave_details[key])
+            entries[key] = ttk.Frame(form)
+            add_adjust_buttons(entries[key], lambda d, k=key, default=initial:
+                               step_wave_value(fields[k], k, default, d))
             if key == 'resonance':
-                entries[key] = ttk.Combobox(form, textvariable=fields[key], values=('1', '∞'), width=7)
-            else:
-                entries[key] = ttk.Entry(form, textvariable=fields[key], width=7)
+                ttk.Button(entries[key], text='∞', width=2, command=lambda: fields['resonance'].set('∞')).pack(side='left')
+            ttk.Entry(entries[key], textvariable=fields[key], width=7).pack(side='left',fill='x',expand=True)
             entries[key].grid(row=row, column=1, sticky='ew', padx=2, pady=1)
         mode = tk.StringVar(value=self.wave_details['diffraction_mode'])
-        ttk.Label(form, text='回折方式').grid(row=6, column=0, columnspan=2, sticky='w', padx=2)
-        ttk.Combobox(form, textvariable=mode, values=DIFFRACTION_MODES, state='readonly', width=10).grid(row=7, column=0, columnspan=2, sticky='ew', padx=2, pady=1)
+        ttk.Label(form, text='回折方式').grid(row=6, column=0, sticky='w', padx=2)
+        ttk.Combobox(form, textvariable=mode, values=DIFFRACTION_MODES, state='readonly', width=14).grid(row=6, column=1, sticky='ew', padx=2, pady=1)
         result = tk.StringVar()
-        ttk.Label(form, textvariable=result, wraplength=150, justify='left').grid(row=11, columnspan=2, sticky='w', padx=2, pady=5)
+        ttk.Label(form, textvariable=result, wraplength=250, justify='left').grid(row=11, columnspan=2, sticky='w', padx=2, pady=5)
 
         def preview(*_):
             choice = mode.get()
@@ -1531,24 +1567,47 @@ class MaterialGroupPanel(ttk.Frame):
 
     def build_propagation_controls(self, parent):
         controls = ttk.Frame(parent)
-        controls.pack(fill='x')
+        controls.grid(row=0, column=0, sticky='nw', padx=2)
+        detail = ttk.Frame(parent)
+        detail.grid(row=0, column=1, sticky='new', padx=4)
+        parent.columnconfigure(1, weight=1)
+        plot = ttk.Frame(parent)
+        plot.grid(row=0, column=2, sticky='n')
+        # Wrap columns when the window is narrow or the display scale is high.
+        layout = 3
+        def fit_columns(event):
+            nonlocal layout
+            pair = controls.winfo_reqwidth() + detail.winfo_reqwidth() + 12
+            columns = 1 if event.width < pair else 2 if event.width < pair + plot.winfo_reqwidth() else 3
+            if columns == layout:
+                return
+            layout = columns
+            detail.grid_configure(row=int(columns == 1), column=int(columns > 1))
+            plot.grid_configure(row=3-columns, column=2 if columns == 3 else 0,
+                                columnspan=2 if columns == 2 else 1)
+        parent.bind('<Configure>', fit_columns, add='+')
         settings = self.wave_details['propagation']
         flags = {key: tk.BooleanVar(value=settings[key]) for key, _ in PROPAGATION_FLAGS}
         for i, (key, label) in enumerate(PROPAGATION_FLAGS):
-            ttk.Checkbutton(controls, text='空間伝搬を有効' if key == 'enabled' else label, variable=flags[key]).grid(row=i, column=0, columnspan=2, sticky='w')
+            row, col = divmod(i+1, 2)
+            ttk.Checkbutton(controls, text='空間伝搬を有効' if key == 'enabled' else label,
+                            variable=flags[key]).grid(row=row, column=col if i else 0, columnspan=1 if i else 2, sticky='w')
         counts = {}
-        for row, (key, label, maximum) in enumerate((('layers','層数',8),('bounces','最大反射回数',MAX_PROPAGATION_BOUNCES)), len(PROPAGATION_FLAGS)):
-            ttk.Label(controls, text=label).grid(row=row, column=0, sticky='w')
+        start = len(PROPAGATION_FLAGS)//2 + 1
+        for row, (key, label, values) in enumerate((('layers','層数',(*range(1,9), '∞')),('bounces','最大反射回数',BOUNCE_PRESETS)), start):
+            line = ttk.Frame(controls)
+            line.grid(row=row,column=0,columnspan=2,sticky='ew',pady=2)
+            ttk.Label(line, text=label, width=13).pack(side='left')
             counts[key] = tk.StringVar(value=str(settings[key]))
-            values = BOUNCE_PRESETS if key == 'bounces' else (*range(1, maximum+1), '∞')
-            ttk.Combobox(controls, textvariable=counts[key], values=values,
-                         state='readonly', width=14 if key == 'bounces' else 4).grid(row=row, column=1, sticky='w')
-        ttk.Label(controls, text='全帯域・全距離（指定なし）', wraplength=146).grid(row=len(PROPAGATION_FLAGS)+2,column=0,columnspan=2,sticky='w')
-        self.build_wave_details(parent)
-        canvas = tk.Canvas(parent, width=122, height=106, background='#f3f6f9', highlightthickness=0)
+            add_adjust_buttons(line, lambda d, k=key, choices=values: step_count(counts[k], choices, d))
+            ttk.Combobox(line, textvariable=counts[key], values=values,
+                         state='readonly', width=14).pack(side='left')
+        ttk.Label(controls, text='全帯域・全距離（指定なし）').grid(row=start+2,column=0,columnspan=2,sticky='w')
+        self.build_wave_details(detail)
+        canvas = tk.Canvas(plot, width=122, height=106, background='#f3f6f9', highlightthickness=0)
         canvas.pack(pady=(3, 0))
         summary = tk.StringVar()
-        ttk.Label(parent, textvariable=summary, wraplength=146).pack(fill='x', pady=2)
+        ttk.Label(plot, textvariable=summary, wraplength=146).pack(fill='x', pady=2)
         pending = None
         updating = False
         def render():
@@ -2209,7 +2268,7 @@ class DualApp(tk.Tk):
         panes.pack(fill='both', expand=True)
         settings = ttk.LabelFrame(panes, text='空間伝搬・波の詳細設定', padding=3)
         panes.add(settings, weight=3)
-        view = tk.Canvas(settings, height=285, highlightthickness=0, background=self.cget('background'))
+        view = tk.Canvas(settings, height=335, highlightthickness=0, background=self.cget('background'))
         scrollbar = ttk.Scrollbar(settings, orient='vertical', command=view.yview)
         scrollbar.pack(side='right', fill='y')
         view.pack(side='left', fill='both', expand=True)
@@ -2270,10 +2329,13 @@ class DualApp(tk.Tk):
         entries={}
         message=tk.StringVar()
         for i,(key,label,default,lo,hi) in enumerate(SKY_FIELDS):
-            row,col=divmod(i,3)
+            row,col=divmod(i,2)
             ttk.Label(form,text=label).grid(row=row,column=2*col,sticky='w',pady=2)
             entries[key]=tk.StringVar()
-            ttk.Entry(form,width=7,textvariable=entries[key]).grid(row=row,column=2*col+1,padx=5)
+            editor=ttk.Frame(form)
+            editor.grid(row=row,column=2*col+1,padx=3)
+            add_adjust_buttons(editor, lambda d,k=key,v=default,bounds=(lo,hi): step_wave_value(entries[k],k,v,d,bounds))
+            ttk.Entry(editor,width=7,textvariable=entries[key]).pack(side='left')
         canvas=tk.Canvas(parent,height=95,bg='#eff6fc',highlightthickness=0)
         canvas.pack(fill='x')
         summary=tk.StringVar()

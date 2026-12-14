@@ -60,8 +60,12 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
 #sky{overflow:auto;flex:1}
 #sky h2{margin-bottom:5px}
 #skyForm{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:8px;margin:12px 0}
-#skyForm label{font-size:12px}
-#skyForm input{width:100%;display:block;margin-top:4px;font-size:16px}
+#skyForm section{font-size:12px;min-width:0}
+#skyForm section div{margin-top:4px}
+#skyForm .adjust{display:flex;gap:2px}
+#skyForm .adjust button{width:32px}
+#skyForm input::-webkit-inner-spin-button,#skyForm input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+#skyForm input{width:100%;display:block;min-width:0;appearance:textfield;font-size:16px}
 #skyForm div{align-self:end;display:flex;gap:4px}
 #skyForm button{min-height:36px}
 #skyForm button[type=submit]{background:#075d66;color:white}
@@ -72,7 +76,62 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
 #sky tr:last-child td{background:#e4f5f3;font-weight:600}
 #sky small{display:block;margin-top:8px}
 @media(max-width:720px){#sky{flex:none}.view-tabs button{padding:4px 1px;font-size:12px}}
-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="247">v247</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
+/* Keep related controls together at each viewport width. */
+#propagationTop{max-height:none;overflow:visible}
+#propagationGrid .propagation-settings{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:8px;align-items:start}
+#propagationGrid .rates{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin:0}
+#propagationGrid .rates label{min-height:26px;line-height:1.15}
+#propagationGrid .wave-details{margin:0;min-width:0}
+#propagationGrid .wave-details .mode-field{grid-column:1/-1;grid-template-columns:auto 1fr}
+#propagationGrid .adjust{display:flex;gap:2px;flex:none}
+#propagationGrid .adjust button,#propagationGrid .infinity{padding:0;min-width:30px;min-height:30px;font-size:16px;color:#22354c}
+#propagationGrid .adjust button:active{background:#c6d9ed}
+.wave-field:not([hidden]),.count-field{display:flex;align-items:center;gap:3px;min-width:0;font-size:12px}
+.wave-field:not([hidden]){flex-wrap:wrap}
+.wave-field>span:first-child{width:100%}
+.count-field{grid-column:1/-1}
+.count-field>span:first-child{width:7em}
+.count-field select{flex:1;min-width:0;min-height:30px}
+#propagationGrid .wave-field input{appearance:textfield;-moz-appearance:textfield;flex:1 1 0;min-width:0;padding:4px}
+.wave-field input::-webkit-inner-spin-button,.wave-field input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+#propagationGrid .wave-details output,.propagation-plot output{font-size:12px;line-height:1.35;overflow-wrap:anywhere;margin:4px 0}
+#propagationGrid .wave-details small{margin-left:6px}
+.propagation-plot{grid-column:1/-1;font-size:13px;padding:4px 0}
+.propagation-plot canvas{margin:auto}
+@media(min-width:1000px){
+ #propagationGrid .propagation-settings{grid-template-columns:1fr 1.3fr minmax(210px,.8fr)}
+ .propagation-plot{grid-column:auto;border:0}
+}
+@media(max-width:720px){
+ #propagationGrid .propagation-settings{grid-template-columns:minmax(0,1fr)}
+ #propagationGrid .propagation-settings>.rates{grid-template-columns:repeat(6,minmax(0,1fr))}
+ #propagationGrid .propagation-settings>.rates>label{grid-column:span 2;min-height:34px;gap:2px}
+ #propagationGrid .propagation-settings>.rates>label:nth-child(10){grid-column:span 6}
+ #propagationGrid .adjust button,#propagationGrid .infinity{min-width:32px;min-height:36px}
+ #propagationGrid select,#propagationGrid .wave-details input{min-height:36px}
+ #propagationGrid .wave-details .rates{gap:5px 9px}
+ #propagationGrid .wave-details .mode-field{min-height:36px}
+ #propagationGrid .wave-field .infinity{min-width:26px}
+ #propagationGrid input[type=checkbox]{flex:none;margin:0 2px}
+}
+@media(min-width:390px) and (max-width:720px){
+ #propagationGrid .count-field{flex-wrap:wrap}
+ #propagationGrid .count-field>span:first-child{width:100%}
+ #propagationGrid .layers{grid-column:span 2}
+ #propagationGrid .bounces{grid-column:span 4}
+ #propagationGrid .layers select{padding:0}
+}
+@media(max-width:720px){
+ #propagationGrid .propagation-header label{min-height:32px}
+ #propagationGrid .wave-details output{margin:2px 0}
+ #propagationTitle{font-size:15px}
+ #groupTabs{gap:3px;margin-bottom:2px}
+}
+@media(max-width:365px){
+ #propagationGrid .wave-details .rates{grid-template-columns:minmax(0,1fr)}
+ .wave-field>span:first-child{width:7em}
+}
+</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="248">v248</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期とPC版更新">
   <div id="cloudPanel">
     <h2>クラウド同期 <span id="syncStatus" role="status">未接続</span></h2>
@@ -151,7 +210,16 @@ const diffractionFields=[
   ['diffraction_angle','観測角 (°)',45,0,90],
 ];
 const maxPropagationBounces=1000000000000;
-const bouncePresets=[...Array.from({length:256},(_,i)=>i+1),300,500,512,1000,1024,2000,5000,10000,20000,50000,100000,200000,500000,1000000,2000000,5000000,10000000,50000000,100000000,500000000,1000000000,10000000000,100000000000,maxPropagationBounces,'∞'];
+const bouncePresets=[...Array.from({length:13},(_,i)=>10**i),'∞'];
+function adjustButtons(title,adjust){
+  const buttons=el('span');buttons.className='adjust';
+  for(const delta of [-1,1]){
+    const b=el('button',delta<0?'−':'＋');b.type='button';
+    b.setAttribute('aria-label',title+(delta<0?'を減らす':'を増やす'));
+    b.onclick=()=>adjust(delta);buttons.append(b);
+  }
+  return buttons;
+}
 const propagationFlags=[
   ['enabled','空間伝搬モード'],['omni','全方向伝搬'],['diffraction','自動回折'],
   ['reflection','多重反射'],['transmission','多層透過'],['scattering','散乱'],
@@ -165,7 +233,7 @@ function normalizePropagation(raw){
   const flags=Object.fromEntries(propagationFlags.map(([key])=>[key,(raw?.[key]===undefined?key==='omni':raw[key]===true)]));
   for(const [key,max] of [['layers',8],['bounces',maxPropagationBounces]]){
     const value=raw?.[key];
-    flags[key]=value==='∞'?'∞':Number.isInteger(value)&&value>=1&&value<=max?value:2;
+    flags[key]=value==='∞'?'∞':Number.isInteger(value)&&value>=1&&value<=max?value:key==='bounces'?10:2;
   }
   return flags;
 }
@@ -399,22 +467,34 @@ function propagationPanel(group){
   }
   toggle.onchange=()=>change('enabled',toggle.checked);
   for(const [key,title,max] of [['layers','層数',8],['bounces','最大反射回数',maxPropagationBounces]]){
-    const label=el('label',title),select=el('select');
+    const label=el('div'),select=el('select');
+    label.className='count-field '+key;
+    select.setAttribute('aria-label',title);
+    label.append(el('span',title));
     const values=key==='bounces'?bouncePresets:[...Array.from({length:max},(_,i)=>i+1),'∞'];
     for(const value of values){
       const option=el('option',String(value));option.value=value;select.append(option);
     }
     inputs[key]=select;select.onchange=()=>change(key,select.value==='∞'?'∞':Number(select.value));
-    label.append(select);controls.append(label);
+    label.append(adjustButtons(title,delta=>{
+      const n=select.value==='∞'?Infinity:Number(select.value);
+      const order=delta>0?values:[...values].reverse();
+      const next=order.find(v=>delta>0?(v==='∞'||v>n):v<n);
+      if(next!==undefined&&String(next)!==select.value)change(key,next);
+    }),select);
+    controls.append(label);
   }
-  controls.append(el('small','全帯域・全距離（指定なし）'));
-  panel.append(controls,waveDetailPanel(group),el('small','2D仮想受信円・10°刻み。線の長さは方向別の相対上限値。距離指定なし。保存済みの波の詳細とグループの透過率・反射率を使用。'));
+  const plot=el('details');
+  plot.className='propagation-plot';plot.open=window.matchMedia('(min-width:1000px)').matches;
+  plot.append(el('summary','伝搬図・計算結果'));
+  panel.append(controls,waveDetailPanel(group),plot);
+  plot.append(el('small','全帯域・全距離。2D仮想受信円・10°刻み。線の長さは方向別の相対上限値。距離指定なし。保存済みの波の詳細とグループの透過率・反射率を使用。'));
   const canvas=el('canvas'),summary=el('output'),saveStatus=el('small');
   canvas.width=320;canvas.height=230;canvas.style.maxWidth='100%';
   canvas.setAttribute('aria-label','方向別の仮想到達率上限');
   summary.style.display='block';summary.setAttribute('aria-live','polite');
   saveStatus.setAttribute('aria-live','polite');
-  panel.append(canvas,summary);
+  plot.append(canvas,summary);
   header.append(saveStatus);
   let frame;
   function schedule(){
@@ -461,8 +541,12 @@ function propagationPanel(group){
     for(const [key,input] of Object.entries(inputs)){
       if(input.type==='checkbox')input.checked=settings[key];
       else {
-        if(key==='bounces'&&!Array.from(input.options).some(o=>o.value===String(settings[key]))){
-          const option=el('option',String(settings[key]));option.value=settings[key];input.append(option);
+        if(key==='bounces'){
+          input.querySelector('[data-legacy]')?.remove();
+          if(!bouncePresets.includes(settings[key])){
+            const option=el('option',String(settings[key]));
+            option.dataset.legacy='';input.prepend(option);
+          }
         }
         input.value=settings[key];
       }
@@ -481,14 +565,26 @@ function waveDetailPanel(i){
   form.className='rates';
   panel.append(form);
   function addField([key,label,fallback,lo,hi]){
-    const name=el('label',label),input=el('input');
+    const name=el('div'),input=el('input');
+    name.className='wave-field';
+    input.setAttribute('aria-label',label);
+    name.append(el('span',label));
     input.type=key==='resonance'?'text':'number';input.inputMode=key==='resonance'?'text':lo<0?'text':'decimal';input.step='any';input.min=lo;
     if(Number.isFinite(hi))input.max=hi;
     input.value=waveDetails[i][key];
-    inputs[key]=input;name.append(input);
+    const positive=key==='obstacle_width'||key==='diffraction_wavelength';
+    const step=positive?fallback:1;
+    inputs[key]=input;
+    name.append(adjustButtons(label,delta=>{
+      const raw=input.value.trim(),n=Number(raw);
+      let value=raw!==''&&Number.isFinite(n)?n+delta*step:fallback;
+      if(positive&&value<=0)value=Number.isFinite(n)&&n>0?n:step;
+      input.value=String(Number(Math.min(hi,Math.max(lo,value)).toPrecision(14)));
+      preview();save();
+    }),input);
     if(key==='resonance'){
-      const infinity=el('button','∞');infinity.type='button';infinity.title='共振倍率：無限大（仮想設定）';
-      infinity.onclick=()=>{input.value='∞';save()};name.append(infinity);
+      const infinity=el('button','∞');infinity.type='button';infinity.className='infinity';infinity.title='共振倍率：無限大（仮想設定）';
+      infinity.onclick=()=>{input.value='∞';save()};name.insertBefore(infinity,input);
     }
     form.append(name);
   }
@@ -498,7 +594,7 @@ function waveDetailPanel(i){
     const option=el('option',name);option.value=name;mode.append(option);
   }
   mode.value=waveDetails[i].diffraction_mode;
-  modeLabel.append(mode);form.append(modeLabel);
+  modeLabel.className='mode-field';modeLabel.append(mode);form.append(modeLabel);
   diffractionFields.forEach(addField);
   const result=el('output'),note=el('small'),reset=el('button','初期値');
   result.style.display='block';
@@ -1004,9 +1100,17 @@ let sky=skySettings();
 try{sky=skySettings(JSON.parse(localStorage.getItem('xwav-sky')||'{}'))}catch{}
 const skyInputs={},skyForm=$('skyForm');
 for(const [key,title,,lo,hi] of skyFields){
-  const label=el('label',title),input=el('input');
+  const label=el('section'),input=el('input');
+  label.append(el('span',title));
+  input.setAttribute('aria-label',title);
   Object.assign(input,{type:'number',required:true,min:lo,max:hi,step:key==='hops'?1:'any',name:key});
-  label.append(input);skyForm.insertBefore(label,skyForm.lastElementChild);skyInputs[key]=input;
+  const row=el('div');
+  row.append(adjustButtons(title,d=>{
+    const value=input.valueAsNumber;
+    input.value=Number.isFinite(value)?Math.max(lo,Math.min(hi,Number((value+d).toPrecision(14)))):lo;
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+  }),input);
+  label.append(row);skyForm.insertBefore(label,skyForm.lastElementChild);skyInputs[key]=input;
 }
 function drawSky(){
   const canvas=$('skyDiagram'),w=canvas.clientWidth,dpr=window.devicePixelRatio||1;
@@ -1071,7 +1175,10 @@ for(const id of ['freq','mat','sky']){
       $(tab).hidden=tab!==id;
       $(tab+'Tab').setAttribute('aria-pressed',String(tab===id));
     }
-    if(id==='mat'){loadCatalog();propagationRefresh.forEach(refresh=>refresh())}
+    if(id==='mat'){
+      loadCatalog();propagationRefresh.forEach(refresh=>refresh());
+      if(matchMedia('(max-width:720px)').matches)document.querySelector('.view-tabs').scrollIntoView({block:'start'});
+    }
     if(id==='sky'){updateSkySummary();drawSky()}
   };
 }
