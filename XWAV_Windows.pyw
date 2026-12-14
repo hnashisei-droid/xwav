@@ -11,7 +11,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 243
+APP_VERSION = 244
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'
@@ -1412,12 +1412,14 @@ class MaterialGroupPanel(ttk.Frame):
             except (ValueError, OverflowError):
                 result.set('幅と波長は正の有限値、観測角は0〜90°を入力してください。')
 
-        mode.trace_add('write', preview)
-        for key, _, _ in self.DIFFRACTION_FIELDS:
-            fields[key].trace_add('write', preview)
-        preview()
+        status = tk.StringVar(value='変更時に自動保存')
+        ttk.Label(form,textvariable=status,wraplength=150).grid(row=12,column=0,sticky='w')
+        updating = False
 
-        def save():
+        def save(*_, reset_all=False):
+            if updating:
+                return
+            preview()
             try:
                 for key,label,default,lo,hi in self.WAVE_DETAILS:
                     if key == 'diffraction' and mode.get() != DIFFRACTION_MODES[0]:
@@ -1430,12 +1432,12 @@ class MaterialGroupPanel(ttk.Frame):
                 if mode.get() in DIFFRACTION_MODES[1:3]:
                     width = float(fields['obstacle_width'].get()) if mode.get() == DIFFRACTION_MODES[1] else 1
                     strip_diffraction(width, float(fields['diffraction_wavelength'].get()), float(fields['diffraction_angle'].get()))
-            except (InvalidOperation, ValueError):
-                messagebox.showerror('入力エラー','設定範囲内の有限数を入力してください。共振倍率のみ∞を選択できます。',parent=form)
+            except (InvalidOperation, ValueError, OverflowError):
+                status.set('未保存・入力範囲を確認してください')
                 return
             next_details = self.normalize_wave_details({
                 **self.wave_details,
-                **{k: v.get() for k, v in fields.items()},
+                **{k: v.get() for k, v in fields.items() if reset_all or entries[k].grid_info()},
                 'diffraction_mode': mode.get(),
                 'wide_diffraction_preset_v1': True,
                 'auto_diffraction_v1': True,
@@ -1443,7 +1445,7 @@ class MaterialGroupPanel(ttk.Frame):
             try:
                 self.write_wave_details(next_details)
             except OSError as exc:
-                messagebox.showerror('保存エラー',str(exc),parent=form)
+                status.set('保存できません：' + str(exc))
                 return
             self.wave_saved = True
             self.wave_details = next_details
@@ -1451,19 +1453,33 @@ class MaterialGroupPanel(ttk.Frame):
             refresh = getattr(self, '_refresh_propagation', None)
             if refresh:
                 refresh()
-            result.set('保存済み')
-        ttk.Button(form,text='保存',command=save).grid(row=12,column=0,pady=3)
+            status.set('この端末に自動保存済み')
+
+        def populate(values):
+            nonlocal updating
+            updating = True
+            try:
+                for key, field in fields.items():
+                    field.set(values[key])
+                mode.set(values['diffraction_mode'])
+            finally:
+                updating = False
+            preview()
+
         def reset():
-            for key, _, default in definitions + list(self.DIFFRACTION_FIELDS):
-                fields[key].set(default)
-            mode.set(WIDE_DIFFRACTION_PRESET['diffraction_mode'])
+            defaults = {k: default for k, _, default in definitions + list(self.DIFFRACTION_FIELDS)}
+            defaults['diffraction_mode'] = WIDE_DIFFRACTION_PRESET['diffraction_mode']
+            populate(defaults)
+            save(reset_all=True)
+
         ttk.Button(form,text='初期値',command=reset).grid(row=12,column=1,pady=3)
+        for field in [mode, *fields.values()]:
+            field.trace_add('write', save)
+        preview()
 
         def sync_wave_fields():
-            for key, field in fields.items():
-                field.set(self.wave_details[key])
-            mode.set(self.wave_details['diffraction_mode'])
-            preview()
+            populate(self.wave_details)
+            status.set('クラウドから受信済み')
         self._sync_wave_fields = sync_wave_fields
 
     @classmethod

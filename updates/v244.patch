@@ -1,0 +1,68 @@
+diff --git a/XWAV_Windows.pyw b/XWAV_Windows.pyw
+index 6a8a93b..c9b938c 100644
+--- a/XWAV_Windows.pyw
++++ b/XWAV_Windows.pyw
+@@ -14 +14 @@ from pathlib import Path
+-APP_VERSION = 243
++APP_VERSION = 244
+@@ -1415,4 +1415,3 @@ class MaterialGroupPanel(ttk.Frame):
+-        mode.trace_add('write', preview)
+-        for key, _, _ in self.DIFFRACTION_FIELDS:
+-            fields[key].trace_add('write', preview)
+-        preview()
++        status = tk.StringVar(value='変更時に自動保存')
++        ttk.Label(form,textvariable=status,wraplength=150).grid(row=12,column=0,sticky='w')
++        updating = False
+@@ -1420 +1419,4 @@ class MaterialGroupPanel(ttk.Frame):
+-        def save():
++        def save(*_, reset_all=False):
++            if updating:
++                return
++            preview()
+@@ -1433,2 +1435,2 @@ class MaterialGroupPanel(ttk.Frame):
+-            except (InvalidOperation, ValueError):
+-                messagebox.showerror('入力エラー','設定範囲内の有限数を入力してください。共振倍率のみ∞を選択できます。',parent=form)
++            except (InvalidOperation, ValueError, OverflowError):
++                status.set('未保存・入力範囲を確認してください')
+@@ -1438 +1440 @@ class MaterialGroupPanel(ttk.Frame):
+-                **{k: v.get() for k, v in fields.items()},
++                **{k: v.get() for k, v in fields.items() if reset_all or entries[k].grid_info()},
+@@ -1446 +1448 @@ class MaterialGroupPanel(ttk.Frame):
+-                messagebox.showerror('保存エラー',str(exc),parent=form)
++                status.set('保存できません：' + str(exc))
+@@ -1454,2 +1456,13 @@ class MaterialGroupPanel(ttk.Frame):
+-            result.set('保存済み')
+-        ttk.Button(form,text='保存',command=save).grid(row=12,column=0,pady=3)
++            status.set('この端末に自動保存済み')
++
++        def populate(values):
++            nonlocal updating
++            updating = True
++            try:
++                for key, field in fields.items():
++                    field.set(values[key])
++                mode.set(values['diffraction_mode'])
++            finally:
++                updating = False
++            preview()
++
+@@ -1457,3 +1470,5 @@ class MaterialGroupPanel(ttk.Frame):
+-            for key, _, default in definitions + list(self.DIFFRACTION_FIELDS):
+-                fields[key].set(default)
+-            mode.set(WIDE_DIFFRACTION_PRESET['diffraction_mode'])
++            defaults = {k: default for k, _, default in definitions + list(self.DIFFRACTION_FIELDS)}
++            defaults['diffraction_mode'] = WIDE_DIFFRACTION_PRESET['diffraction_mode']
++            populate(defaults)
++            save(reset_all=True)
++
+@@ -1460,0 +1476,3 @@ class MaterialGroupPanel(ttk.Frame):
++        for field in [mode, *fields.values()]:
++            field.trace_add('write', save)
++        preview()
+@@ -1463,4 +1481,2 @@ class MaterialGroupPanel(ttk.Frame):
+-            for key, field in fields.items():
+-                field.set(self.wave_details[key])
+-            mode.set(self.wave_details['diffraction_mode'])
+-            preview()
++            populate(self.wave_details)
++            status.set('クラウドから受信済み')
