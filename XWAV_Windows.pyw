@@ -10,7 +10,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 231
+APP_VERSION = 232
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'
@@ -696,7 +696,7 @@ def normalize_propagation(raw):
     result = {name: raw.get(name, name == 'omni') is True for name, _ in PROPAGATION_FLAGS}
     for key, maximum in (('layers', 8), ('bounces', MAX_PROPAGATION_BOUNCES)):
         value = raw.get(key, 2)
-        result[key] = '∞' if key == 'bounces' and value == '∞' else value if type(value) is int and 1 <= value <= maximum else 2
+        result[key] = '∞' if value == '∞' else value if type(value) is int and 1 <= value <= maximum else 2
     return result
 
 
@@ -893,8 +893,13 @@ def propagation_bins(settings, details, transmission, reflection, group=None, lo
         for i, weight in enumerate(weights):
             power[i] += weight
 
-    send(transmit ** max(1, layers), 0)
-    pool = reflect * sum(transmit ** i for i in range(max(1, layers)))
+    if layers == '∞':
+        # Infinite-layer limit; reflected power is separate from direct transmission.
+        send(1.0 if transmit == 1.0 else 0.0, 0)
+        pool = min(1.0, reflect / (1.0-transmit)) if transmit < 1.0 else 0.0
+    else:
+        send(transmit ** max(1, layers), 0)
+        pool = reflect * sum(transmit ** i for i in range(max(1, layers)))
     # Turns repeat every nine reflections (40 degree step).
     # Sum each geometric series without expanding individual reflections.
     if pool and 0 < reflect < 1:
@@ -1208,7 +1213,7 @@ class MaterialGroupPanel(ttk.Frame):
         for row, (key, label, maximum) in enumerate((('layers','層数',8),('bounces','最大反射回数',MAX_PROPAGATION_BOUNCES)), len(PROPAGATION_FLAGS)):
             ttk.Label(controls, text=label).grid(row=row, column=0, sticky='w')
             counts[key] = tk.StringVar(value=str(settings[key]))
-            values = BOUNCE_PRESETS if key == 'bounces' else tuple(range(1, maximum+1))
+            values = BOUNCE_PRESETS if key == 'bounces' else (*range(1, maximum+1), '∞')
             ttk.Combobox(controls, textvariable=counts[key], values=values,
                          state='readonly', width=14 if key == 'bounces' else 4).grid(row=row, column=1, sticky='w')
         ttk.Label(controls, text='全帯域・全距離（指定なし）', wraplength=146).grid(row=len(PROPAGATION_FLAGS)+2,column=0,columnspan=2,sticky='w')
@@ -1266,7 +1271,7 @@ class MaterialGroupPanel(ttk.Frame):
             if updating:
                 return
             updated = {key: var.get() for key, var in flags.items()}
-            updated.update({key: '∞' if key == 'bounces' and var.get() == '∞' else int(var.get()) for key, var in counts.items()})
+            updated.update({key: '∞' if var.get() == '∞' else int(var.get()) for key, var in counts.items()})
             self.wave_details['propagation'] = normalize_propagation(updated)
             self.body_settings['wave_details'] = dict(self.wave_details)
             if pending is not None:
