@@ -1,0 +1,129 @@
+diff --git a/XWAV_Windows.pyw b/XWAV_Windows.pyw
+--- a/XWAV_Windows.pyw
++++ b/XWAV_Windows.pyw
+@@ -11,7 +11,7 @@
+ from tkinter import ttk, messagebox
+ from pathlib import Path
+ 
+-APP_VERSION = 239
++APP_VERSION = 240
+ ROOT = Path(__file__).resolve().parent
+ DATA = ROOT / 'xwav_binary_entries'
+ STORE = DATA / 'em_all_3hz_waiting.json'
+@@ -532,11 +532,19 @@
+ 
+ def normalize_moving_receiver(raw):
+     raw = raw if isinstance(raw, dict) else {}
+-    kind = raw.get('kind')
+-    speed = raw.get('speed')
+-    return {'enabled': raw.get('enabled') is not False,
+-            'kind': kind if kind in ('sound', 'light') else 'sound',
+-            'speed': speed if type(speed) is int and -3 <= speed <= 3 else -2}
++    # Preserve the previous selected model; the new second model starts disabled.
++    if 'sound' not in raw and 'light' not in raw:
++        kind = raw.get('kind')
++        kind = kind if kind in ('sound', 'light') else 'sound'
++        raw = {kind: raw}
++    result = {}
++    for kind in ('sound', 'light'):
++        row = raw.get(kind)
++        row = row if isinstance(row, dict) else {}
++        speed = row.get('speed')
++        result[kind] = {'enabled': row.get('enabled') is not False if kind in raw else False,
++                        'speed': speed if type(speed) is int and -3 <= speed <= 3 else -2}
++    return result
+ 
+ 
+ def moving_receiver_demo(kind, speed):
+@@ -835,39 +843,46 @@
+     def show_moving_receiver(self):
+         dialog = tk.Toplevel(self)
+         dialog.title('移動受信点の設定（仮想モデル）')
+-        dialog.geometry('680x440')
+-        frame = ttk.Frame(dialog, padding=8)
+-        frame.pack(fill='both', expand=True)
+-        ttk.Label(frame, text='静止点源・半径方向の等速移動。開始20m、4秒。実際の発信・追跡・生体反応なし。', wraplength=640).pack(anchor='w')
+-        options = ttk.Frame(frame)
+-        options.pack(fill='x', pady=5)
+-        saved = self.moving_receiver
+-        active = tk.BooleanVar(value=saved['enabled'])
+-        kind = tk.StringVar(value=saved['kind'])
+-        speed = tk.StringVar(value=str(saved['speed']))
+-        ttk.Checkbutton(frame,text='仮想移動受信点を有効にする',variable=active).pack(anchor='w')
+-        for title,value in [('音波（1000Hz）','sound'),('光（5×10^14Hz）','light')]:
+-            ttk.Radiobutton(options,text=title,value=value,variable=kind).pack(side='left')
+-        ttk.Label(options,text='速度 m/s（負＝接近）').pack(side='left', padx=4)
+-        ttk.Combobox(options,textvariable=speed,values=tuple(range(-3,4)),state='readonly',width=4).pack(side='left')
+-        table = ttk.Treeview(frame,columns=('t','r','f','relative'),show='headings',height=9)
+-        for col,label,width in [('t','時間 s',85),('r','距離 m',85),('f','受信周波数 Hz',190),('relative','相対強度（初期=1）',170)]:
+-            table.heading(col,text=label)
+-            table.column(col,width=width,anchor='e')
+-        table.pack(fill='both',expand=True)
+-        def render(*_):
+-            table.delete(*table.get_children())
+-            if not active.get():
+-                return
+-            for t,r,f,relative in moving_receiver_demo(kind.get(),int(speed.get())):
+-                table.insert('', 'end', values=(f'{t:.1f}',f'{r:.1f}',f'{f:.12g}',f'{relative:.6f}'))
+-        kind.trace_add('write',render)
+-        speed.trace_add('write',render)
+-        active.trace_add('write',render)
+-        status = tk.StringVar(value='変更後は設定を保存してください。')
+-        def save_settings():
+-            previous = self.moving_receiver
+-            self.moving_receiver = normalize_moving_receiver({'enabled':active.get(),'kind':kind.get(),'speed':int(speed.get())})
++        dialog.geometry('760x580')
++        frame = ttk.Frame(dialog, padding=8)
++        frame.pack(fill='both', expand=True)
++        ttk.Label(frame, text='静止点源・半径方向の等速移動。開始20m、4秒。実際の発信・追跡・生体反応なし。', wraplength=700).pack(anchor='w')
++        controls = {}
++        titles = {'sound':'音波（1000Hz）','light':'光（5×10^14Hz）'}
++        for kind, title in titles.items():
++            box = ttk.LabelFrame(frame,text=title,padding=5)
++            box.pack(fill='x',pady=3)
++            saved = self.moving_receiver[kind]
++            active = tk.BooleanVar(value=saved['enabled'])
++            speed = tk.StringVar(value=str(saved['speed']))
++            ttk.Checkbutton(box,text='有効',variable=active).pack(side='left')
++            ttk.Label(box,text='速度 m/s（負＝接近）').pack(side='left',padx=6)
++            ttk.Combobox(box,textvariable=speed,values=tuple(range(-3,4)),state='readonly',width=5).pack(side='left')
++            controls[kind] = (active,speed)
++        table_frame = ttk.Frame(frame)
++        table_frame.pack(fill='both',expand=True)
++        table = ttk.Treeview(table_frame,columns=('kind','t','r','f','relative'),show='headings',height=12)
++        scrollbar = ttk.Scrollbar(table_frame,orient='vertical',command=table.yview)
++        table.configure(yscrollcommand=scrollbar.set)
++        scrollbar.pack(side='right',fill='y')
++        for col,label,width in [('kind','種類',65),('t','時間 s',75),('r','距離 m',75),('f','受信周波数 Hz',175),('relative','相対強度（初期=1）',165)]:
++            table.heading(col,text=label)
++            table.column(col,width=width,anchor='e')
++        table.pack(fill='both',expand=True)
++        status = tk.StringVar(value='変更後は設定を保存してください。')
++        def render(*_):
++            table.delete(*table.get_children())
++            for kind,(active,speed) in controls.items():
++                if active.get():
++                    for t,r,f,relative in moving_receiver_demo(kind,int(speed.get())):
++                        table.insert('', 'end', values=('音波' if kind=='sound' else '光',f'{t:.1f}',f'{r:.1f}',f'{f:.12g}',f'{relative:.6f}'))
++            status.set('未保存')
++        for active,speed in controls.values():
++            active.trace_add('write',render)
++            speed.trace_add('write',render)
++        def save_settings():
++            previous = self.moving_receiver
++            self.moving_receiver = normalize_moving_receiver({kind:{'enabled':active.get(),'speed':int(speed.get())} for kind,(active,speed) in controls.items()})
+             try:
+                 self.save()
+             except (ValueError,OSError) as exc:
+@@ -877,8 +892,9 @@
+             status.set('保存済み（仮想モデル設定）')
+         ttk.Button(frame,text='設定を保存',command=save_settings).pack(anchor='w',pady=3)
+         ttk.Label(frame,textvariable=status).pack(anchor='w')
+-        ttk.Label(frame,text='強度は自由空間の点源を仮定した距離二乗則のみ。反射・吸収・既存G設定は適用しません。',wraplength=640).pack(anchor='w')
+-        render()
++        ttk.Label(frame,text='強度は自由空間の点源を仮定した距離二乗則のみ。反射・吸収・既存G設定は適用しません。',wraplength=700).pack(anchor='w')
++        render()
++        status.set('保存済み設定を表示中')
+ 
+     def show_coverage(self):
+         dialog = tk.Toplevel(self)
