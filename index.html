@@ -57,7 +57,7 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
 .pc-update{display:grid;justify-items:end;gap:2px}
 #remoteStatus{max-width:14em;text-align:right;overflow-wrap:anywhere}
 
-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="225">v225</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
+</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="226">v226</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期とPC版更新">
   <div id="cloudPanel">
     <h2>クラウド同期 <span id="syncStatus" role="status">未接続</span></h2>
@@ -541,7 +541,7 @@ function loadCatalog(){
     $('status').textContent='分類データの読み込み失敗: '+error.message;
   });
 }
-const bands=["静的 0Hz","0Hz超〜3Hz未満","ELF","SLF","ULF","VLF","LF","MF","HF","VHF","UHF","SHF","EHF","遠赤外線 FIR","中赤外線 MIR","近赤外線 NIR","赤色","橙色","黄色","緑色","青色","藍色","紫色","UVA","UVB","UVC","EUV","軟X線","硬X線","γ線","超高周波γ線 3×10^20〜10^30Hz","超高周波γ線 10^30〜10^100Hz","超高周波γ線 10^100〜10^1000Hz","超高周波γ線 10^1000Hz以上（上限なし）","音波：超低周波音（20Hz未満）","音波：可聴音（20Hz〜20kHz）","音波：超音波（20kHz超・上限なし）","力学波：弾性波","力学波：地震波","力学波：水面波","力学波：内部波","力学波：衝撃波","重力波：時空の変動","物質波：電子波","物質波：中性子波","物質波：原子波","プラズマ波：電子波","プラズマ波：イオン波","スピン波：磁性体","熱波：温度変動","反応・興奮波：化学波","反応・興奮波：神経興奮波"];
+const bands=["静的 0Hz","0Hz超〜3Hz未満","ELF","SLF","ULF","VLF","LF","MF","HF","VHF","UHF","SHF","EHF","遠赤外線 FIR","中赤外線 MIR","近赤外線 NIR","赤色","橙色","黄色","緑色","青色","藍色","紫色","UVA","UVB","UVC","EUV","軟X線","硬X線","γ線","超高周波γ線 3×10^20〜10^30Hz","超高周波γ線 10^30〜10^100Hz","超高周波γ線 10^100〜10^1000Hz","超高周波γ線 10^1000Hz以上（上限なし）","音波：超低周波音（20Hz未満）","音波：可聴音（20Hz〜20kHz）","音波：超音波（20kHz超・上限なし）","力学波：弾性波","力学波：地震波","力学波：水面波","力学波：内部波","力学波：衝撃波","重力波：時空の変動","物質波：電子波","物質波：中性子波","物質波：原子波","プラズマ波：電子波","プラズマ波：イオン波","スピン波：磁性体","熱波：温度変動","反応・興奮波：化学波","反応・興奮波：神経興奮波","力学波：縦波","力学波：横波","力学波：ねじり波","力学波：曲げ波","力学波：レイリー波","力学波：ラブ波","力学波：ラム波","流体波：毛細管波","流体波：重力表面波","流体波：ロスビー波","物質波：陽子波","物質波：分子波","物質波：イオン物質波","プラズマ波：アルヴェーン波","プラズマ波：磁気音波","結晶格子波：音響フォノン","結晶格子波：光学フォノン","量子集団波：第二音波"];
 const staticBand='静的 0Hz';
 // Exact shared numeric boundary values; represent unbounded domains in log space.
 const emEdges=[-Infinity,...[3,30,300,3000,30000,300000,3000000,30000000,300000000,3000000000,30000000000,300000000000,20000000000000,100000000000000,400000000000000,480000000000000,510000000000000,530000000000000,610000000000000,670000000000000,700000000000000,750000000000000,952000000000000,1070000000000000,3000000000000000,30000000000000000,3000000000000000000,30000000000000000000,300000000000000000000].map(Math.log10),30,100,1000,Infinity];
@@ -620,7 +620,7 @@ function saveFreq(){
   const active=new Set(fstate.bands),boxes=[];
   let section='';
   for(const name of bands){
-    const next=name.startsWith('音波：')?'音波':/^(力学波|重力波|物質波|プラズマ波|スピン波|熱波|反応・興奮波)：/.test(name)?'その他の波（仮想）':'電磁波';
+    const next=name.startsWith('音波：')?'音波':/^(力学波|重力波|物質波|プラズマ波|スピン波|熱波|反応・興奮波|流体波|結晶格子波|量子集団波)：/.test(name)?'その他の波（仮想）':'電磁波';
     if(next!==section){section=next;p.append(el('h3',section))}
     const row=el('div'),plus=el('input'),positive=el('label');
     plus.type='checkbox';plus.checked=active.has(name)&&fstate.band_signs[name]!=='負のみ';
