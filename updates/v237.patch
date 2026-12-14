@@ -1,0 +1,75 @@
+diff --git a/XWAV_Windows.pyw b/XWAV_Windows.pyw
+--- a/XWAV_Windows.pyw
++++ b/XWAV_Windows.pyw
+@@ -11,7 +11,7 @@
+ from tkinter import ttk, messagebox
+ from pathlib import Path
+ 
+-APP_VERSION = 236
++APP_VERSION = 237
+ ROOT = Path(__file__).resolve().parent
+ DATA = ROOT / 'xwav_binary_entries'
+ STORE = DATA / 'em_all_3hz_waiting.json'
+@@ -524,6 +524,18 @@
+     return '\n'.join(lines)
+ 
+ 
++def moving_receiver_demo(kind, speed):
++    """Standalone radial-motion lesson; no hardware or propagation settings."""
++    if kind not in ('sound', 'light') or speed not in (-3, -2, -1, 0, 1, 2, 3):
++        raise ValueError('invalid demo setting')
++    f, c = (1000.0, 343.0) if kind == 'sound' else (5e14, 299792458.0)
++    beta = speed/c
++    ratio = 1-beta if kind == 'sound' else math.sqrt((1-beta)/(1+beta))
++    # 20 m starting radius, 4 seconds, never crosses source.
++    return [(t/2, 20+speed*t/2, f*ratio, (20/(20+speed*t/2))**2)
++            for t in range(9)]
++
++
+ def normalize_duty(value):
+     return value if type(value) is int and 0 <= value <= 100 else 100
+ 
+@@ -576,6 +588,7 @@
+         ttk.Label(timing, text='%（100%＝時間完全連続）').pack(side='left')
+         ttk.Label(root, text='非干渉モデル（強度加算・固定）／位相・時間波形は未計算', wraplength=290).pack(anchor='w')
+         ttk.Button(root, text='周波数連続性・欠落チェック', command=self.show_coverage).pack(anchor='w', pady=2)
++        ttk.Button(root, text='移動受信点・ドップラー（学習用）', command=self.show_moving_receiver).pack(anchor='w', pady=2)
+         self.make_harmonic_controls(root)
+ 
+         info = ttk.LabelFrame(root, text='現在の設定情報', padding=2)
+@@ -779,6 +792,35 @@
+             if refresh:
+                 refresh()
+ 
++    def show_moving_receiver(self):
++        dialog = tk.Toplevel(self)
++        dialog.title('移動受信点・ドップラー（学習用）')
++        dialog.geometry('680x400')
++        frame = ttk.Frame(dialog, padding=8)
++        frame.pack(fill='both', expand=True)
++        ttk.Label(frame, text='静止点源・半径方向の等速移動。開始20m、4秒。実際の発信・追跡・生体反応なし。', wraplength=640).pack(anchor='w')
++        options = ttk.Frame(frame)
++        options.pack(fill='x', pady=5)
++        kind = tk.StringVar(value='sound')
++        speed = tk.StringVar(value='-2')
++        for title,value in [('音波（1000Hz）','sound'),('光（5×10^14Hz）','light')]:
++            ttk.Radiobutton(options,text=title,value=value,variable=kind).pack(side='left')
++        ttk.Label(options,text='速度 m/s（負＝接近）').pack(side='left', padx=4)
++        ttk.Combobox(options,textvariable=speed,values=tuple(range(-3,4)),state='readonly',width=4).pack(side='left')
++        table = ttk.Treeview(frame,columns=('t','r','f','relative'),show='headings',height=9)
++        for col,label,width in [('t','時間 s',85),('r','距離 m',85),('f','受信周波数 Hz',190),('relative','相対強度（初期=1）',170)]:
++            table.heading(col,text=label)
++            table.column(col,width=width,anchor='e')
++        table.pack(fill='both',expand=True)
++        def render(*_):
++            table.delete(*table.get_children())
++            for t,r,f,relative in moving_receiver_demo(kind.get(),int(speed.get())):
++                table.insert('', 'end', values=(f'{t:.1f}',f'{r:.1f}',f'{f:.12g}',f'{relative:.6f}'))
++        kind.trace_add('write',render)
++        speed.trace_add('write',render)
++        ttk.Label(frame,text='強度は自由空間の点源を仮定した距離二乗則のみ。反射・吸収・既存G設定は適用しません。',wraplength=640).pack(anchor='w')
++        render()
++
+     def show_coverage(self):
+         dialog = tk.Toplevel(self)
+         dialog.title('周波数連続性・欠落チェック')
