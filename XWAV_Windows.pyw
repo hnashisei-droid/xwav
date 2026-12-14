@@ -10,7 +10,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 226
+APP_VERSION = 227
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'
@@ -956,11 +956,18 @@ class MaterialGroupPanel(ttk.Frame):
         ('diffraction_angle', '観測角 (°)', WIDE_DIFFRACTION_PRESET['diffraction_angle']),
     )
 
+    @staticmethod
+    def infinite_resonance(value):
+        return isinstance(value, str) and value.strip().lower() in ('∞', '無限大', 'inf', '+inf', 'infinity', '+infinity')
+
     @classmethod
     def normalize_wave_details(cls, values):
         values = values if isinstance(values, dict) else {}
         result = {}
         for key, label, default, lo, hi in cls.WAVE_DETAILS:
+            if key == 'resonance' and cls.infinite_resonance(values.get(key, default)):
+                result[key] = '∞'
+                continue
             try:
                 v = Decimal(str(values.get(key, default)))
                 if not v.is_finite() or v < lo or (hi is not None and v > hi):
@@ -1003,7 +1010,10 @@ class MaterialGroupPanel(ttk.Frame):
             labels[key] = ttk.Label(form, text=label)
             labels[key].grid(row=row, column=0, sticky='w', padx=2, pady=1)
             fields[key] = tk.StringVar(value=self.wave_details[key])
-            entries[key] = ttk.Entry(form, textvariable=fields[key], width=7)
+            if key == 'resonance':
+                entries[key] = ttk.Combobox(form, textvariable=fields[key], values=('1', '∞'), width=7)
+            else:
+                entries[key] = ttk.Entry(form, textvariable=fields[key], width=7)
             entries[key].grid(row=row, column=1, sticky='ew', padx=2, pady=1)
         mode = tk.StringVar(value=self.wave_details['diffraction_mode'])
         ttk.Label(form, text='回折方式').grid(row=6, column=0, columnspan=2, sticky='w', padx=2)
@@ -1054,6 +1064,8 @@ class MaterialGroupPanel(ttk.Frame):
                 for key,label,default,lo,hi in self.WAVE_DETAILS:
                     if key == 'diffraction' and mode.get() != DIFFRACTION_MODES[0]:
                         continue
+                    if key == 'resonance' and self.infinite_resonance(fields[key].get()):
+                        continue
                     v = Decimal(fields[key].get())
                     if not v.is_finite() or v < lo or (hi is not None and v > hi):
                         raise ValueError(label)
@@ -1061,7 +1073,7 @@ class MaterialGroupPanel(ttk.Frame):
                     width = float(fields['obstacle_width'].get()) if mode.get() == DIFFRACTION_MODES[1] else 1
                     strip_diffraction(width, float(fields['diffraction_wavelength'].get()), float(fields['diffraction_angle'].get()))
             except (InvalidOperation, ValueError):
-                messagebox.showerror('入力エラー','設定範囲内の有限数を入力してください。',parent=form)
+                messagebox.showerror('入力エラー','設定範囲内の有限数を入力してください。共振倍率のみ∞を選択できます。',parent=form)
                 return
             next_details = self.normalize_wave_details({
                 **self.wave_details,
@@ -1105,6 +1117,9 @@ class MaterialGroupPanel(ttk.Frame):
             (k, label, default, 0, 90 if k == 'diffraction_angle' else None)
             for k, label, default in cls.DIFFRACTION_FIELDS
         ):
+            if key == 'resonance' and cls.infinite_resonance(values.get(key)):
+                row[key] = '∞'
+                continue
             try:
                 value = float(values[key])
             except (KeyError, TypeError, ValueError, OverflowError):
