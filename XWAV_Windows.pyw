@@ -11,7 +11,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 249
+APP_VERSION = 250
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'
@@ -1019,7 +1019,7 @@ PROPAGATION_FLAGS = (
 def normalize_propagation(raw):
     raw = raw if isinstance(raw, dict) else {}
     result = {name: raw.get(name, name == 'omni') is True for name, _ in PROPAGATION_FLAGS}
-    for key, maximum in (('layers', 8), ('bounces', MAX_PROPAGATION_BOUNCES)):
+    for key, maximum in (('layers', 10), ('bounces', MAX_PROPAGATION_BOUNCES)):
         default = 10 if key == "bounces" else 2
         value = raw.get(key, default)
         result[key] = '∞' if value == '∞' else value if type(value) is int and 1 <= value <= maximum else default
@@ -1315,11 +1315,20 @@ class MaterialGroupPanel(ttk.Frame):
         ratebar.pack(fill='x')
         self.edit_rates={k:tk.StringVar(value=self.common_rates[k]) for k in ('transmission','absorption','reflection')}
         for j,(k,label) in enumerate(zip(self.edit_rates,('透過%','吸収%','反射%'))):
-            ttk.Label(ratebar,text=label).grid(row=0,column=j)
-            entry=ttk.Entry(ratebar,textvariable=self.edit_rates[k],width=6,state='readonly' if j==2 else 'normal')
-            entry.grid(row=1,column=j,sticky='ew'); ratebar.columnconfigure(j,weight=1)
-            if j!=2: entry.bind('<Return>',self.edit_rate_changed); entry.bind('<FocusOut>',self.edit_rate_changed)
-        controls=ttk.Frame(parent); controls.pack(fill='x',pady=1)
+            cell=ttk.Frame(ratebar)
+            cell.grid(row=0,column=j,sticky='ew',padx=3)
+            ratebar.columnconfigure(j,weight=1)
+            ttk.Label(cell,text=label).pack(side='left',padx=3)
+            add_adjust_buttons(cell,lambda delta,key=k:self.adjust_rate(key,delta))
+            entry=ttk.Entry(cell,textvariable=self.edit_rates[k],width=7)
+            entry.pack(side='left',fill='x',expand=True)
+            entry.bind('<Return>',self.edit_rate_changed)
+            entry.bind('<FocusOut>',self.edit_rate_changed)
+        controls=ttk.Frame(parent); controls.pack(fill='x',pady=2)
+        query=self.owner.material_search
+        ttk.Label(controls,text='全グループを検索').pack(side='left',padx=(0,4))
+        ttk.Entry(controls,textvariable=query,width=16).pack(side='left',fill='x',expand=True)
+        ttk.Button(controls,text='クリア',command=lambda:query.set('')).pack(side='left',padx=4)
         self.material_count=tk.StringVar()
         ttk.Label(controls,textvariable=self.material_count).pack(side='left',padx=8)
         self.body_result=tk.StringVar()
@@ -1341,8 +1350,9 @@ class MaterialGroupPanel(ttk.Frame):
         self.material_tree.bind('<<TreeviewSelect>>',self.select_material)
         self._body_job=None
         self._rate_job=None
-        for k in ('transmission','absorption'):
-            self.edit_rates[k].trace_add('write',self.schedule_rate_change)
+        self._edited_rate=None
+        for k,field in self.edit_rates.items():
+            field.trace_add('write',lambda *_,key=k:self.schedule_rate_change(key))
         self.filter_materials()
         self.apply_body()
         if getattr(self, '_wave_detail_save_error', None):
@@ -1594,7 +1604,7 @@ class MaterialGroupPanel(ttk.Frame):
                             variable=flags[key]).grid(row=row, column=col if i else 0, columnspan=1 if i else 2, sticky='w')
         counts = {}
         start = len(PROPAGATION_FLAGS)//2 + 1
-        for row, (key, label, values) in enumerate((('layers','層数',(*range(1,9), '∞')),('bounces','最大反射回数',BOUNCE_PRESETS)), start):
+        for row, (key, label, values) in enumerate((('layers','層数',(*range(1,11), '∞')),('bounces','最大反射回数',BOUNCE_PRESETS)), start):
             line = ttk.Frame(controls)
             line.grid(row=row,column=0,columnspan=2,sticky='ew',pady=2)
             ttk.Label(line, text=label, width=13).pack(side='left')
@@ -1713,21 +1723,46 @@ class MaterialGroupPanel(ttk.Frame):
             self.edit_name.set(self.editing if len(names)==1 and self.editing else f'{len(names)}件選択' if names else '物質・分類を選択')
         finally: self.loading_editor=False
 
-    def schedule_rate_change(self,*args):
+    def schedule_rate_change(self,key):
         if self.loading_editor: return
+        self._edited_rate=key
         if self._rate_job is not None: self.after_cancel(self._rate_job)
         self._rate_job=self.after(600,self.edit_rate_changed)
+
+    def adjust_rate(self,key,delta):
+        self.edit_rate_changed()
+        value=Decimal(self.common_rates[key])+delta
+        self.set_rate(key,max(Decimal(0),min(Decimal(100),value)))
 
     def edit_rate_changed(self,*args):
         if self._rate_job is not None:
             self.after_cancel(self._rate_job); self._rate_job=None
-        if self.loading_editor: return
-        r=derived_material_rates(self.edit_rates['transmission'].get(),self.edit_rates['absorption'].get())
-        if r is None:
-            self.body_result.set('透過＋吸収は0〜100%にしてください（未適用）'); return
-        if r==self.common_rates: return
-        self.common_rates=r
-        self.edit_rates['reflection'].set(r['reflection'])
+        if self.loading_editor or self._edited_rate is None: return
+        key=self._edited_rate
+        try:
+            value=Decimal(self.edit_rates[key].get().strip().replace(',','.'))
+            if not value.is_finite() or not 0 <= value <= 100: raise ValueError
+        except (InvalidOperation,ValueError):
+            self.body_result.set('0〜100%の数値を入力してください（未適用）')
+            return
+        self.set_rate(key,value)
+
+    def set_rate(self,key,value):
+        # Preserve absorption when editing reflection, using transmission as the balance.
+        other='transmission' if key=='absorption' else 'absorption'
+        kept=min(Decimal(self.common_rates[other]),100-value)
+        t=value if key=='transmission' else kept if key=='absorption' else 100-value-kept
+        a=value if key=='absorption' else kept
+        updated=derived_material_rates(t,a)
+        if updated is None: return
+        self.loading_editor=True
+        try:
+            self._edited_rate=None
+            for k,v in updated.items():
+                if self.edit_rates[k].get()!=v:self.edit_rates[k].set(v)
+        finally:
+            self.loading_editor=False
+        self.common_rates=updated
         self.apply_body()
 
     def folder_open(self,opened):
@@ -2293,14 +2328,9 @@ class DualApp(tk.Tk):
         self.bind('<MouseWheel>', scroll_settings, add='+')
 
         materials = ttk.Frame(panes)
-        panes.add(materials, weight=2)
-        searchbar = ttk.Frame(materials)
-        ttk.Label(searchbar, text='全グループを検索').pack(side='left', padx=(0, 4))
+        panes.insert(0, materials, weight=2)
         self.material_search = tk.StringVar()
-        ttk.Entry(searchbar, textvariable=self.material_search, width=16).pack(side='left', fill='x', expand=True)
-        ttk.Button(searchbar, text='クリア', command=lambda: self.material_search.set('')).pack(side='left', padx=(4, 0))
         self.material_search.trace_add('write', self.material_search_changed)
-        searchbar.pack(fill='x', pady=(4, 2))
         grid = ttk.Notebook(materials)
         grid.pack(fill='both', expand=True)
         detail_tabs=ttk.Notebook(forms)
@@ -2593,6 +2623,7 @@ class DualApp(tk.Tk):
 
     def close(self):
         for panel in self.material_panels:
+            panel.edit_rate_changed()
             flush = getattr(panel, '_flush_propagation', None)
             if flush:
                 flush()

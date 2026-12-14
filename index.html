@@ -131,7 +131,39 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
  #propagationGrid .wave-details .rates{grid-template-columns:minmax(0,1fr)}
  .wave-field>span:first-child{width:7em}
 }
-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="249">v249</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
+#groups{flex:none}
+#groups .rate-head{display:flex;align-items:center;gap:12px;font-size:13px}
+#groups .rate-head h2{margin:0}
+#groups .rate-head button{margin-left:auto;font-size:12px}
+#groups .rate-head button::before{content:'登録一覧 ▾ '}
+#groups .list-closed .rate-head button::before{content:'登録一覧 ▸ '}
+#groups .list-closed .items,#groups .list-closed #materialSearch{display:none}
+#groups .group-rates{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0}
+#groups .group-rates>div{display:flex;align-items:center;gap:4px;min-width:0}
+#groups .group-rates label{display:block;white-space:nowrap;flex:none}
+#groups .group-rates .adjust{display:flex;gap:2px}
+#groups .group-rates button{width:32px;min-height:34px;padding:0;font-size:16px}
+#groups .group-rates input{flex:1;min-width:0;margin:0;min-height:34px;font-size:16px}
+#materialSearch{margin:2px 0 0;border:0;border-top:1px solid #d6dce4;border-radius:0;padding:5px 0 0;font-size:12px}
+#materialSearch #q{min-width:100px}
+#groups .items{max-height:clamp(110px,18vh,200px)}
+#groups .items details{padding:5px 2px;font-size:13px}
+#groups .items summary{padding:2px}
+@media(max-width:720px){
+ #groups>.panel{padding:6px}
+ #groups .group-rates{gap:5px}
+ #groups .group-rates>div{flex-wrap:wrap;gap:2px}
+ #groups .group-rates label{width:100%}
+ #groups .group-rates button{width:29px}
+ #groups .items{max-height:118px}
+ #materialSearch #q{font-size:16px}
+ #materialSearch #export{font-size:11px}
+}
+@media(max-width:374px){
+ #groups .group-rates{grid-template-columns:1fr}
+ #groups .group-rates label{width:5em}
+}
+</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="250">v250</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期とPC版更新">
   <div id="cloudPanel">
     <h2>クラウド同期 <span id="syncStatus" role="status">未接続</span></h2>
@@ -151,10 +183,10 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
   <button id="matTab" aria-pressed="false">透過設定</button>
   <button id="skyTab" aria-pressed="false">電離層伝搬</button>
 </nav>
-<section id='freq' class='panel'><p>BIT指数：0（固定） <label><input id='resonanceEnabled' type='checkbox'> 仮想共鳴</label> <span id='resonanceSummary' aria-live='polite'></span></p><p id='linkedRates'></p><div id='freqLists' class='groups'></div></section><section id='mat' hidden><div id="groupTabs" aria-label="物質グループ"><button type="button" aria-pressed="true">G1</button><button type="button" aria-pressed="false">G2</button><button type="button" aria-pressed="false">G3</button><button type="button" aria-pressed="false">G4</button><button type="button" aria-pressed="false">G5</button><button type="button" aria-pressed="false">G6</button><button type="button" aria-pressed="false">G7</button><button type="button" aria-pressed="false">G8</button><button type="button" aria-pressed="false">G9</button></div><section id="propagationTop" aria-labelledby="propagationTitle">
+<section id='freq' class='panel'><p>BIT指数：0（固定） <label><input id='resonanceEnabled' type='checkbox'> 仮想共鳴</label> <span id='resonanceSummary' aria-live='polite'></span></p><p id='linkedRates'></p><div id='freqLists' class='groups'></div></section><section id='mat' hidden><div id="groupTabs" aria-label="物質グループ"><button type="button" aria-pressed="true">G1</button><button type="button" aria-pressed="false">G2</button><button type="button" aria-pressed="false">G3</button><button type="button" aria-pressed="false">G4</button><button type="button" aria-pressed="false">G5</button><button type="button" aria-pressed="false">G6</button><button type="button" aria-pressed="false">G7</button><button type="button" aria-pressed="false">G8</button><button type="button" aria-pressed="false">G9</button></div><div class="toolbar" id="materialSearch"><input id="q" placeholder="全グループを検索"><button id="clear">クリア</button><span id="count"></span><button id="export">設定JSON保存</button></div><div id="groups" class="groups"></div><section id="propagationTop" aria-labelledby="propagationTitle">
   <h2 id="propagationTitle">空間伝搬・波の詳細設定</h2>
   <div id="propagationGrid"></div>
-</section><div class="toolbar"><input id="q" placeholder="全グループを検索"><button id="clear">クリア</button><span id="count"></span><button id="export">設定JSON保存</button></div><div id="groups" class="groups"></div><p><small>透過・吸収・反射は仮想モデルの設定です。</small></p><p id="status" role="status"></p></section><section class="panel" id="sky" hidden>
+</section><p><small>透過・吸収・反射は仮想モデルの設定です。</small></p><p id="status" role="status"></p></section><section class="panel" id="sky" hidden>
 <h2>電離層と地表の多跳伝搬（仮想）</h2>
 <small>球形地球と単一の仮想反射層による短波の試算。登録帯域・物質設定とは独立しています。</small>
 <form id="skyForm"><div><button type="submit">計算・保存</button><button type="button" id="skyReset">初期値</button></div></form>
@@ -231,7 +263,7 @@ const propagationFlags=[
 ];
 function normalizePropagation(raw){
   const flags=Object.fromEntries(propagationFlags.map(([key])=>[key,(raw?.[key]===undefined?key==='omni':raw[key]===true)]));
-  for(const [key,max] of [['layers',8],['bounces',maxPropagationBounces]]){
+  for(const [key,max] of [['layers',10],['bounces',maxPropagationBounces]]){
     const value=raw?.[key];
     flags[key]=value==='∞'?'∞':Number.isInteger(value)&&value>=1&&value<=max?value:key==='bounces'?10:2;
   }
@@ -466,7 +498,7 @@ function propagationPanel(group){
     input.onchange=()=>change(key,input.checked);
   }
   toggle.onchange=()=>change('enabled',toggle.checked);
-  for(const [key,title,max] of [['layers','層数',8],['bounces','最大反射回数',maxPropagationBounces]]){
+  for(const [key,title,max] of [['layers','層数',10],['bounces','最大反射回数',maxPropagationBounces]]){
     const label=el('div'),select=el('select');
     label.className='count-field '+key;
     select.setAttribute('aria-label',title);
@@ -664,7 +696,55 @@ function waveDetailPanel(i){
   preview();
   return panel;
 }
-function setup(){catalog.forEach((g,i)=>{const p=el('section');p.className='panel';p.append(el('h2',names[i]));const count=el('small');counts.push(count);p.append(count);const row=el('div');row.className='rates group-rates';const fields=['透過 %','吸収 %','反射 %'].map((name,j)=>{const l=el('label',name),n=el('input');n.type='text';n.inputMode='decimal';n.autocomplete='off';n.spellcheck=false;n.value=j===2?remaining(...rates[i]):rates[i][j];n.readOnly=j===2;l.append(n);row.append(l);return n});fields.slice(0,2).forEach((n,j)=>n.addEventListener('change',()=>{let v=Math.max(0,Math.min(100,Number(n.value.trim().replace(/．/g,'.').replace(',','.'))||0));rates[i][j]=v;rates[i][1-j]=Math.min(rates[i][1-j],remaining(v,0));fields[0].value=rates[i][0];fields[1].value=rates[i][1];fields[2].value=remaining(...rates[i]);refreshLinkedRates();propagationRefresh[i]?.();try{saveGroups('xwav-rates',rates);}catch{ $('status').textContent='ブラウザ保存不可'}}));const toggle=el('input');toggle.type='checkbox';toggle.checked=enabled[i];const lab=el('label','有効 ');lab.append(toggle);p.append(lab);const refresh=()=>{fields.forEach(n=>n.disabled=!enabled[i]);fields[0].value=enabled[i]?rates[i][0]:0;fields[1].value=enabled[i]?rates[i][1]:0;fields[2].value=enabled[i]?remaining(...rates[i]):0};toggle.onchange=()=>{enabled[i]=toggle.checked;saveGroups('xwav-enabled',enabled);refresh();refreshLinkedRates();propagationRefresh[i]?.()};refresh();p.append(row);const list=el('div');list.className='items';lists.push(list);p.append(list);$('groups').append(p)});render()}
+function setup(){
+  catalog.forEach((g,i)=>{
+    const p=el('section'),head=el('div'),count=el('button'),row=el('div');
+    p.className='panel';head.className='rate-head';row.className='rates group-rates';
+    const toggle=el('input'),lab=el('label','有効 ');
+    toggle.type='checkbox';toggle.checked=enabled[i];lab.append(toggle);
+    count.type='button';count.setAttribute('aria-expanded','true');
+    count.setAttribute('aria-controls','items-'+i);
+    count.onclick=()=>{
+      const closed=p.classList.toggle('list-closed');
+      count.setAttribute('aria-expanded',String(!closed));
+    };
+    counts.push(count);head.append(el('h2',names[i]),lab,count);
+    const fields=['透過','吸収','反射'].map((name,j)=>{
+      const cell=el('div'),input=el('input'),label=el('label',name+' %');
+      input.id='rate-'+i+'-'+j;label.htmlFor=input.id;
+      input.type='text';input.inputMode='decimal';input.autocomplete='off';
+      input.onchange=()=>setRate(j,Number(input.value.trim().normalize('NFKC').replace(',','.')));
+      input.onkeydown=ev=>{if(ev.key==='Enter')input.blur()};
+      const buttons=adjustButtons(name+'率',delta=>setRate(j,values()[j]+delta));
+      cell.append(label,buttons,input);row.append(cell);
+      return input;
+    });
+    function values(){return [...rates[i],remaining(...rates[i])]}
+    function refresh(){
+      const current=values();
+      fields.forEach((input,j)=>{input.disabled=!enabled[i];input.value=enabled[i]?current[j]:0});
+      row.querySelectorAll('button').forEach(button=>button.disabled=!enabled[i]);
+      refreshLinkedRates();propagationRefresh[i]?.();
+    }
+    function setRate(j,v){
+      if(!enabled[i]||!Number.isFinite(v)){refresh();return}
+      v=Number(Math.max(0,Math.min(100,v)).toFixed(12));
+      const keep=j===1?0:1;
+      const other=Math.min(rates[i][keep],remaining(v,0));
+      rates[i]=j===2?[remaining(v,other),other]:j===1?[other,v]:[v,other];
+      refresh();
+      try{saveGroups('xwav-rates',rates)}catch{$('status').textContent='ブラウザ保存不可'}
+    }
+    toggle.onchange=()=>{
+      enabled[i]=toggle.checked;refresh();
+      try{saveGroups('xwav-enabled',enabled)}catch{$('status').textContent='ブラウザ保存不可'}
+    };
+    refresh();
+    const list=el('div');list.className='items';list.id='items-'+i;lists.push(list);
+    p.append(head,row,list);$('groups').append(p);
+  });
+  render();
+}
 const normalizeMaterialName=s=>s.normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96));
 function render(){
   const query=normalizeMaterialName($('q').value.trim());
@@ -1197,6 +1277,13 @@ const groupTabs=[...$('groupTabs').children];
 let selectedGroup=0;
 function selectGroup(i){
   selectedGroup=i;
+  if(lists[i]){
+    lists[i].before($('materialSearch'));
+    if($('q').value.trim()){
+      lists[i].parentElement.classList.remove('list-closed');
+      counts[i].setAttribute('aria-expanded','true');
+    }
+  }
   groupTabs.forEach((button,j)=>button.setAttribute('aria-pressed',String(i===j)));
   for(const id of ['propagationGrid','groups']){
     [...$(id).children].forEach((panel,j)=>panel.classList.toggle('selected-group',i===j));
