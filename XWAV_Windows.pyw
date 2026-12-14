@@ -11,7 +11,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 240
+APP_VERSION = 241
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'
@@ -1708,6 +1708,42 @@ def clean_legacy_data(path):
 
 
 
+SKY_FIELDS = (
+    ('mhz', '短波周波数 (MHz)', 10, 3, 30),
+    ('height', '仮想反射高度 (km)', 300, 90, 450),
+    ('angle', '仰角 (°)', 10, 1, 89),
+    ('critical', '垂直臨界周波数 (MHz)', 6, 1, 15),
+    ('hops', 'ホップ数', 3, 1, 8),
+    ('ion', '電離層損失 (dB/回)', 3, 0, 60),
+    ('ground', '地表反射損失 (dB/回)', 2, 0, 60),
+)
+
+def sky_settings(raw=None):
+    result = {}
+    for key, label, default, lo, hi in SKY_FIELDS:
+        value = raw.get(key, default) if isinstance(raw, dict) else default
+        if type(value) not in (float,int) or not lo <= value <= hi or (key=='hops' and int(value)!=value):
+            raise ValueError(f'{label} は {lo}〜{hi} の範囲で入力してください')
+        result[key] = int(value) if key=='hops' else value
+    return result
+
+
+def sky_path(cfg):
+    # Virtual spherical shell, secant-law cutoff and cumulative path spreading.
+    radius = 6371.0
+    elevation = math.radians(cfg['angle'])
+    incidence = math.asin(radius*math.cos(elevation)/(radius+cfg['height']))
+    limit = cfg['critical']/math.cos(incidence)
+    surface = 2*radius*(math.pi/2-elevation-incidence)
+    length = 2*((radius+cfg['height'])*math.cos(incidence)-radius*math.sin(elevation))
+    rows = []
+    if cfg['mhz'] <= limit:
+        for n in range(1,cfg['hops']+1):
+            loss = 20*math.log10(4*math.pi*length*n*cfg['mhz']/0.299792458)
+            rows.append((n,surface*n,length*n,loss+n*cfg['ion']+(n-1)*cfg['ground']))
+    return limit, rows
+
+
 class DualApp(tk.Tk):
     def __init__(self):
         super().__init__()
@@ -1746,6 +1782,13 @@ class DualApp(tk.Tk):
         frequency_tab=ttk.Frame(tabs); body_tab=ttk.Frame(tabs,padding=8)
         tabs.add(frequency_tab, text='周波数・波形設定')
         tabs.add(body_tab, text='透過設定')
+        sky_tab=ttk.Frame(tabs,padding=8)
+        tabs.add(sky_tab,text='電離層伝搬')
+        try:
+            self.sky=sky_settings(data.get('skywave'))
+        except ValueError:
+            self.sky=sky_settings()
+
         top=ttk.Frame(frequency_tab,padding=3); top.pack(fill='x')
         ttk.Label(top, text='BIT指数：0（固定）').pack(anchor='w')
         self.resonance_controls = ttk.Frame(top)
@@ -1791,6 +1834,7 @@ class DualApp(tk.Tk):
         self.shared_parent.configure(height=10)
         self.rebuild_shared()
         self.build_body_panel(body_tab)
+        self.build_sky(sky_tab)
         self.linked_rates_label=tk.StringVar()
         ttk.Label(top,textvariable=self.linked_rates_label,wraplength=480).pack(fill='x')
         self.refresh_linked_rates()
@@ -1905,6 +1949,95 @@ class DualApp(tk.Tk):
                 peer.select(index)
         grid.bind('<<NotebookTabChanged>>', lambda event: select_peer(grid, detail_tabs))
         detail_tabs.bind('<<NotebookTabChanged>>', lambda event: select_peer(detail_tabs, grid))
+
+    def build_sky(self,parent):
+        ttk.Label(parent,text='電離層と地表の多跳伝搬（仮想）').pack(anchor='w')
+        ttk.Label(parent,text='球形地球と単一の仮想反射層による短波の試算。登録帯域・物質設定とは独立しています。',wraplength=720).pack(anchor='w')
+        form=ttk.Frame(parent)
+        form.pack(fill='x',pady=5)
+        entries={}
+        message=tk.StringVar()
+        for i,(key,label,default,lo,hi) in enumerate(SKY_FIELDS):
+            row,col=divmod(i,3)
+            ttk.Label(form,text=label).grid(row=row,column=2*col,sticky='w',pady=2)
+            entries[key]=tk.StringVar()
+            ttk.Entry(form,width=7,textvariable=entries[key]).grid(row=row,column=2*col+1,padx=5)
+        canvas=tk.Canvas(parent,height=95,bg='#eff6fc',highlightthickness=0)
+        canvas.pack(fill='x')
+        summary=tk.StringVar()
+        ttk.Label(parent,textvariable=summary,wraplength=735,foreground='#075d66').pack(anchor='w',pady=3)
+        ttk.Label(parent,text='地表距離は経路に沿った累計。損失は全経路の自由空間損失と各回の指定損失の合計です。実際の受信可否は予測できません。',wraplength=740).pack(anchor='w')
+        table=ttk.Treeview(parent,columns=('n','ground','path','loss'),show='headings',height=8)
+        for key,title in zip(table['columns'],('ホップ','累計地表距離 (km)','累計経路長 (km)','累計損失 (dB)')):
+            table.heading(key,text=title)
+            table.column(key,width=130,anchor='center')
+        bar=ttk.Scrollbar(parent,command=table.yview)
+        table.configure(yscrollcommand=bar.set)
+        bar.pack(side='right',fill='y')
+        table.pack(fill='both',expand=True)
+
+        def draw(event=None):
+            w=max(100,canvas.winfo_width())-28
+            canvas.delete('all')
+            for y,title in [(24,'電離層'),(76,'地表')]:
+                canvas.create_line(14,y,w+14,y,fill='#97afbe')
+                canvas.create_text(14,y-10,text=title,anchor='w',fill='#35516a')
+            canvas.create_text(w+14,12,text='模式図',anchor='e')
+            if not sky_path(self.sky)[1]:
+                canvas.create_line(14,76,14+w/2,6,arrow='last',fill='#b45c17',width=2)
+                return
+            hops=self.sky['hops']
+            for n in range(hops):
+                x=14+n*w/hops
+                canvas.create_line(x,76,x+w/(2*hops),24,x+w/hops,76,width=2,fill='#087780',arrow='last')
+                canvas.create_text(x+w/hops,85,text=str(n+1))
+        canvas.bind('<Configure>',draw)
+
+        def refresh_result(*_):
+            limit,rows=sky_path(self.sky)
+            duty=self.groups[0].duty_percent.get()
+            if not rows:
+                result='上限を超えるため地上に戻りません'
+            else:
+                average=f'{10*math.log10(duty/100)-rows[-1][3]:.1f} dB' if duty else '0（送信なし）'
+                result=f'{len(rows)}ホップで累計 {rows[-1][1]:,.1f} km ｜ 時間連続性 {duty}%・送信時基準の平均強度比 {average}'
+            summary.set(f'推定最高使用周波数 {limit:.2f} MHz ｜ {result}')
+        self.groups[0].duty_percent.trace_add('write',refresh_result)
+
+        def refresh():
+            for key,var in entries.items():
+                var.set(str(self.sky[key]))
+            limit,rows=sky_path(self.sky)
+            table.delete(*table.get_children())
+            for n,d,l,loss in rows:
+                table.insert('','end',values=(n,f'{d:,.1f}',f'{l:,.1f}',f'{loss:.1f}'))
+            refresh_result()
+            message.set('')
+            draw()
+        self.refresh_sky=refresh
+
+        def commit(reset=False):
+            try:
+                cfg=sky_settings() if reset else sky_settings({k:float(v.get()) for k,v in entries.items()})
+            except (ValueError,OverflowError):
+                message.set('範囲または数値を確認してください')
+                return
+            previous=self.sky
+            self.sky=cfg
+            try:
+                self.persist()
+            except OSError:
+                self.sky=previous
+                message.set('保存できませんでした')
+                return
+            refresh()
+            message.set('保存済み')
+        actions=ttk.Frame(form)
+        actions.grid(row=2,column=2,columnspan=4,sticky='w')
+        ttk.Button(actions,text='計算・保存',command=commit).pack(side='left')
+        ttk.Button(actions,text='初期値',command=lambda:commit(True)).pack(side='left')
+        ttk.Label(actions,textvariable=message).pack(side='left')
+        refresh()
 
     def material_search_changed(self, *_):
         job=getattr(self,"_material_search_job",None)
@@ -2077,7 +2210,7 @@ class DualApp(tk.Tk):
         DATA.mkdir(parents=True,exist_ok=True)
         tmp=self.path.with_suffix('.tmp')
         serialized=json.dumps({'groups':[g.state_data for g in self.groups],
-                               'band_memos':self.band_memos,'body_settings':self.body_settings},
+                               'band_memos':self.band_memos,'body_settings':self.body_settings,'skywave':self.sky},
                               ensure_ascii=False,separators=(',',':'))
         if getattr(self,'_last_saved_serialized',None)==serialized and self.path.exists(): return
         tmp.write_text(serialized,encoding='utf-8')
@@ -2551,6 +2684,7 @@ class CloudDualApp(DualApp):
                  moving_receiver=dict(g.moving_receiver),
                  harmonics=dict(g.harmonics), resonance=g.resonance_settings())
         propagation = [panel.wave_details['propagation'] for panel in self.material_panels]
+        f['skywave'] = self.sky
         f['material_layout'] = 'g1-g10-water'
         f['wave_details'] = [
             p.cloud_wave_row(p.wave_details) if getattr(p, 'wave_saved', False) else None
@@ -2566,6 +2700,7 @@ class CloudDualApp(DualApp):
 
     def cloud_apply(self,v):
         f=json.loads(v['frequency']); rates=json.loads(v['rates'])
+        sky = sky_settings(f['skywave']) if 'skywave' in f else None
         new_layout=f.get('material_layout') == 'g1-g10-water'
         old_ultrasound = ["音波：超音波（20kHz超〜1MHz未満）","音波：高周波超音波（1MHz〜1GHz未満）","音波：極超音波（1GHz〜1THz未満）","音波：テラヘルツ音響波（1〜10THz）","音波：高周波フォノン（THz帯・仮想）","音波：極超音波（1GHz以上）"]
         aliases = dict.fromkeys(old_ultrasound, '音波：超音波（20kHz超・上限なし）')
@@ -2640,6 +2775,9 @@ class CloudDualApp(DualApp):
                     if k in panel.edit_rates: panel.edit_rates[k].set(value)
             finally: panel.loading_editor=False
             panel.apply_body()
+        if sky is not None and self.sky != sky:
+            self.sky=sky
+            self.refresh_sky()
         g.save()
         self.rebuild_shared()
         g.refresh()
