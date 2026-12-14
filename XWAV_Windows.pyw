@@ -10,7 +10,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 225
+APP_VERSION = 226
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'
@@ -66,6 +66,26 @@ SOUND_BANDS = [
 BANDS.extend(SOUND_BANDS)
 # Symbolic registration domains, not physical frequency limits.
 BANDS.extend([("力学波","力学波：弾性波",0,None),("力学波","力学波：地震波",0,None),("力学波","力学波：水面波",0,None),("力学波","力学波：内部波",0,None),("力学波","力学波：衝撃波",0,None),("重力波","重力波：時空の変動",0,None),("物質波","物質波：電子波",0,None),("物質波","物質波：中性子波",0,None),("物質波","物質波：原子波",0,None),("プラズマ波","プラズマ波：電子波",0,None),("プラズマ波","プラズマ波：イオン波",0,None),("スピン波","スピン波：磁性体",0,None),("熱波","熱波：温度変動",0,None),("反応・興奮波","反応・興奮波：化学波",0,None),("反応・興奮波","反応・興奮波：神経興奮波",0,None)])
+BANDS.extend([
+    ("力学波", "力学波：縦波", 0, None),
+    ("力学波", "力学波：横波", 0, None),
+    ("力学波", "力学波：ねじり波", 0, None),
+    ("力学波", "力学波：曲げ波", 0, None),
+    ("力学波", "力学波：レイリー波", 0, None),
+    ("力学波", "力学波：ラブ波", 0, None),
+    ("力学波", "力学波：ラム波", 0, None),
+    ("流体波", "流体波：毛細管波", 0, None),
+    ("流体波", "流体波：重力表面波", 0, None),
+    ("流体波", "流体波：ロスビー波", 0, None),
+    ("物質波", "物質波：陽子波", 0, None),
+    ("物質波", "物質波：分子波", 0, None),
+    ("物質波", "物質波：イオン物質波", 0, None),
+    ("プラズマ波", "プラズマ波：アルヴェーン波", 0, None),
+    ("プラズマ波", "プラズマ波：磁気音波", 0, None),
+    ("結晶格子波", "結晶格子波：音響フォノン", 0, None),
+    ("結晶格子波", "結晶格子波：光学フォノン", 0, None),
+    ("量子集団波", "量子集団波：第二音波", 0, None),
+])
 BAND_NAMES = {name for _, name, _, _ in BANDS}
 
 
@@ -83,7 +103,7 @@ def registered_resonance_enabled(settings):
     return not (isinstance(settings, dict) and settings.get('mode') == 'registered' and settings.get('enabled') is False)
 
 
-GROUPS = ['静的電磁場','超低周波変動','電波','赤外線','可視光','紫外線','X線','ガンマ線','音波']
+GROUPS = list(dict.fromkeys(group for group, _, _, _ in BANDS))
 # ガンマ線に既知の厳密な周波数上限はありません。最後の帯域は上限なしの記号管理です。
 
 
@@ -1575,7 +1595,7 @@ class DualApp(tk.Tk):
         for tree in (t,self.shared_sound,self.shared_other): tree.delete(*tree.get_children())
         selected_iid = None
         for i,b in enumerate(BANDS):
-            tree=self.shared_sound if b[0]=='音波' else self.shared_other if b[0] in ('力学波','重力波','物質波','プラズマ波','スピン波','熱波','反応・興奮波') else t
+            tree=self.shared_sound if b[0]=='音波' else self.shared_other if b[0] in ('力学波','重力波','物質波','プラズマ波','スピン波','熱波','反応・興奮波','流体波','結晶格子波','量子集団波') else t
             tree.insert('', 'end',iid=str(i),values=('','',b[1],self.band_memos.get(self.memo_key(b),'')))
             if b[1] == name: selected_iid = str(i)
         self.refresh_shared()
