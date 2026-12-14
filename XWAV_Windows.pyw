@@ -11,7 +11,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 248
+APP_VERSION = 249
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'
@@ -1260,7 +1260,7 @@ def material_search_key(value):
     return ''.join(chr(ord(ch)-96) if 'ァ' <= ch <= 'ヶ' else ch for ch in value)
 
 
-MATERIAL_GROUP_LABELS = ('G1 水分子', 'G2 水分子', 'G3 水分子', 'G4 金属', 'G5 プラスチック', 'G6 衣類関連', 'G7 食材', 'G8 植物', 'G9 人体', 'G10 動物')
+MATERIAL_GROUP_LABELS = ('G1 水分子', 'G2 水分子', 'G3 水分子', 'G4 金属', 'G5 プラスチック', 'G6 衣類関連', 'G7 食材', 'G8 植物', 'G9 人体・動物')
 
 
 class MaterialGroupPanel(ttk.Frame):
@@ -1273,7 +1273,7 @@ class MaterialGroupPanel(ttk.Frame):
 
     def persist(self):
         self.owner.material_group_states[self.index]=self.body_settings
-        self.owner.body_settings={'model':'g1_g10_life','material_groups':self.owner.material_group_states}
+        self.owner.body_settings={'model':'g1_g9_life','material_groups':self.owner.material_group_states}
         if len(self.owner.material_panels) == len(MATERIAL_GROUP_LABELS):
             self.owner.persist()
 
@@ -1785,7 +1785,7 @@ LEGACY_STATES = (
 def clean_legacy_data(path):
     # Validate migrated data without deleting prior sources.
     body = json.loads(path.read_text(encoding='utf-8'))['body_settings']
-    if body.get('model') != 'g1_g10_life' or len(body['material_groups']) != len(MATERIAL_GROUP_LABELS):
+    if body.get('model') != 'g1_g9_life' or len(body['material_groups']) != len(MATERIAL_GROUP_LABELS):
         raise ValueError('移行後の設定を確認できません')
     # Keep prior state and wave-detail files as recovery data.
 
@@ -1836,8 +1836,8 @@ class DualApp(tk.Tk):
         self.geometry(f'{width}x{max(500,self.winfo_screenheight()-100)}+{max(0, screen_width-width)}+0')
         self.minsize(min(800, screen_width), 500)
         self.groups=[]
-        self.path=DATA / 'em_material_g1_g10_life.json'
-        source=next((DATA / name for name in (self.path.name,'em_material_g1_g7_food.json','em_material_g1_g6_water.json','em_material_g1_g10_water.json','em_material_g5_g8.json','em_material_g5_g7.json',*LEGACY_STATES) if (DATA / name).exists()),None)
+        self.path=DATA / 'em_material_g1_g9_life.json'
+        source=next((DATA / name for name in (self.path.name,'em_material_g1_g10_life.json','em_material_g1_g7_food.json','em_material_g1_g6_water.json','em_material_g1_g10_water.json','em_material_g5_g8.json','em_material_g5_g7.json',*LEGACY_STATES) if (DATA / name).exists()),None)
         if source:
             try:
                 data=json.loads(source.read_text(encoding='utf-8'))
@@ -1849,8 +1849,8 @@ class DualApp(tk.Tk):
         else:
             data={'groups':[load_state()]}
         self.body_settings = dict(data.get('body_settings', {}))
-        if self.body_settings.get('model') not in ('g5_g7','g5_g8','g1_g10_water','g1_g6_water','g1_g7_food','g1_g10_life') and not self.body_settings.get('world_catalog_v2'): self.body_settings = {}
-        self.migrating_water_groups = self.body_settings.get('model') not in ('g1_g10_water','g1_g6_water','g1_g7_food','g1_g10_life')
+        if self.body_settings.get('model') not in ('g5_g7','g5_g8','g1_g10_water','g1_g6_water','g1_g7_food','g1_g10_life','g1_g9_life') and not self.body_settings.get('world_catalog_v2'): self.body_settings = {}
+        self.migrating_water_groups = self.body_settings.get('model') not in ('g1_g10_water','g1_g6_water','g1_g7_food','g1_g10_life','g1_g9_life')
         self.band_memos = dict(data.get('band_memos', {}))
         states=data['groups']
         states=states[:1] or [{'version':1,'active':[],'band_signs':{}}]
@@ -2235,13 +2235,13 @@ class DualApp(tk.Tk):
             "軟体動物・海の無脊椎動物": ["マダコ","ミズダコ","アオリイカ","スルメイカ","コウイカ","ダイオウイカ","ウミウシ","アメフラシ","タニシ","カワニナ","マガキ","アコヤガイ","ミズクラゲ","エチゼンクラゲ","アカクラゲ","カツオノエボシ","ヒドラ","ミドリイシ","オニヒトデ","クモヒトデ","バフンウニ","ムラサキウニ","マナマコ","ゴカイ","ケヤリムシ"],
             "身近な昆虫": ["ナナホシテントウ","ナミテントウ","ノコギリクワガタ","オオクワガタ","コクワガタ","ミヤマクワガタ","カナブン","コガネムシ","カミキリムシ","ゴマダラカミキリ","ゲンジボタル","ヘイケボタル","キアゲハ","クロアゲハ","ナミアゲハ","アオスジアゲハ","ヤマトシジミ（蝶）","ツマグロヒョウモン","ヤマトシロアリ","クロオオアリ","クロヤマアリ","ニホンミツバチ","セイヨウミツバチ","アシナガバチ","オオスズメバチ","アブラムシ","カメムシ","チャバネゴキブリ","クロゴキブリ","イエバエ","ショウジョウバエ","ヒトスジシマカ","アカイエカ","オオカマキリ","エンマコオロギ","ニイニイゼミ","ハグロトンボ"],
         }
-        catalogs=[water, water, water, metals, plastics, clothing, food, plants, human, animals]
+        catalogs=[water, water, water, metals, plastics, clothing, food, plants, {**human, **{"動物｜"+k:v for k,v in animals.items()}}]
         prior=old.get('material_groups',[])
         if old.get('model') in ('g1_g10_water','g1_g6_water'):
             prior=prior[:6]
         elif old.get("model") == "g1_g7_food":
             prior=prior[:7]
-        if old.get('model') not in ('g1_g10_water','g1_g6_water','g1_g7_food','g1_g10_life'):
+        if old.get('model') not in ('g1_g10_water','g1_g6_water','g1_g7_food','g1_g10_life','g1_g9_life'):
             if old.get('model') not in ('g5_g7','g5_g8'):
                 prior=prior[4:8]
             # Only old G5 describes water; retain its settings at G5.
@@ -2262,7 +2262,7 @@ class DualApp(tk.Tk):
                               common_rates=rates,merge_aliases=aliases,
                               wave_details=prev.get('wave_details',{})))
         self.material_group_states=saved
-        self.body_settings={'model':'g1_g10_life','material_groups':saved}
+        self.body_settings={'model':'g1_g9_life','material_groups':saved}
         self.material_panels=[]
         panes = ttk.Panedwindow(parent, orient='vertical')
         panes.pack(fill='both', expand=True)
@@ -2579,7 +2579,7 @@ class DualApp(tk.Tk):
         g.refresh()
 
     def persist(self):
-        if len(self.groups)!=1 or self.body_settings.get("model")!="g1_g10_life": return
+        if len(self.groups)!=1 or self.body_settings.get("model")!="g1_g9_life": return
         self.refresh_linked_rates()
         DATA.mkdir(parents=True,exist_ok=True)
         tmp=self.path.with_suffix('.tmp')

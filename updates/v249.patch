@@ -1,0 +1,38 @@
+diff --git a/XWAV_Windows.pyw b/XWAV_Windows.pyw
+index 1fd622f..c1b36db 100644
+--- a/XWAV_Windows.pyw
++++ b/XWAV_Windows.pyw
+@@ -14 +14 @@ from pathlib import Path
+-APP_VERSION = 248
++APP_VERSION = 249
+@@ -1263 +1263 @@ def material_search_key(value):
+-MATERIAL_GROUP_LABELS = ('G1 水分子', 'G2 水分子', 'G3 水分子', 'G4 金属', 'G5 プラスチック', 'G6 衣類関連', 'G7 食材', 'G8 植物', 'G9 人体', 'G10 動物')
++MATERIAL_GROUP_LABELS = ('G1 水分子', 'G2 水分子', 'G3 水分子', 'G4 金属', 'G5 プラスチック', 'G6 衣類関連', 'G7 食材', 'G8 植物', 'G9 人体・動物')
+@@ -1276 +1276 @@ class MaterialGroupPanel(ttk.Frame):
+-        self.owner.body_settings={'model':'g1_g10_life','material_groups':self.owner.material_group_states}
++        self.owner.body_settings={'model':'g1_g9_life','material_groups':self.owner.material_group_states}
+@@ -1788 +1788 @@ def clean_legacy_data(path):
+-    if body.get('model') != 'g1_g10_life' or len(body['material_groups']) != len(MATERIAL_GROUP_LABELS):
++    if body.get('model') != 'g1_g9_life' or len(body['material_groups']) != len(MATERIAL_GROUP_LABELS):
+@@ -1839,2 +1839,2 @@ class DualApp(tk.Tk):
+-        self.path=DATA / 'em_material_g1_g10_life.json'
+-        source=next((DATA / name for name in (self.path.name,'em_material_g1_g7_food.json','em_material_g1_g6_water.json','em_material_g1_g10_water.json','em_material_g5_g8.json','em_material_g5_g7.json',*LEGACY_STATES) if (DATA / name).exists()),None)
++        self.path=DATA / 'em_material_g1_g9_life.json'
++        source=next((DATA / name for name in (self.path.name,'em_material_g1_g10_life.json','em_material_g1_g7_food.json','em_material_g1_g6_water.json','em_material_g1_g10_water.json','em_material_g5_g8.json','em_material_g5_g7.json',*LEGACY_STATES) if (DATA / name).exists()),None)
+@@ -1852,2 +1852,2 @@ class DualApp(tk.Tk):
+-        if self.body_settings.get('model') not in ('g5_g7','g5_g8','g1_g10_water','g1_g6_water','g1_g7_food','g1_g10_life') and not self.body_settings.get('world_catalog_v2'): self.body_settings = {}
+-        self.migrating_water_groups = self.body_settings.get('model') not in ('g1_g10_water','g1_g6_water','g1_g7_food','g1_g10_life')
++        if self.body_settings.get('model') not in ('g5_g7','g5_g8','g1_g10_water','g1_g6_water','g1_g7_food','g1_g10_life','g1_g9_life') and not self.body_settings.get('world_catalog_v2'): self.body_settings = {}
++        self.migrating_water_groups = self.body_settings.get('model') not in ('g1_g10_water','g1_g6_water','g1_g7_food','g1_g10_life','g1_g9_life')
+@@ -2238 +2238 @@ class DualApp(tk.Tk):
+-        catalogs=[water, water, water, metals, plastics, clothing, food, plants, human, animals]
++        catalogs=[water, water, water, metals, plastics, clothing, food, plants, {**human, **{"動物｜"+k:v for k,v in animals.items()}}]
+@@ -2244 +2244 @@ class DualApp(tk.Tk):
+-        if old.get('model') not in ('g1_g10_water','g1_g6_water','g1_g7_food','g1_g10_life'):
++        if old.get('model') not in ('g1_g10_water','g1_g6_water','g1_g7_food','g1_g10_life','g1_g9_life'):
+@@ -2265 +2265 @@ class DualApp(tk.Tk):
+-        self.body_settings={'model':'g1_g10_life','material_groups':saved}
++        self.body_settings={'model':'g1_g9_life','material_groups':saved}
+@@ -2582 +2582 @@ class DualApp(tk.Tk):
+-        if len(self.groups)!=1 or self.body_settings.get("model")!="g1_g10_life": return
++        if len(self.groups)!=1 or self.body_settings.get("model")!="g1_g9_life": return
