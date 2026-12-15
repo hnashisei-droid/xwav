@@ -28,7 +28,7 @@ main{max-width:1300px;margin:auto}
  #liveMix .line label{max-width:100%}
  #liveMix input[type=range]{min-width:0;flex:1}
 }
-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="292">v292</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
+</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="293">v293</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期">
   <div id="cloudPanel">
     <small id="cloudReceived" role="status"></small>
@@ -174,13 +174,45 @@ try{
   saveGroups('xwav-rates',rates);
   saveGroups('xwav-wave-details',waveDetails);
 }catch{}
+// Dimensionless cross-section. Follow the contour in both directions,
+// then extend from every contour sample to the centre along its radius.
+function traceSection(radius, samples=360, layers=16){
+  const points=Array.from({length:samples},(_,i)=>{
+    const a=2*Math.PI*i/samples,r=radius(a);
+    return [r*Math.cos(a),r*Math.sin(a)];
+  });
+  const arc=[0];
+  points.forEach(([x,y],i)=>{
+    const [u,v]=points[(i+1)%samples];
+    arc.push(arc[i]+Math.hypot(u-x,v-y));
+  });
+  const perimeter=arc[samples];
+  const surface=points.map((_,i)=>Math.min(arc[i],perimeter-arc[i]));
+  const paths=points.map(([x,y],i)=>Array.from({length:layers+1},
+    (_,j)=>surface[i]+Math.hypot(x,y)*j/layers));
+  const centre=Math.min(...paths.map(row=>row[layers]));
+  return {perimeter,surface,paths,centre};
+}
+function sectionExample(){
+  // A curved profile with ripples and a narrow recess at a quarter turn.
+  const n=360,layers=16;
+  const trace=traceSection(a=>1+0.08*Math.sin(6*a)-0.55*Math.exp(-(((a-Math.PI/2)/0.11)**2)),n,layers);
+  const round=x=>Number(x.toFixed(4));
+  return {profile:'rippled_notch_v1',samples:n,layers,
+    perimeter:round(trace.perimeter),back:round(trace.surface[n/2]),
+    recess:round(trace.surface[n/4]),recess_mid_layer:round(trace.paths[n/4][layers/2]),
+    centre:round(trace.centre)};
+}
+const sectionResult=sectionExample();
 // A universal domain is a modeling assumption, not a measured propagation result.
 function coverageModel(){
   if(!waveDetails[0].propagation.virtual_em_coverage)return {enabled:false};
   return {
-    enabled:true,simulation_only:true,model:'universal_domain_v1',
+    enabled:true,simulation_only:true,model:'universal_domain_v2',
     scope:'all_virtual_space',materials:'all',surfaces:'all',interiors:'all',
-    max_depth:null,requires_registration:false
+    max_depth:null,requires_registration:false,
+    routing:{surface:'bidirectional_contour',interior:'radial_from_each_point',
+      units:'dimensionless',example:sectionResult}
   };
 }
 const cloudFrequencyRefresh=[];
@@ -492,12 +524,21 @@ const commonCoverage=$('commonCoverage'),commonToggle=el('input'),commonLabel=el
 commonToggle.type='checkbox';
 commonLabel.append(commonToggle,document.createTextNode(' 全物質モード'));
 commonCoverage.append(commonLabel,commonReport,el('p','仮想モデルの対象範囲です。実際の電波の到達や物質への作用は計算しません。'));
+const routeDetails=el('details');
+routeDetails.append(el('summary','沿面経路の計算例（仮想断面）'));
+commonCoverage.append(routeDetails);
 function refreshCommonCoverage(){
   const model=coverageModel();
   commonToggle.checked=model.enabled;
-  commonReport.textContent=model.enabled
-    ? ' ON ・ 仮想空間全体（すべての材質・表面・内部を含む）。個別登録不要、深さの制限なし。'
-    : ' OFF';
+  commonReport.textContent=model.enabled?' ON ・ 全空間の表面と内部を対象にします。材質の登録は不要です。':' OFF';
+  routeDetails.hidden=!model.enabled;
+  if(!model.enabled)return;
+  const r=model.routing.example;
+  routeDetails.replaceChildren(el('summary','沿面経路の計算例（仮想断面）'),
+    el('p','曲面と凹凸のある断面を両方向にたどり、短い側の経路を採用します。隙間は細いくぼみで表現しています。'),
+    el('p','表面の起点から裏側まで '+r.back+'、くぼみの底まで '+r.recess+'、そこから内部の中間層までの累計 '+r.recess_mid_layer+'。'),
+    el('p','各表面点から中心へ進む経路の最短距離は '+r.centre+'。'),
+    el('small','距離は単位なし。計算例では輪郭を'+r.samples+'点、内部を'+r.layers+'層に分割しています。実物の形状は測定していません。'));
 }
 commonToggle.onchange=()=>{
   const next=waveDetails.map((g,i)=>i===0?{...g,propagation:{...g.propagation,virtual_em_coverage:commonToggle.checked}}:g);
@@ -609,7 +650,7 @@ refreshCommonCoverage();
    const rates=linkedMaterialRates().map(r=>[r.transmission,r.absorption,r.reflection])
    const settings={...fstate,virtual_coverage:coverageModel(),material_layout:'g1-g10-water',food_group:7,life_groups:true,hazard_group:10,
      additional_groups:{rates,propagation:waveDetails.map(g=>g.propagation)},wave_details:waveDetails}
-   return JSON.stringify({schema:'xwav.obs-settings.v1',version:292,simulation_only:true,settings,group_enabled:enabled,
+   return JSON.stringify({schema:'xwav.obs-settings.v1',version:293,simulation_only:true,settings,group_enabled:enabled,
      audio:{kind:'live 4FSK data',sample_rate:ctx.sampleRate,contains_simulation_frequencies:false}})
  }
  // 48 kHz, 40 frames per symbol, high pair first. Gzip includes CRC32.
@@ -842,7 +883,7 @@ onAuthStateChanged(auth,u=>{
       }
       initialSync=false;
       const v=s.val(),current=snapshot(),frequency=JSON.parse(v.frequency);
-      needsCompatibleFormat=frequency.virtual_coverage?.model==="abstract_regions_v2"||(frequency.phase_difference?.enabled!==false&&frequency.phase_difference?.scope!=="each_frequency")||frequency.material_layout!=='g1-g10-water'||frequency.food_group!==7||frequency.life_groups!==true||frequency.hazard_group!==10||(frequency.additional_groups?.rates?.length??0)>names.length;
+      needsCompatibleFormat=["abstract_regions_v2","universal_domain_v1"].includes(frequency.virtual_coverage?.model)||(frequency.phase_difference?.enabled!==false&&frequency.phase_difference?.scope!=="each_frequency")||frequency.material_layout!=='g1-g10-water'||frequency.food_group!==7||frequency.life_groups!==true||frequency.hazard_group!==10||(frequency.additional_groups?.rates?.length??0)>names.length;
       remoteKey=key(v);
       if(remoteKey!==sendingKey&&remoteKey!==key(current)){
         clearTimeout(timer);
