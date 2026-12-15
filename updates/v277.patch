@@ -1,0 +1,108 @@
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -166,1 +166,1 @@
+-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="276">v276</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
++</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="277">v277</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
+@@ -261,1 +261,2 @@
+-  ['troposcatter','対流圏散乱伝搬'],
++  ['troposcatter','対流圏散乱伝搬'],
++  ['virtual_em_coverage','電磁波：全領域仮想走査'],
+@@ -264,1 +265,1 @@
+-  const flags=Object.fromEntries(propagationFlags.map(([key])=>[key,raw?.[key]===undefined?key==='omni':raw[key]===true]));
++  const flags=Object.fromEntries(propagationFlags.map(([key])=>[key,raw?.[key]===undefined?['omni','virtual_em_coverage'].includes(key):raw[key]===true]));
+@@ -505,1 +506,13 @@
+-const propagationRefresh=[],waveRefresh=[];
++const coverageNames=["起点","表面","側面","裏面","内部","中心部","境界面","多層領域","隙間","空洞","障害物背後","固体領域","液体領域","気体領域","遮断領域（比較用）"],coverageEdges=[[0,1],[0,2],[1,6],[1,7],[2,3],[2,8],[3,10],[6,4],[7,4],[4,5],[8,9],[9,10],[4,11],[6,12],[9,13]];
++function virtualCoverage(){
++ const adj=Array.from({length:coverageNames.length},()=>[]);
++ for(const [a,b] of coverageEdges){adj[a].push(b);adj[b].push(a);}
++ const steps=Array(coverageNames.length).fill(-1),queue=[0];steps[0]=0;
++ for(let i=0;i<queue.length;i++){
++  const at=queue[i];
++  for(const next of adj[at])if(steps[next]<0){steps[next]=steps[at]+1;queue.push(next);}
++ }
++ return steps;
++}
++const coverageNote="電磁波の仮想カバー範囲を抽象グラフで走査する機能。領域ラベルは実物の位置・材質を表さず、段数は距離や時間ではありません。到達表示はグラフ上の訪問のみで、電磁場、透過率、強度、実際の照射・出力は計算・変更しません。遮断領域は比較用に接続なしとします。";
++const propagationRefresh=[],waveRefresh=[];
+@@ -554,1 +567,12 @@
+-  plot.append(el('h4','共通の抽象領域：数値例'),el('small',regionBudgetNote),regionReport);
++  plot.append(el('h4','共通の抽象領域：数値例'),el('small',regionBudgetNote),regionReport);
++  const coverageReport=el('output');
++  plot.append(el('h4','電磁波：全領域仮想走査'),el('small',coverageNote),coverageReport);
++  function renderCoverage(on){
++    if(!on){coverageReport.textContent='仮想走査 OFF';return;}
++    const steps=virtualCoverage(),targets=coverageNames.slice(1,-1);
++    const reached=targets.filter((_,i)=>steps[i+1]>=0);
++    coverageReport.replaceChildren(el('p','抽象対象の訪問率 '+(100*reached.length/targets.length).toFixed(0)+'%（'+reached.length+'/'+targets.length+'）'),el('p',reached.join('・')),el('p','未接続：'+coverageNames.filter((_,i)=>steps[i]<0).join('・')));
++    const table=el('table');
++    for(let i=1;i<coverageNames.length;i++){const tr=el('tr');tr.append(el('td',coverageNames[i]),el('td',steps[i]<0?'未到達':steps[i]+'段'));table.append(tr);}
++    coverageReport.append(table);
++  }
+@@ -576,1 +600,2 @@
+-    renderRegions(p.enabled&&enabled[group]);
++    renderRegions(p.enabled&&enabled[group]);
++    renderCoverage(p.virtual_em_coverage);
+diff --git a/XWAV_Windows.pyw b/XWAV_Windows.pyw
+--- a/XWAV_Windows.pyw
++++ b/XWAV_Windows.pyw
+@@ -14,1 +14,1 @@
+-APP_VERSION = 276
++APP_VERSION = 277
+@@ -1084,1 +1084,2 @@
+-    ('troposcatter', '対流圏散乱伝搬'),
++    ('troposcatter', '対流圏散乱伝搬'),
++    ('virtual_em_coverage', '電磁波：全領域仮想走査'),
+@@ -1091,1 +1092,1 @@
+-    result = {name: raw.get(name, name == 'omni') is True for name, _ in PROPAGATION_FLAGS}
++    result = {name: raw.get(name, name in ('omni','virtual_em_coverage')) is True for name, _ in PROPAGATION_FLAGS}
+@@ -1137,1 +1138,23 @@
+-def log_operand(value):
++COVERAGE_NAMES = ("起点", "表面", "側面", "裏面", "内部", "中心部", "境界面", "多層領域", "隙間", "空洞", "障害物背後", "固体領域", "液体領域", "気体領域", "遮断領域（比較用）")
++COVERAGE_EDGES = ((0, 1), (0, 2), (1, 6), (1, 7), (2, 3), (2, 8), (3, 10), (6, 4), (7, 4), (4, 5), (8, 9), (9, 10), (4, 11), (6, 12), (9, 13))
++COVERAGE_NOTE = "電磁波の仮想カバー範囲を抽象グラフで走査する機能。領域ラベルは実物の位置・材質を表さず、段数は距離や時間ではありません。到達表示はグラフ上の訪問のみで、電磁場、透過率、強度、実際の照射・出力は計算・変更しません。遮断領域は比較用に接続なしとします。"
++
++
++def virtual_coverage():
++    """Abstract reachability, unrelated to electromagnetic field or exposure."""
++    adj = [[] for _ in COVERAGE_NAMES]
++    for a,b in COVERAGE_EDGES:
++        adj[a].append(b)
++        adj[b].append(a)
++    steps = [-1] * len(COVERAGE_NAMES)
++    queue = [0]
++    steps[0] = 0
++    for at in queue:
++        for nxt in adj[at]:
++            if steps[nxt] < 0:
++                steps[nxt] = steps[at] + 1
++                queue.append(nxt)
++    return steps
++
++
++def log_operand(value):
+@@ -1718,1 +1741,1 @@
+-        start = len(visible_flags)//2 + 1
++        start = (len(visible_flags)+1)//2 + 1
+@@ -1738,1 +1761,15 @@
+-        def render_regions(on):
++        coverage_summary = tk.StringVar()
++        ttk.Label(controls,text=COVERAGE_NOTE,wraplength=250).grid(row=start+6,column=0,columnspan=2,sticky='w',pady=(4,0))
++        ttk.Label(controls,textvariable=coverage_summary,wraplength=250,justify='left').grid(row=start+7,column=0,columnspan=2,sticky='w')
++        def render_coverage(on):
++            if not on:
++                coverage_summary.set('全領域仮想走査 OFF')
++                return
++            steps = virtual_coverage()
++            targets = len(COVERAGE_NAMES)-2
++            reached = sum(step >= 0 for step in steps[1:-1])
++            lines = [f'抽象対象の訪問率：{reached/targets:.0%}（{reached}/{targets}）']
++            for name,step in zip(COVERAGE_NAMES[1:],steps[1:]):
++                lines.append(name+'：'+(str(step)+'段' if step >= 0 else '未到達'))
++            coverage_summary.set('\n'.join(lines))
++        def render_regions(on):
+@@ -1750,1 +1787,2 @@
+-            render_regions(settings['enabled'] and self.body_enabled.get())
++            render_regions(settings['enabled'] and self.body_enabled.get())
++            render_coverage(settings['virtual_em_coverage'])
