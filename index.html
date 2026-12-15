@@ -178,6 +178,26 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
     <small id="remoteStatus" role="status">PC未確認</small>
   </div>
 </section>
+<section class="panel" id="liveMix">
+<style>
+#liveMix .line{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:10px 0}
+#liveMix input,#liveMix select{max-width:100%;min-width:0}
+#liveMix label{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap}
+#liveMix output{font-variant-numeric:tabular-nums}
+#liveMix #lmStart{background:#135d72;color:white}
+</style>
+<h2>OBS ライブ出力</h2>
+<div class="line"><input id="lmFile" type="file" accept="audio/*" aria-label="再生する音源"><label><input type="checkbox" id="lmLoop" checked>ループ</label></div>
+<div class="line"><select id="lmSink" aria-label="出力先"><option value="">システム既定の出力</option></select><button id="lmList">出力先を更新</button><button id="lmAllow">機器名を許可</button></div>
+<small>VB-CABLEを使う場合、ここで CABLE Input、OBSの音声入力キャプチャで CABLE Output を選択します。機器名の取得には一時的にマイクの許可を使い、すぐに解放します。</small>
+<div class="line"><button id="lmStart" disabled>出力開始</button><button id="lmStop" disabled>停止</button>
+<label>音源 <input id="lmMusic" type="range" min="0" max="90" value="70"><output id="lmM"></output></label>
+<label><input id="lmEnable" type="checkbox" checked>設定信号</label>
+<label>信号 <input id="lmLevel" type="range" min="-60" max="-20" value="-40"><output id="lmD"></output></label></div>
+<div role="status" id="lmStatus">PCの音源を選択してください。ファイルは端末内で再生します。</div>
+<p id="lmInfo"></p>
+<small>設定JSONを圧縮し、音声データ信号として繰り返し重ねます。電子音が聞こえる場合があります。配信先にも設定が伝わる可能性があります。音楽との重なりや音声圧縮で復元できない場合があります。設定した物理現象の再現や確認音の再生は行いません。</small>
+</section>
 <section class="panel"><h2>OBS用シミュレーション音源</h2><p><small>OBS用の通常音声（48kHz、短い確認音）。周波数・伝搬条件はWAV内の独自データとJSONに記録します。設定周波数を音声として合成・放射しません。YouTube配信では独自データの保持は保証されないため、JSONは別途共有してください。</small></p><p><small>用意したWAVの音声データは変更せず、XWAVの設定を独自メタデータとJSONに保存します。OBSでは通常の音声として再生され、YouTube配信にメタデータが引き継がれる保証はありません。</small></p><label>元のWAV音源 <input type="file" id="obsSource" accept=".wav,audio/wav"></label> <button type="button" id="obsTag">選択した音源に設定を記録</button> <button type="button" id="obsWav">確認音WAV保存</button> <button type="button" id="obsJson" disabled>同じ設定のJSON保存</button><p id="obsStatus" role="status"></p></section>
 <nav class="toolbar view-tabs" aria-label="メイン画面">
   <button id="freqTab" aria-pressed="true">周波数・波形設定</button>
@@ -1366,6 +1386,136 @@ function selectGroup(i){
 }
 groupTabs.forEach((button,i)=>button.onclick=()=>selectGroup(i));
 selectGroup(0);
+;(()=>{
+ const ui=id=>document.getElementById('lm'+id)
+ const player=new Audio()
+ let url,ctx,music,data,active,revision=0,last='',timer,running=false
+ const status=t=>ui('Status').textContent=t
+ const report=e=>status('出力エラー：'+e.message)
+ const devices=navigator.mediaDevices
+ const selectable=!!window.AudioContext?.prototype.setSinkId && !!devices
+ async function list(){
+   if(!selectable){ui('Sink').options[0].text='OSの既定出力を使用（OS側で変更）';return}
+   const outputs=(await devices.enumerateDevices()).filter(d=>d.kind==='audiooutput'&&d.deviceId&&d.deviceId!=='default')
+   const sel=ui('Sink'),old=sel.value
+   sel.length=1
+   for(const d of outputs)sel.add(new Option(d.label||'出力 '+sel.length,d.deviceId))
+   if(old)sel.value=old
+   if(!sel.selectedOptions.length)sel.selectedIndex=0
+ }
+ ui('List').onclick=()=>list().catch(report)
+ ui('Allow').disabled=ui('List').disabled=!selectable
+ ui('Allow').onclick=async()=>{
+   try{
+     const stream=await devices.getUserMedia({audio:true})
+     stream.getTracks().forEach(t=>t.stop())
+     await list()
+   }catch(e){report(e)}
+ }
+ list().catch(report)
+ function levels(){
+   ui('M').value=ui('Music').value+'%'
+   ui('D').value=ui('Level').value+' dBFS'
+   if(!music)return
+   music.gain.setTargetAtTime(+ui('Music').value/100,ctx.currentTime,.015)
+   data.gain.setTargetAtTime(ui('Enable').checked?10**(+ui('Level').value/20):0,ctx.currentTime,.015)
+ }
+ for(const id of ['Music','Level','Enable'])ui(id).oninput=levels
+ levels()
+ function snapshotLive(){
+   const rates=linkedMaterialRates().map(r=>[r.transmission,r.absorption,r.reflection])
+   const settings={...fstate,skywave:sky,material_layout:'g1-g10-water',food_group:7,life_groups:true,hazard_group:10,
+     additional_groups:{rates,propagation:waveDetails.map(g=>g.propagation)},wave_details:waveDetails}
+   return JSON.stringify({schema:'xwav.obs-settings.v1',version:280,simulation_only:true,settings,group_enabled:enabled,
+     audio:{kind:'live 4FSK data',sample_rate:ctx.sampleRate,contains_simulation_frequencies:false}})
+ }
+ // 48 kHz, 40 frames per symbol, high pair first. Gzip includes CRC32.
+ async function encode(json){
+   const stream=new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))
+   const bytes=new Uint8Array(await new Response(stream).arrayBuffer())
+   if(bytes.length>65535)throw Error('設定データが大きすぎます')
+   const packet=Uint8Array.of(0x33,0x33,0x58,0x57,0x41,0x56,bytes.length>>8,bytes.length&255,...bytes)
+   const buffer=ctx.createBuffer(1,packet.length*160+4800,48000)
+   const samples=buffer.getChannelData(0)
+   const tones=Array.from({length:4},(_,i)=>Float32Array.from({length:40},(_,j)=>Math.sin(2*Math.PI*(5+i)*j/40)))
+   let offset=0
+   for(const byte of packet)for(let shift=6;shift>=0;shift-=2){
+     samples.set(tones[(byte>>shift)&3],offset)
+     offset+=40
+   }
+   return buffer
+ }
+ function retire(pair,now){
+   if(!pair)return
+   const {node,fade}=pair
+   fade.gain.cancelAndHoldAtTime?.(now)
+   fade.gain.linearRampToValueAtTime(0,now+.06)
+   node.stop(now+.07)
+ }
+ async function update(){
+   if(!running)return
+   const json=snapshotLive()
+   if(json===last)return
+   last=json
+   const ticket=++revision
+   try{
+     const buffer=await encode(json)
+     if(!running||ticket!==revision)return
+     const node=ctx.createBufferSource(),fade=ctx.createGain(),now=ctx.currentTime
+     node.buffer=buffer;node.loop=true
+     node.connect(fade).connect(data)
+     fade.gain.setValueAtTime(0,now)
+     fade.gain.linearRampToValueAtTime(1,now+.06)
+     node.start(now,buffer.duration-.09)
+     retire(active,now)
+     active={node,fade}
+     ui('Info').textContent='設定反映 '+new Date().toLocaleTimeString()+' ・ 送信周期 '+buffer.duration.toFixed(1)+' 秒 ・ 4FSK'
+   }catch(e){if(ticket===revision)ui('Info').textContent='設定信号の更新失敗：'+e.message}
+ }
+ function busy(on){
+   for(const id of ['File','Sink','Start'])ui(id).disabled=on
+   ui('List').disabled=ui('Allow').disabled=on||!selectable
+   ui('Stop').disabled=!on
+ }
+ function stop(){
+   running=false;revision++;last='';clearInterval(timer)
+   player.pause()
+   if(ctx)retire(active,ctx.currentTime)
+   active=null;busy(false);status('停止中');ui('Info').textContent=''
+ }
+ ui('Stop').onclick=stop
+ player.onended=stop
+ player.onerror=()=>{stop();status('音源を読み込めません。別の音声形式を選んでください。')}
+ ui('Loop').onchange=()=>player.loop=ui('Loop').checked
+ ui('File').onchange=()=>{
+   const file=ui('File').files[0]
+   if(!file)return
+   if(url)URL.revokeObjectURL(url)
+   player.src=url=URL.createObjectURL(file)
+   ui('Start').disabled=false
+   status('出力先と音量を確認して開始してください。')
+ }
+ ui('Start').onclick=async()=>{
+   busy(true);ui('Stop').disabled=true
+   try{
+     if(!ctx){
+       ctx=new AudioContext({sampleRate:48000})
+       music=ctx.createGain();data=ctx.createGain()
+       ctx.createMediaElementSource(player).connect(music).connect(ctx.destination)
+       data.connect(ctx.destination)
+     }
+     await ctx.resume()
+     if(selectable)await ctx.setSinkId(ui('Sink').value)
+     levels();player.loop=ui('Loop').checked
+     await player.play()
+     running=true;ui('Stop').disabled=false
+     status('出力中 ・ '+ui('Sink').selectedOptions[0].text)
+     const poll=()=>update().catch(e=>ui('Info').textContent=e.message)
+     poll();timer=setInterval(poll,500)
+   }catch(e){stop();report(e)}
+ }
+})()
+
 </script><script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {getAuth,signInWithEmailAndPassword,sendPasswordResetEmail,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
