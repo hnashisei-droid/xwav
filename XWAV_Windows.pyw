@@ -11,7 +11,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 272
+APP_VERSION = 273
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'
@@ -1094,6 +1094,18 @@ TISSUE_REFERENCE = (
     ("腱・靭帯・筋膜", "線維性組織の異方性", "不均一な組織の電気的性質"),
 )
 TISSUE_REFERENCE_NOTE = "人体組織の伝搬現象を学ぶ定性的な参照モデルです。組織別の周波数・透過率・深度・照射条件・生体反応は計算しません。G設定、波源、既存の伝搬計算、再生・出力とは独立しています。"
+TISSUE_MODES = (
+    ("reflection", "境界反射", "境界で波の一部が戻る"),
+    ("refraction", "屈折", "媒質の変化で進行方向が変わる"),
+    ("scattering", "散乱", "不均一性によって波が分散する"),
+    ("absorption", "吸収", "波のエネルギーが媒質に移る"),
+    ("attenuation", "減衰", "吸収・散乱などで伝搬中の強度が低下する"),
+    ("boundary", "境界結合・モード変換", "異なる媒質や波の形態が結合する"),
+    ("multilayer", "多層境界", "複数の境界で現象が繰り返される"),
+)
+TISSUE_MODE_NOTE = "人体組織に関連する物理現象を選択する独立学習モード。ON/OFFは学習項目の選択のみです。人体内の到達、強度、周波数、深度、照射条件、出力・作用の計算や制御には使用しません。"
+TISSUE_MODE_KEYS = tuple((f'tissue_{kind}_mode_{key}',f'{title}：{label}')
+                         for kind,title in INDOOR_KINDS for key,label,_ in TISSUE_MODES)
 PROPAGATION_FLAGS = (
     ('enabled', '空間伝搬モード'),
     ('omni', '全方向伝搬'),
@@ -1115,7 +1127,9 @@ PROPAGATION_FLAGS = (
  ) + INDOOR_KEYS + (
     ('tissue_sound_reference', '音波：人体組織の学習表示'),
     ('tissue_light_reference', '電磁波：人体組織の学習表示'),
-)
+    ('tissue_sound_mode', '音波：人体組織モード（学習用）'),
+    ('tissue_light_mode', '電磁波：人体組織モード（学習用）'),
+) + TISSUE_MODE_KEYS
 
 
 def normalize_propagation(raw):
@@ -1719,7 +1733,7 @@ class MaterialGroupPanel(ttk.Frame):
         parent.bind('<Configure>', fit_columns, add='+')
         settings = self.wave_details['propagation']
         flags = {key: tk.BooleanVar(value=settings[key]) for key, _ in PROPAGATION_FLAGS}
-        visible_flags = tuple(pair for pair in PROPAGATION_FLAGS if pair not in INDOOR_KEYS)
+        visible_flags = tuple(pair for pair in PROPAGATION_FLAGS if pair not in INDOOR_KEYS and pair not in TISSUE_MODE_KEYS)
         for i, (key, label) in enumerate(visible_flags):
             row, col = divmod(i+1, 2)
             ttk.Checkbutton(controls, text='空間伝搬を有効' if key == 'enabled' else label,
@@ -1830,6 +1844,38 @@ class MaterialGroupPanel(ttk.Frame):
                 refresh()
             ttk.Label(dialog,text='共通する現象：反射・屈折・散乱・吸収・減衰。吸収に伴う発熱や組織損傷の可能性にも注意。',wraplength=550).pack(padx=8,pady=4)
         ttk.Button(plot,text='人体組織（学習用）',command=show_tissue_reference).pack(pady=2)
+        def show_tissue_modes():
+            dialog = tk.Toplevel(parent)
+            dialog.title('人体組織：モード設定（学習用）')
+            ttk.Label(dialog,text=TISSUE_MODE_NOTE,wraplength=570).pack(padx=8,pady=5)
+            tabs = ttk.Notebook(dialog)
+            tabs.pack(fill='both',expand=True,padx=8,pady=4)
+            reports = {}
+            for kind,title in INDOOR_KINDS:
+                tab = ttk.Frame(tabs,padding=5)
+                tabs.add(tab,text=title)
+                ttk.Checkbutton(tab,text=title+'：学習モード有効',variable=flags[f'tissue_{kind}_mode']).pack(anchor='w')
+                checks = ttk.Frame(tab)
+                checks.pack(fill='x')
+                for i,(key,label,description) in enumerate(TISSUE_MODES):
+                    ttk.Checkbutton(checks,text=label,variable=flags[f'tissue_{kind}_mode_{key}']).grid(row=i//2,column=i%2,sticky='w')
+                output = tk.StringVar(master=dialog)
+                ttk.Label(tab,textvariable=output,wraplength=550,justify='left').pack(fill='x',pady=5)
+                reports[kind] = output
+            def refresh_modes(*_):
+                for kind,output in reports.items():
+                    active = flags[f'tissue_{kind}_mode'].get()
+                    rows = [(label,description) for key,label,description in TISSUE_MODES if active and flags[f'tissue_{kind}_mode_{key}'].get()]
+                    output.set(str(len(rows))+'/'+str(len(TISSUE_MODES))+'項目\n'+'\n'.join(label+'：'+description for label,description in rows))
+            keys = [f'tissue_{kind}_mode' for kind,_ in INDOOR_KINDS] + [key for key,_ in TISSUE_MODE_KEYS]
+            traces = [(flags[key],flags[key].trace_add('write',refresh_modes)) for key in keys]
+            def cleanup_modes(event):
+                if event.widget is dialog:
+                    for var,trace in traces:
+                        var.trace_remove('write',trace)
+            dialog.bind('<Destroy>',cleanup_modes,add='+')
+            refresh_modes()
+        ttk.Button(plot,text='人体組織モード設定',command=show_tissue_modes).pack(pady=2)
         ttk.Label(plot, text='表面・境界面・曲面・角部・導波路・散乱・再放射の模式図。伝搬率は未計算。', wraplength=146).pack(fill='x')
         def render_surface(settings):
             surface_canvas.delete('all')
