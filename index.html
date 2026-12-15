@@ -193,10 +193,10 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
 <div class="line"><button id="lmStart" disabled>出力開始</button><button id="lmStop" disabled>停止</button>
 <label>音源 <input id="lmMusic" type="range" min="0" max="90" value="70"><output id="lmM"></output></label>
 <label><input id="lmEnable" type="checkbox" checked>設定信号</label>
-<label>信号 <input id="lmLevel" type="range" min="-60" max="-20" value="-40"><output id="lmD"></output></label></div>
+<label>信号上限 <input id="lmLevel" type="range" min="-80" max="-40" value="-58"><output id="lmD"></output></label></div>
 <div role="status" id="lmStatus">PCの音源を選択してください。ファイルは端末内で再生します。</div>
-<p id="lmInfo"></p>
-<small>設定JSONを圧縮し、音声データ信号として繰り返し重ねます。電子音が聞こえる場合があります。配信先にも設定が伝わる可能性があります。音楽との重なりや音声圧縮で復元できない場合があります。設定した物理現象の再現や確認音の再生は行いません。</small>
+<p id="lmMask" aria-live="off">自動抑制 ・ 静かな区間では信号を停止します</p><p id="lmInfo"></p>
+<small>設定JSONを圧縮し、音声データ信号として繰り返し重ねます。音源の音量と高音域に合わせて信号を絞ります。抑制中は設定を復元できない場合があります。電子音が気になる場合は信号上限を下げてください。配信先にも設定が伝わる可能性があります。音楽との重なりや音声圧縮で復元できない場合があります。設定した物理現象の再現や確認音の再生は行いません。</small>
 </section>
 <section class="panel"><h2>OBS用シミュレーション音源</h2><p><small>OBS用の通常音声（48kHz、短い確認音）。周波数・伝搬条件はWAV内の独自データとJSONに記録します。設定周波数を音声として合成・放射しません。YouTube配信では独自データの保持は保証されないため、JSONは別途共有してください。</small></p><p><small>用意したWAVの音声データは変更せず、XWAVの設定を独自メタデータとJSONに保存します。OBSでは通常の音声として再生され、YouTube配信にメタデータが引き継がれる保証はありません。</small></p><label>元のWAV音源 <input type="file" id="obsSource" accept=".wav,audio/wav"></label> <button type="button" id="obsTag">選択した音源に設定を記録</button> <button type="button" id="obsWav">確認音WAV保存</button> <button type="button" id="obsJson" disabled>同じ設定のJSON保存</button><p id="obsStatus" role="status"></p></section>
 <nav class="toolbar view-tabs" aria-label="メイン画面">
@@ -1413,6 +1413,51 @@ selectGroup(0);
    }catch(e){report(e)}
  }
  list().catch(report)
+ // Sidechain only. The music path is never routed through the processor.
+ async function installMask(){
+   const code=`
+   class SignalMask extends AudioWorkletProcessor {
+     constructor(){super();this.g=0;this.blocks=0;this.peak=0}
+     rms(channels){
+       if(!channels.length)return 0
+       let sum=0
+       for(const channel of channels)for(let i=0;i<channel.length;i++)sum+=channel[i]*channel[i]
+       return Math.sqrt(sum/(channels.length*channels[0].length))
+     }
+     process([music,band,signal],outputs){
+       const out=outputs[0][0],src=signal[0]
+       // Gate below -46 dBFS RMS. Cap energy relative to nearby music.
+       const level=this.rms(music),high=this.rms(band)
+       const target=Math.max(0,Math.min(1,(level-.005)*10,(high-.0005)*24))
+       const step=(target-this.g)/(target<this.g?out.length:sampleRate*.04)
+       for(let i=0;i<out.length;i++){
+         this.g+=step
+         out[i]=src?src[i]*this.g:0
+         this.peak=Math.max(this.peak,Math.abs(out[i]))
+       }
+       if(target===0)this.g=0
+       if(++this.blocks>=100){
+         this.port.postMessage(this.peak);this.peak=0;this.blocks=0
+       }
+       return true
+     }
+   }
+   registerProcessor('xwav-mask',SignalMask)`
+   const uri=URL.createObjectURL(new Blob([code],{type:'text/javascript'}))
+   try{await ctx.audioWorklet.addModule(uri)}finally{URL.revokeObjectURL(uri)}
+   const mask=new AudioWorkletNode(ctx,'xwav-mask',{numberOfInputs:3,outputChannelCount:[1]})
+   const band=ctx.createBiquadFilter()
+   band.type='bandpass';band.frequency.value=7800;band.Q.value=2
+   music.connect(mask,0,0)
+   music.connect(band).connect(mask,0,1)
+   data.connect(mask,0,2)
+   mask.connect(ctx.createGain()).connect(ctx.destination)
+   mask.port.onmessage=({data:peak})=>{
+     if(!running)return
+     ui('Mask').textContent=!ui('Enable').checked?'設定信号 OFF':peak<1e-8?'設定信号を抑制中（無音）':'自動抑制 ・ 信号ピーク '+Math.round(20*Math.log10(peak))+' dBFS'
+   }
+   mask.onprocessorerror=()=>{ui('Mask').textContent='信号処理エラー ・ 音源のみ出力中'}
+ }
  function levels(){
    ui('M').value=ui('Music').value+'%'
    ui('D').value=ui('Level').value+' dBFS'
@@ -1480,6 +1525,7 @@ selectGroup(0);
  function stop(){
    running=false;revision++;last='';clearInterval(timer)
    player.pause()
+   if(!ui('Enable').disabled)ui('Mask').textContent='設定信号 停止中'
    if(ctx)retire(active,ctx.currentTime)
    active=null;busy(false);status('停止中');ui('Info').textContent=''
  }
@@ -1502,7 +1548,10 @@ selectGroup(0);
        ctx=new AudioContext({sampleRate:48000})
        music=ctx.createGain();data=ctx.createGain()
        ctx.createMediaElementSource(player).connect(music).connect(ctx.destination)
-       data.connect(ctx.destination)
+       try{await installMask()}catch{
+         ui('Mask').textContent='自動抑制が使えないため音源のみ出力します。最新のChromeまたはEdgeをご利用ください。'
+         ui('Enable').checked=false;ui('Enable').disabled=true
+       }
      }
      await ctx.resume()
      if(selectable)await ctx.setSinkId(ui('Sink').value)
