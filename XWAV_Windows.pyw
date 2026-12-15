@@ -11,7 +11,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 271
+APP_VERSION = 272
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'
@@ -1084,6 +1084,16 @@ INDOOR_MODES = (
 INDOOR_KINDS = (('sound','音波'),('light','電磁波'))
 INDOOR_KEYS = tuple((f'indoor_{kind}_{key}', f'{title}：{label}')
                     for kind,title in INDOOR_KINDS for key,label in INDOOR_MODES)
+TISSUE_REFERENCE = (
+    ("皮膚", "境界での反射・散乱", "表面での反射・吸収"),
+    ("皮下脂肪", "音響特性の違いによる境界反射", "誘電特性の違い"),
+    ("筋肉", "線維構造と不均一性", "水分・イオンと誘電特性"),
+    ("骨", "固体振動・境界反射", "組成と誘電特性の違い"),
+    ("血液・体液", "流体中の波と流動", "水分・イオンと電気伝導"),
+    ("空気を含む組織", "気体と組織の境界", "組織と気体の境界"),
+    ("腱・靭帯・筋膜", "線維性組織の異方性", "不均一な組織の電気的性質"),
+)
+TISSUE_REFERENCE_NOTE = "人体組織の伝搬現象を学ぶ定性的な参照モデルです。組織別の周波数・透過率・深度・照射条件・生体反応は計算しません。G設定、波源、既存の伝搬計算、再生・出力とは独立しています。"
 PROPAGATION_FLAGS = (
     ('enabled', '空間伝搬モード'),
     ('omni', '全方向伝搬'),
@@ -1102,12 +1112,15 @@ PROPAGATION_FLAGS = (
     ('building_light', '電磁波：建物断面（模式図）'),
     ('indoor_sound', '音波：閉鎖空間モード（仮想試算）'),
     ('indoor_light', '電磁波：閉鎖空間モード（仮想試算）'),
-) + INDOOR_KEYS
+ ) + INDOOR_KEYS + (
+    ('tissue_sound_reference', '音波：人体組織の学習表示'),
+    ('tissue_light_reference', '電磁波：人体組織の学習表示'),
+)
 
 
 def normalize_propagation(raw):
     raw = raw if isinstance(raw, dict) else {}
-    result = {name: raw.get(name, name.startswith('indoor_') or name in ('omni','surface_sound','surface_light','building_sound','building_light')) is True for name, _ in PROPAGATION_FLAGS}
+    result = {name: raw.get(name, name.startswith(('indoor_','tissue_')) or name in ('omni','surface_sound','surface_light','building_sound','building_light')) is True for name, _ in PROPAGATION_FLAGS}
     for key, maximum in (('layers', 10), ('bounces', MAX_PROPAGATION_BOUNCES)):
         default = 10 if key == "bounces" else 2
         value = raw.get(key, default)
@@ -1787,6 +1800,36 @@ class MaterialGroupPanel(ttk.Frame):
             dialog.bind('<Destroy>',cleanup,add='+')
             refresh_indoor()
         ttk.Button(plot,text='閉鎖空間モード試算',command=show_indoor).pack(pady=2)
+        def show_tissue_reference():
+            dialog = tk.Toplevel(parent)
+            dialog.title('人体組織の伝搬現象（学習用）')
+            ttk.Label(dialog,text=TISSUE_REFERENCE_NOTE,wraplength=550).pack(padx=8,pady=5)
+            tabs = ttk.Notebook(dialog)
+            tabs.pack(fill='both',expand=True,padx=8,pady=4)
+            for kind,title,index in (('sound','音波',1),('light','電磁波',2)):
+                tab = ttk.Frame(tabs,padding=6)
+                tabs.add(tab,text=title)
+                var = flags[f'tissue_{kind}_reference']
+                ttk.Checkbutton(tab,text=title+'：学習表示',variable=var).pack(anchor='w')
+                table = ttk.Treeview(tab,columns=('tissue','phenomenon'),show='headings',height=7)
+                table.heading('tissue',text='組織')
+                table.heading('phenomenon',text='関連する物理現象')
+                table.column('tissue',width=140)
+                table.column('phenomenon',width=370)
+                table.pack(fill='both',expand=True,pady=4)
+                def refresh(*_, v=var, t=table, i=index):
+                    t.delete(*t.get_children())
+                    if v.get():
+                        for row in TISSUE_REFERENCE:
+                            t.insert('','end',values=(row[0],row[i]))
+                trace = var.trace_add('write',refresh)
+                def cleanup(event,v=var,tr=trace):
+                    if event.widget is dialog:
+                        v.trace_remove('write',tr)
+                dialog.bind('<Destroy>',cleanup,add='+')
+                refresh()
+            ttk.Label(dialog,text='共通する現象：反射・屈折・散乱・吸収・減衰。吸収に伴う発熱や組織損傷の可能性にも注意。',wraplength=550).pack(padx=8,pady=4)
+        ttk.Button(plot,text='人体組織（学習用）',command=show_tissue_reference).pack(pady=2)
         ttk.Label(plot, text='表面・境界面・曲面・角部・導波路・散乱・再放射の模式図。伝搬率は未計算。', wraplength=146).pack(fill='x')
         def render_surface(settings):
             surface_canvas.delete('all')
