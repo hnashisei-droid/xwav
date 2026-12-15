@@ -163,7 +163,7 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
  #groups .group-rates{grid-template-columns:1fr}
  #groups .group-rates label{width:5em}
 }
-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="279">v279</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
+</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="280">v280</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期とPC版更新">
   <div id="cloudPanel">
     <h2>クラウド同期 <span id="syncStatus" role="status">未接続</span></h2>
@@ -178,7 +178,7 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
     <small id="remoteStatus" role="status">PC未確認</small>
   </div>
 </section>
-<section class="panel"><h2>OBS用シミュレーション音源</h2><p><small>OBS用の通常音声（48kHz、短い確認音）。周波数・伝搬条件はWAV内の独自データとJSONに記録します。設定周波数を音声として合成・放射しません。YouTube配信では独自データの保持は保証されないため、JSONは別途共有してください。</small></p><button type="button" id="obsWav">OBS用WAV保存</button> <button type="button" id="obsJson" disabled>同じ設定のJSON保存</button><p id="obsStatus" role="status"></p></section>
+<section class="panel"><h2>OBS用シミュレーション音源</h2><p><small>OBS用の通常音声（48kHz、短い確認音）。周波数・伝搬条件はWAV内の独自データとJSONに記録します。設定周波数を音声として合成・放射しません。YouTube配信では独自データの保持は保証されないため、JSONは別途共有してください。</small></p><p><small>用意したWAVの音声データは変更せず、XWAVの設定を独自メタデータとJSONに保存します。OBSでは通常の音声として再生され、YouTube配信にメタデータが引き継がれる保証はありません。</small></p><label>元のWAV音源 <input type="file" id="obsSource" accept=".wav,audio/wav"></label> <button type="button" id="obsTag">選択した音源に設定を記録</button> <button type="button" id="obsWav">確認音WAV保存</button> <button type="button" id="obsJson" disabled>同じ設定のJSON保存</button><p id="obsStatus" role="status"></p></section>
 <nav class="toolbar view-tabs" aria-label="メイン画面">
   <button id="freqTab" aria-pressed="true">周波数・波形設定</button>
   <button id="matTab" aria-pressed="false">透過設定</button>
@@ -1402,7 +1402,7 @@ function snapshot(){
 function obsSettings(){
   const f=JSON.parse(snapshot().frequency);
   f.wave_details=waveDetails.map(g=>({...g}));
-  return {schema:'xwav.obs-settings.v1',version:279,simulation_only:true,settings:f,group_enabled:[...enabled],audio:{sample_rate:48000,channels:1,encoding:'PCM16',kind:'fixed audible test marker',contains_simulation_frequencies:false}};
+  return {schema:'xwav.obs-settings.v1',version:280,simulation_only:true,settings:f,group_enabled:[...enabled],audio:{sample_rate:48000,channels:1,encoding:'PCM16',kind:'fixed audible test marker',contains_simulation_frequencies:false}};
 }
 function obsWav(json){
   const meta=new TextEncoder().encode(json),frames=48000,dataSize=frames*2,pad=meta.length%2;
@@ -1415,18 +1415,68 @@ function obsWav(json){
   const at=44+dataSize;tag(at,'xwav');v.setUint32(at+4,meta.length,true);bytes.set(meta,at+8);
   return bytes;
 }
+const OBS_WAV_LIMIT=128*1024*1024;
+function inspectObsWav(bytes){
+  if(bytes.length<12||bytes.length>OBS_WAV_LIMIT)throw Error('WAVは128MiB以下にしてください。');
+  const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  const tag=at=>String.fromCharCode(...bytes.subarray(at,at+4));
+  if(tag(0)!=='RIFF'||tag(8)!=='WAVE'||v.getUint32(4,true)+8!==bytes.length)throw Error('標準RIFF/WAVEのみ対応します。');
+  const chunks=[];let format=null,hasData=false;
+  for(let pos=12;pos<bytes.length;){
+    if(pos+8>bytes.length)throw Error('WAVチャンクが不正です。');
+    const id=tag(pos),n=v.getUint32(pos+4,true),end=pos+8+n+(n%2);
+    if(end>bytes.length)throw Error('WAVチャンクが不正です。');
+    if(id==='fmt '){
+      if(format||n<16)throw Error('WAV形式情報が不正です。');
+      format={format_tag:v.getUint16(pos+8,true),channels:v.getUint16(pos+10,true),sample_rate:v.getUint32(pos+12,true),bits_per_sample:v.getUint16(pos+22,true)};
+    }
+    if(id==='data'&&n>0)hasData=true;
+    if(id!=='xwav')chunks.push(bytes.subarray(pos,end));
+    pos=end;
+  }
+  if(!format||!hasData)throw Error('音声データまたは形式情報がありません。');
+  return {format,chunks};
+}
+function tagObsWav(parsed,meta){
+  const size=12+parsed.chunks.reduce((sum,c)=>sum+c.length,0)+8+meta.length+(meta.length%2);
+  if(size-8>0xffffffff)throw Error('WAVサイズ上限を超えています。');
+  const b=new Uint8Array(size),v=new DataView(b.buffer);
+  b.set([82,73,70,70],0);v.setUint32(4,size-8,true);b.set([87,65,86,69],8);
+  let pos=12;for(const c of parsed.chunks){b.set(c,pos);pos+=c.length;}
+  b.set([120,119,97,118],pos);v.setUint32(pos+4,meta.length,true);b.set(meta,pos+8);
+  return b;
+}
 let obsExportJson='';
+let obsExportName='XWAV_OBS';
 function obsDownload(name,blob){
   const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 document.getElementById('obsWav').onclick=()=>{
   try{obsExportJson=JSON.stringify(obsSettings(),null,2);
+    obsExportName='XWAV_OBS';
     obsDownload('XWAV_OBS.wav',new Blob([obsWav(obsExportJson)],{type:'audio/wav'}));
     document.getElementById('obsJson').disabled=false;
     document.getElementById('obsStatus').textContent='WAV書き出し：同じ設定のJSONも保存できます。';
   }catch(err){document.getElementById('obsStatus').textContent='書き出し失敗：'+err.message;}
 };
-document.getElementById('obsJson').onclick=()=>{if(obsExportJson)obsDownload('XWAV_OBS.json',new Blob([obsExportJson],{type:'application/json'}));};
+document.getElementById('obsTag').onclick=async()=>{
+  const button=document.getElementById('obsTag'),status=document.getElementById('obsStatus'),file=document.getElementById('obsSource').files[0];
+  if(!file){status.textContent='元のWAV音源を選択してください。';return;}
+  button.disabled=true;
+  try{
+    if(file.size>OBS_WAV_LIMIT)throw Error('WAVは128MiB以下にしてください。');
+    const parsed=inspectObsWav(new Uint8Array(await file.arrayBuffer()));
+    const settings=obsSettings();
+    settings.audio={...parsed.format,kind:'user supplied audio, unchanged',simulation_metadata_only:true};
+    const json=JSON.stringify(settings,null,2),wav=tagObsWav(parsed,new TextEncoder().encode(json));
+    obsExportName=file.name.replace(/\.wav$/i,'')+'_XWAV';
+    obsDownload(obsExportName+'.wav',new Blob([wav],{type:'audio/wav'}));
+    obsExportJson=json;document.getElementById('obsJson').disabled=false;
+    status.textContent='元の音声を変更せず保存しました。同じ設定のJSONも保存できます。';
+  }catch(err){status.textContent='書き出し失敗：'+err.message;}
+  finally{button.disabled=false;}
+};
+document.getElementById('obsJson').onclick=()=>{if(obsExportJson)obsDownload(obsExportName+'.json',new Blob([obsExportJson],{type:'application/json'}));};
 function extraRows(f,key){
   const extra=f.additional_groups;
   if(extra===undefined)return [];

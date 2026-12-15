@@ -11,7 +11,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 279
+APP_VERSION = 280
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'
@@ -28,6 +28,51 @@ def obs_wav_bytes(metadata):
         return name+struct.pack('<I',len(data))+data+(b'\x00' if len(data)%2 else b'')
     payload = b'WAVE'+chunk(b'fmt ',struct.pack('<HHIIHH',1,1,48000,96000,2,16))+chunk(b'data',bytes(pcm))+chunk(b'xwav',metadata)
     return b'RIFF'+struct.pack('<I',len(payload))+payload
+
+
+OBS_WAV_LIMIT = 128*1024*1024
+
+
+def inspect_obs_wav(raw):
+    import struct
+    if len(raw) < 12 or len(raw) > OBS_WAV_LIMIT:
+        raise ValueError('WAVは128MiB以下にしてください。')
+    if raw[:4] != b'RIFF' or raw[8:12] != b'WAVE' or struct.unpack_from('<I',raw,4)[0]+8 != len(raw):
+        raise ValueError('標準RIFF/WAVEのみ対応します。')
+    chunks = []
+    fmt = None
+    has_data = False
+    pos = 12
+    view = memoryview(raw)
+    while pos < len(raw):
+        if pos+8 > len(raw):
+            raise ValueError('WAVチャンクが不正です。')
+        name = raw[pos:pos+4]
+        n = struct.unpack_from('<I',raw,pos+4)[0]
+        end = pos+8+n+n%2
+        if end > len(raw):
+            raise ValueError('WAVチャンクが不正です。')
+        if name == b'fmt ':
+            if fmt is not None or n < 16:
+                raise ValueError('WAV形式情報が不正です。')
+            tag,channels,rate,_,_,bits = struct.unpack_from('<HHIIHH',raw,pos+8)
+            fmt = dict(format_tag=tag,channels=channels,sample_rate=rate,bits_per_sample=bits)
+        if name == b'data' and n > 0:
+            has_data = True
+        if name != b'xwav':
+            chunks.append(view[pos:end])
+        pos = end
+    if fmt is None or not has_data:
+        raise ValueError('音声データまたは形式情報がありません。')
+    return fmt,chunks
+
+
+def tag_obs_wav(chunks,metadata):
+    import struct
+    size = 4+sum(len(c) for c in chunks)+8+len(metadata)+len(metadata)%2
+    if size > 0xffffffff:
+        raise ValueError('WAVサイズ上限を超えています。')
+    return b''.join([b'RIFF',struct.pack('<I',size),b'WAVE',*chunks,b'xwav',struct.pack('<I',len(metadata)),metadata,b'\x00' if len(metadata)%2 else b''])
 
 
 def symbolic_tiny_step(raw):
@@ -2981,7 +3026,8 @@ class CloudDualApp(DualApp):
         except (OSError,ValueError,AttributeError): pass
         footer = ttk.Frame(self, padding=4)
         footer.pack(fill='x', before=self.winfo_children()[0])
-        ttk.Button(footer, text='OBS用WAV保存', command=self.export_obs_wav).pack(side='left', padx=(0,4))
+        ttk.Button(footer, text='音源に設定を記録', command=lambda: self.export_obs_wav(True)).pack(side='left', padx=(0,4))
+        ttk.Button(footer, text='確認音WAV保存', command=self.export_obs_wav).pack(side='left', padx=(0,4))
         ttk.Button(footer, text='今すぐ同期', command=self.cloud_sync_now).pack(side='left', padx=(0, 4))
         ttk.Button(footer, text='クラウド設定', command=self.open_cloud_settings).pack(side='left')
         ttk.Label(footer, textvariable=self.cloud_status, width=24).pack(side='left', fill='x', expand=True, padx=4)
@@ -3366,14 +3412,23 @@ class CloudDualApp(DualApp):
         rates=self.linked_material_rates()
         self.linked_rates_label.set('電磁波・音波 共通（仮想） T/A/R%：'+' / '.join(f"G{i+1}: {r['transmission']}/{r['absorption']}/{r['reflection']}" for i,r in enumerate(rates)))
 
-    def export_obs_wav(self):
+    def export_obs_wav(self, use_source=False):
         from tkinter import filedialog
-        target = filedialog.asksaveasfilename(parent=self, title='OBS用確認音と設定を保存', defaultextension='.wav', initialfile='XWAV_OBS.wav', filetypes=[('WAV音源','*.wav')])
+        source = None
+        if use_source:
+            selected = filedialog.askopenfilename(parent=self,title='元のWAV音源を選択',filetypes=[('WAV音源','*.wav')])
+            if not selected:
+                return
+            source = Path(selected)
+        target = filedialog.asksaveasfilename(parent=self, title='OBS用音源と設定を保存', defaultextension='.wav', initialfile=source.stem+'_XWAV.wav' if source else 'XWAV_OBS.wav', filetypes=[('WAV音源','*.wav')])
         if not target:
             return
         wav_path = Path(target)
         if wav_path.suffix.lower() != '.wav':
             messagebox.showerror('保存形式','拡張子を.wavにしてください。',parent=self)
+            return
+        if source is not None and wav_path.resolve() == source.resolve():
+            messagebox.showerror('保存先','元の音源とは別のファイルに保存してください。',parent=self)
             return
         json_path = wav_path.with_suffix('.json')
         if json_path.exists() and not messagebox.askyesno('設定ファイルの上書き',str(json_path)+' を上書きしますか？',parent=self):
@@ -3384,13 +3439,20 @@ class CloudDualApp(DualApp):
             data = dict(schema='xwav.obs-settings.v1',version=APP_VERSION,simulation_only=True,settings=f,
                         group_enabled=[bool(p.body_enabled.get()) for p in self.material_panels],
                         audio=dict(sample_rate=48000,channels=1,encoding='PCM16',kind='fixed audible test marker',contains_simulation_frequencies=False))
+            if source is not None:
+                if source.stat().st_size > OBS_WAV_LIMIT:
+                    raise ValueError('WAVは128MiB以下にしてください。')
+                with source.open('rb') as stream:
+                    raw = stream.read(OBS_WAV_LIMIT+1)
+                fmt,chunks = inspect_obs_wav(raw)
+                data['audio'] = dict(fmt,kind='user supplied audio, unchanged',simulation_metadata_only=True)
             metadata = json.dumps(data,ensure_ascii=False,indent=2).encode('utf-8')
-            wav_path.write_bytes(obs_wav_bytes(metadata))
+            wav_path.write_bytes(tag_obs_wav(chunks,metadata) if source is not None else obs_wav_bytes(metadata))
             json_path.write_bytes(metadata)
         except Exception as exc:
             messagebox.showerror('OBS用ファイルの保存失敗',str(exc),parent=self)
             return
-        messagebox.showinfo('OBS用ファイルを保存',str(wav_path)+'\n'+str(json_path)+'\n\n'+"OBS用の通常音声（48kHz、短い確認音）。周波数・伝搬条件はWAV内の独自データとJSONに記録します。設定周波数を音声として合成・放射しません。YouTube配信では独自データの保持は保証されないため、JSONは別途共有してください。",parent=self)
+        messagebox.showinfo('OBS用ファイルを保存',str(wav_path)+'\n'+str(json_path)+'\n\n'+"用意したWAVの音声データは変更せず、XWAVの設定を独自メタデータとJSONに保存します。OBSでは通常の音声として再生され、YouTube配信にメタデータが引き継がれる保証はありません。" if source is not None else str(wav_path)+'\n'+str(json_path)+'\n確認音を保存しました。',parent=self)
 
     def cloud_snapshot(self):
         g = self.groups[0]
