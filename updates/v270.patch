@@ -1,0 +1,76 @@
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -166,1 +166,1 @@
+-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="269">v269</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
++</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="270">v270</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
+@@ -264,1 +264,2 @@
+-  ['surface_sound','音波：表面追従（模式図）'],['surface_light','光・電磁波：表面追従（模式図）'],
++  ['surface_sound','音波：表面追従（模式図）'],['surface_light','光・電磁波：表面追従（模式図）'],
++  ['building_sound','音波：建物断面（模式図）'],['building_light','電磁波：建物断面（模式図）'],
+@@ -267,1 +268,1 @@
+-  const flags=Object.fromEntries(propagationFlags.map(([key])=>[key,(raw?.[key]===undefined?['omni','surface_sound','surface_light'].includes(key):raw[key]===true)]));
++  const flags=Object.fromEntries(propagationFlags.map(([key])=>[key,(raw?.[key]===undefined?['omni','surface_sound','surface_light','building_sound','building_light'].includes(key):raw[key]===true)]));
+@@ -547,1 +548,23 @@
+-  header.append(saveStatus);
++  const building=el('details'),buildingCanvas=el('canvas'),buildingNote=el('small');
++  building.append(el('summary','建物内部・閉鎖空間（学習用）'));
++  buildingCanvas.width=320;buildingCanvas.height=196;buildingCanvas.style.maxWidth='100%';
++  buildingCanvas.setAttribute('aria-label','建物断面と各空間の参照図。到達経路・強度は未計算');
++  buildingNote.textContent='空洞、閉鎖空間、隙間、構造体、側路、多層境界、反射、共鳴、固体・空気間結合、分岐、三次元伝搬の学習用。実際の到達・経路・強度は計算しません。';
++  building.append(buildingCanvas,buildingNote);plot.append(building);
++  function renderBuilding(p){
++    if(!building.open)return;
++    const ctx=buildingCanvas.getContext('2d');if(!ctx)return;
++    ctx.fillStyle='#f3f6f9';ctx.fillRect(0,0,320,196);
++    ctx.strokeStyle='#64748b';ctx.lineWidth=2;
++    ctx.beginPath();ctx.moveTo(10,38);ctx.lineTo(160,9);ctx.lineTo(310,38);ctx.closePath();ctx.stroke();
++    ctx.strokeRect(20,38,280,130);ctx.strokeRect(20,38,280,24);ctx.strokeRect(20,142,280,26);
++    ctx.strokeRect(161,62,15,80);ctx.strokeRect(229,78,71,64);
++    ctx.beginPath();ctx.moveTo(229,110);ctx.lineTo(300,110);ctx.stroke();
++    ctx.fillStyle='#334155';ctx.font='11px sans-serif';ctx.textAlign='center';
++    for(const [label,x,y] of [['天井裏',160,54],['室内',85,100],['壁内',168,74],['押し入れ',264,97],['床下',160,159]])ctx.fillText(label,x,y);
++    ctx.textAlign='left';
++    ctx.fillStyle=p.building_sound?'#087780':'#64748b';ctx.fillText('音波：'+(p.building_sound?'表示ON':'OFF'),20,185);
++    ctx.fillStyle=p.building_light?'#7c3aed':'#64748b';ctx.fillText('電磁波：'+(p.building_light?'表示ON':'OFF'),160,185);
++  }
++  building.addEventListener('toggle',()=>renderBuilding(waveDetails[group].propagation));
++  header.append(saveStatus);
+@@ -563,1 +586,2 @@
+-    renderSurface(p);
++    renderSurface(p);
++    renderBuilding(p);
+diff --git a/XWAV_Windows.pyw b/XWAV_Windows.pyw
+--- a/XWAV_Windows.pyw
++++ b/XWAV_Windows.pyw
+@@ -14,1 +14,1 @@
+-APP_VERSION = 269
++APP_VERSION = 270
+@@ -1086,1 +1086,3 @@
+-    ('surface_light', '光・電磁波：表面追従（模式図）'),
++    ('surface_light', '光・電磁波：表面追従（模式図）'),
++    ('building_sound', '音波：建物断面（模式図）'),
++    ('building_light', '電磁波：建物断面（模式図）'),
+@@ -1092,1 +1094,1 @@
+-    result = {name: raw.get(name, name in ('omni','surface_sound','surface_light')) is True for name, _ in PROPAGATION_FLAGS}
++    result = {name: raw.get(name, name in ('omni','surface_sound','surface_light','building_sound','building_light')) is True for name, _ in PROPAGATION_FLAGS}
+@@ -1696,1 +1698,18 @@
+-        surface_canvas.pack()
++        surface_canvas.pack()
++        def show_building():
++            dialog = tk.Toplevel(parent)
++            dialog.title('建物内部・閉鎖空間（学習用）')
++            ttk.Label(dialog,text='空洞・閉鎖空間・隙間・構造体・側路・多層境界・反射・共鳴・固体と空気の結合・分岐・三次元伝搬の参照図。',wraplength=340).pack(padx=8,pady=4)
++            cv = tk.Canvas(dialog,width=320,height=196,background='#f3f6f9',highlightthickness=0)
++            cv.pack(padx=8,pady=4)
++            cv.create_polygon(10,38,160,9,310,38,fill='',outline='#64748b',width=2)
++            for rect in ((20,38,300,168),(20,38,300,62),(20,142,300,168),(161,62,176,142),(229,78,300,142)):
++                cv.create_rectangle(*rect,outline='#64748b',width=2)
++            cv.create_line(229,110,300,110,fill='#64748b')
++            for label,x,y in (('天井裏',160,51),('室内',85,96),('壁内',168,73),('押し入れ',264,95),('床下',160,155)):
++                cv.create_text(x,y,text=label,fill='#334155')
++            for key,label,x,color in (('building_sound','音波',20,'#087780'),('building_light','電磁波',160,'#7c3aed')):
++                active = self.wave_details['propagation'][key]
++                cv.create_text(x,184,anchor='w',text=label+('：表示ON' if active else '：OFF'),fill=color if active else '#64748b')
++            ttk.Label(dialog,text='実際の到達・経路・強度は未計算。',wraplength=340).pack(pady=4)
++        ttk.Button(plot,text='建物断面（学習用）',command=show_building).pack(pady=2)
