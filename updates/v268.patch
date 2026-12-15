@@ -1,0 +1,236 @@
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -166,1 +166,1 @@
+-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="267">v267</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
++</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="268">v268</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
+@@ -192,1 +192,1 @@
+-<form id="skyForm"><div><button type="submit">計算・保存</button><button type="button" id="skyReset">初期値</button></div></form>
++<form id="skyForm"><div><small>変更時に自動計算・保存</small> <button type="button" id="skyReset">初期値</button></div></form>
+@@ -263,1 +263,2 @@
+-  ['troposcatter','対流圏散乱伝搬'],
++  ['troposcatter','対流圏散乱伝搬'],
++  ['surface_sound','音波：表面追従（模式図）'],['surface_light','光・電磁波：表面追従（模式図）'],
+@@ -266,1 +267,1 @@
+-  const flags=Object.fromEntries(propagationFlags.map(([key])=>[key,(raw?.[key]===undefined?key==='omni':raw[key]===true)]));
++  const flags=Object.fromEntries(propagationFlags.map(([key])=>[key,(raw?.[key]===undefined?['omni','surface_sound','surface_light'].includes(key):raw[key]===true)]));
+@@ -530,1 +531,16 @@
+-  plot.append(canvas,summary);
++  plot.append(canvas,summary);
++  const surfaceNote=el('small'),surfaceCanvas=el('canvas');
++  surfaceCanvas.width=320;surfaceCanvas.height=108;surfaceCanvas.style.maxWidth='100%';
++  surfaceCanvas.setAttribute('aria-label','表面・境界面の模式経路（非予測）');
++  plot.append(surfaceNote,surfaceCanvas);
++  function renderSurface(p){
++    const ctx=surfaceCanvas.getContext('2d');if(!ctx)return;
++    surfaceNote.textContent='表面・境界面追従（初期ON・自動保存）：曲面、角部回折、導波路、散乱、再放射の概念。実際の材質・形状・伝搬率は未計算。';
++    ctx.clearRect(0,0,320,108);ctx.fillStyle='#f3f6f9';ctx.fillRect(0,0,320,108);
++    ctx.strokeStyle='#8b9098';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(12,84);ctx.lineTo(12,34);ctx.lineTo(245,34);ctx.quadraticCurveTo(298,34,298,84);ctx.stroke();
++    for(const [active,color,y,title] of [[p.surface_sound,'#087780',44,'音波'],[p.surface_light,'#7c3aed',56,'光・電磁波']]){
++      ctx.fillStyle=color;ctx.font='11px sans-serif';ctx.fillText(title+(active?'：模式経路':'：OFF'),26,y+40);
++      if(!active)continue;
++      ctx.strokeStyle=color;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(22+(y-44),72);ctx.lineTo(22+(y-44),y);ctx.lineTo(245,y);ctx.quadraticCurveTo(288-(y-44),y,288-(y-44),72);ctx.stroke();
++    }
++  }
+@@ -546,1 +562,2 @@
+-    const p=waveDetails[group].propagation,ctx=canvas.getContext('2d');
++    const p=waveDetails[group].propagation,ctx=canvas.getContext('2d');
++    renderSurface(p);
+@@ -1022,1 +1039,1 @@
+-  const movingSave=el('button','設定を保存'),movingStatus=el('small','保存済み設定を表示中');movingSave.type='button';moving.append(movingSave,movingStatus);
++  const movingStatus=el('small','変更時に自動保存');moving.append(movingStatus);
+@@ -1028,3 +1045,2 @@
+-  function movingChanged(){renderMoving();movingStatus.textContent='未保存';}
+-  for(const {active,speed} of Object.values(controls)){active.onchange=movingChanged;speed.onchange=movingChanged;}
+-  movingSave.onclick=()=>{
++  function movingChanged(){
++    renderMoving();
+@@ -1034,3 +1050,4 @@
+-    catch{fstate.moving_receiver=old;movingStatus.textContent='保存できません';}
+-  };
+-  renderMoving();p.append(moving);
++    catch{fstate.moving_receiver=old;movingStatus.textContent='自動保存できません';}
++  }
++  for(const {active,speed} of Object.values(controls)){active.onchange=movingChanged;speed.onchange=movingChanged;}
++  renderMoving();p.append(moving);
+@@ -1064,2 +1081,2 @@
+-  const save=el('button','高調波設定を保存'),feedback=el('span');
+-  feedback.setAttribute('aria-live','polite');p.append(save,feedback);
++  const feedback=el('span','変更時に自動保存');
++  feedback.setAttribute('aria-live','polite');p.append(feedback);
+@@ -1070,1 +1087,1 @@
+-  save.onclick=()=>{
++  function commitHarmonics(){
+@@ -1078,3 +1095,8 @@
+-    feedback.textContent=' 保存しました';
+-  };
+-  $('freqLists').append(p);
++    feedback.textContent=' 自動保存しました';
++  }
++  let harmonicTimer;
++  for(const input of Object.values(fields)){
++    input.addEventListener('input',()=>{clearTimeout(harmonicTimer);harmonicTimer=setTimeout(commitHarmonics,500);});
++    input.addEventListener('change',()=>{clearTimeout(harmonicTimer);commitHarmonics();});
++  }
++  $('freqLists').append(p);
+@@ -1249,2 +1271,5 @@
+-skyForm.onsubmit=ev=>{ev.preventDefault();commitSky(false)};
+-$('skyReset').onclick=()=>commitSky(true);
++let skyTimer;
++skyForm.addEventListener('input',()=>{clearTimeout(skyTimer);skyTimer=setTimeout(()=>commitSky(false),500);});
++skyForm.addEventListener('change',()=>{clearTimeout(skyTimer);commitSky(false);});
++skyForm.onsubmit=ev=>{ev.preventDefault();clearTimeout(skyTimer);commitSky(false)};
++$('skyReset').onclick=()=>{clearTimeout(skyTimer);commitSky(true);};
+diff --git a/XWAV_Windows.pyw b/XWAV_Windows.pyw
+--- a/XWAV_Windows.pyw
++++ b/XWAV_Windows.pyw
+@@ -14,1 +14,1 @@
+-APP_VERSION = 267
++APP_VERSION = 268
+@@ -696,1 +696,18 @@
+-        ttk.Button(harmonics, text='保存', command=self.apply_harmonics).grid(row=1, column=4, padx=2)
++        ttk.Label(harmonics, text='変更時に自動保存').grid(row=2, column=0, columnspan=5, sticky='w')
++        pending = None
++        def apply_now(event=None):
++            nonlocal pending
++            if pending is not None:
++                harmonics.after_cancel(pending)
++                pending = None
++            self.apply_harmonics(quiet=True)
++        def schedule(event=None):
++            nonlocal pending
++            if pending is not None:
++                harmonics.after_cancel(pending)
++            pending = harmonics.after(500, apply_now)
++        for widget in harmonics.winfo_children():
++            if isinstance(widget, ttk.Entry):
++                widget.bind('<KeyRelease>', schedule, add='+')
++                widget.bind('<FocusOut>', apply_now, add='+')
++                widget.bind('<Return>', apply_now, add='+')
+@@ -704,14 +721,21 @@
+-    def apply_harmonics(self):
+-        old = self.harmonics
+-        try:
+-            self.set_harmonics(normalize_harmonics({
+-                'enabled': self.harmonic_enabled.get(),
+-                'count': self.harmonic_count_var.get(),
+-                'step': self.harmonic_step_var.get(),
+-            }))
+-            self.save()
+-        except (ValueError, OSError) as exc:
+-            self.set_harmonics(old)
+-            messagebox.showerror('高調波設定エラー', str(exc), parent=self)
+-            return
+-        self.refresh()
++    def apply_harmonics(self, quiet=False):
++        old = self.harmonics
++        try:
++            next_settings = normalize_harmonics({
++                'enabled': self.harmonic_enabled.get(),
++                'count': self.harmonic_count_var.get(),
++                'step': self.harmonic_step_var.get(),
++            })
++            if next_settings == old:
++                return
++            self.set_harmonics(next_settings)
++            self.save()
++        except (ValueError, OSError) as exc:
++            if quiet:
++                self.harmonics = old
++                self.status.set('高調波：入力または自動保存を確認してください')
++            else:
++                self.set_harmonics(old)
++                messagebox.showerror('高調波設定エラー', str(exc), parent=self)
++            return
++        self.refresh()
+@@ -872,1 +896,1 @@
+-        status = tk.StringVar(value='変更後は設定を保存してください。')
++        status = tk.StringVar(value='変更時に自動保存')
+@@ -879,5 +903,1 @@
+-            status.set('未保存')
+-        for active,speed in controls.values():
+-            active.trace_add('write',render)
+-            speed.trace_add('write',render)
+-        def save_settings():
++        def save_settings():
+@@ -893,1 +913,6 @@
+-        ttk.Button(frame,text='設定を保存',command=save_settings).pack(anchor='w',pady=3)
++        def changed(*_):
++            render()
++            save_settings()
++        for active,speed in controls.values():
++            active.trace_add('write',changed)
++            speed.trace_add('write',changed)
+@@ -1015,1 +1040,3 @@
+-    ('troposcatter', '対流圏散乱伝搬'),
++    ('troposcatter', '対流圏散乱伝搬'),
++    ('surface_sound', '音波：表面追従（模式図）'),
++    ('surface_light', '光・電磁波：表面追従（模式図）'),
+@@ -1021,1 +1048,1 @@
+-    result = {name: raw.get(name, name == 'omni') is True for name, _ in PROPAGATION_FLAGS}
++    result = {name: raw.get(name, name in ('omni','surface_sound','surface_light')) is True for name, _ in PROPAGATION_FLAGS}
+@@ -1622,1 +1649,12 @@
+-        ttk.Label(plot, textvariable=summary, wraplength=146).pack(fill='x', pady=2)
++        ttk.Label(plot, textvariable=summary, wraplength=146).pack(fill='x', pady=2)
++        surface_canvas = tk.Canvas(plot, width=146, height=72, background='#f3f6f9', highlightthickness=0)
++        surface_canvas.pack()
++        ttk.Label(plot, text='表面・境界面・曲面・角部・導波路・散乱・再放射の模式図。伝搬率は未計算。', wraplength=146).pack(fill='x')
++        def render_surface(settings):
++            surface_canvas.delete('all')
++            surface_canvas.create_line(8,51,8,14,110,14,134,51,fill='#8b9098',width=4,smooth=False)
++            for key,color,y,label in (('surface_sound','#087780',22,'音波'),('surface_light','#7c3aed',30,'光・電磁波')):
++                active = settings[key]
++                surface_canvas.create_text(13,y+32,text=label+('：模式' if active else '：OFF'),anchor='w',fill=color,font=('TkDefaultFont',8))
++                if active:
++                    surface_canvas.create_line(17+y-22,49,17+y-22,y,110,y,126-y+22,49,fill=color,width=2)
+@@ -1626,2 +1664,3 @@
+-            settings = self.wave_details['propagation']
+-            canvas.delete('all')
++            settings = self.wave_details['propagation']
++            render_surface(settings)
++            canvas.delete('all')
+@@ -2486,4 +2525,11 @@
+-        def refresh():
+-            for key,var in entries.items():
+-                var.set(str(self.sky[key]))
+-            limit,rows=sky_path(self.sky)
++        refreshing = False
++        pending = None
++        def refresh():
++            nonlocal refreshing
++            refreshing = True
++            try:
++                for key,var in entries.items():
++                    var.set(str(self.sky[key]))
++            finally:
++                refreshing = False
++            limit,rows=sky_path(self.sky)
+@@ -2498,3 +2544,7 @@
+-        def commit(reset=False):
+-            try:
+-                cfg=sky_settings() if reset else sky_settings({k:float(v.get()) for k,v in entries.items()})
++        def commit(reset=False):
++            nonlocal pending
++            if pending is not None:
++                form.after_cancel(pending)
++                pending = None
++            try:
++                cfg=sky_settings() if reset else sky_settings({k:float(v.get()) for k,v in entries.items()})
+@@ -2516,4 +2566,13 @@
+-        ttk.Button(actions,text='計算・保存',command=commit).pack(side='left')
+-        ttk.Button(actions,text='初期値',command=lambda:commit(True)).pack(side='left')
+-        ttk.Label(actions,textvariable=message).pack(side='left')
+-        refresh()
++        ttk.Label(actions,text='変更時に自動計算・保存').pack(side='left')
++        ttk.Button(actions,text='初期値',command=lambda:commit(True)).pack(side='left')
++        ttk.Label(actions,textvariable=message).pack(side='left')
++        def schedule(*_):
++            nonlocal pending
++            if refreshing:
++                return
++            if pending is not None:
++                form.after_cancel(pending)
++            pending = form.after(500,commit)
++        refresh()
++        for var in entries.values():
++            var.trace_add('write',schedule)
