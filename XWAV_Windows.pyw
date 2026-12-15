@@ -11,7 +11,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 268
+APP_VERSION = 269
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'
@@ -86,6 +86,50 @@ BANDS.extend([
     ("結晶格子波", "結晶格子波：音響フォノン", 0, None),
     ("結晶格子波", "結晶格子波：光学フォノン", 0, None),
     ("量子集団波", "量子集団波：第二音波", 0, None),
+])
+# Reference taxonomy: symbolic registration only; no measured frequencies.
+BANDS.extend([
+    ("物質波", "物質波：陽電子波", 0, None),
+    ("物質波", "物質波：反陽子波", 0, None),
+    ("物質波", "物質波：ミューオン波", 0, None),
+    ("物質波", "物質波：ニュートリノ波", 0, None),
+    ("物質波", "物質波：原子核の物質波", 0, None),
+    ("量子波", "量子波：ディラック波（方程式による分類）", 0, None),
+    ("量子波", "量子波：クライン・ゴルドン波（方程式による分類）", 0, None),
+    ("量子集団波", "量子集団波：ゼロ音波（零音波）", 0, None),
+    ("量子集団波", "量子集団波：第三音波", 0, None),
+    ("量子集団波", "量子集団波：第四音波", 0, None),
+    ("量子集団波", "量子集団波：ボゴリューボフ励起", 0, None),
+    ("プラズマ波", "プラズマ波：ラングミュア波", 0, None),
+    ("プラズマ波", "プラズマ波：イオン音波", 0, None),
+    ("プラズマ波", "プラズマ波：ホイッスラー波", 0, None),
+    ("プラズマ波", "プラズマ波：電子サイクロトロン波", 0, None),
+    ("プラズマ波", "プラズマ波：イオンサイクロトロン波", 0, None),
+    ("プラズマ波", "プラズマ波：バーンスタイン波", 0, None),
+    ("プラズマ波", "プラズマ波：ダスト音波", 0, None),
+    ("プラズマ波", "プラズマ波：下部混成波", 0, None),
+    ("プラズマ波", "プラズマ波：上部混成波", 0, None),
+    ("固体内の波", "固体内の波：電荷密度波", 0, None),
+    ("固体内の波", "固体内の波：スピン密度波", 0, None),
+    ("固体内の波", "固体内の波：プラズモン", 0, None),
+    ("固体内の波", "固体内の波：励起子波", 0, None),
+    ("固体内の波", "固体内の波：磁気弾性波", 0, None),
+    ("結合波", "結合波：フォノンポラリトン", 0, None),
+    ("結合波", "結合波：励起子ポラリトン", 0, None),
+    ("結合波", "結合波：マグノンポラリトン", 0, None),
+    ("結合波", "結合波：表面プラズモンポラリトン", 0, None),
+    ("流体波", "流体波：ケルビン波", 0, None),
+    ("流体波", "流体波：慣性波", 0, None),
+    ("流体波", "流体波：音響重力波", 0, None),
+    ("流体波", "流体波：大気重力波", 0, None),
+    ("力学波", "力学波：圧縮波", 0, None),
+    ("力学波", "力学波：せん断波", 0, None),
+    ("力学波", "力学波：ストーンリー波", 0, None),
+    ("力学波", "力学波：ショルテ波", 0, None),
+    ("力学波", "力学波：ブレースタイン・グリャーエフ波", 0, None),
+    ("非線形波", "非線形波：ソリトン", 0, None),
+    ("非線形波", "非線形波：ローグ波", 0, None),
+    ("非線形波", "非線形波：変調波", 0, None),
 ])
 BAND_NAMES = {name for _, name, _, _ in BANDS}
 
@@ -1177,8 +1221,9 @@ def long_range_loss(settings, group, distance_km=0.0):
         return math.inf
     orders = harmonic_logs(group.harmonics)
     losses = []
-    for _, name, lo, hi in BANDS:
-        if name == STATIC_BAND or name not in group.active:
+    # Radio-path model: electromagnetic bands only.
+    for _, name, lo, hi in BANDS[1:34]:
+        if name not in group.active:
             continue
         a = math.log10(lo) if lo else -math.inf
         b = math.log10(hi) if hi is not None else math.inf
@@ -1983,8 +2028,9 @@ class DualApp(tk.Tk):
         em.pack(fill='both',expand=True)
         sound=ttk.LabelFrame(left,text='音波',padding=2)
         sound.pack(fill='both',expand=True)
-        other=ttk.LabelFrame(left,text='その他の波（仮想）',padding=2)
+        other=ttk.LabelFrame(left,text='その他の波（参照・仮想分類）',padding=2)
         other.pack(fill='both',expand=True)
+        ttk.Label(other,text='名称の参照分類。物理的な周波数・作用は未設定。親分類と下位分類は重複します。',wraplength=290).pack(anchor='w')
         self.shared_other=self.make_shared_table(other)
         self.shared_other.configure(height=5)
         self.shared_parent=self.make_shared_table(em)
@@ -2654,7 +2700,7 @@ class DualApp(tk.Tk):
         for tree in (t,self.shared_sound,self.shared_other): tree.delete(*tree.get_children())
         selected_iid = None
         for i,b in enumerate(BANDS):
-            tree=self.shared_sound if b[0]=='音波' else self.shared_other if b[0] in ('力学波','重力波','物質波','プラズマ波','スピン波','熱波','反応・興奮波','流体波','結晶格子波','量子集団波') else t
+            tree=self.shared_sound if b[0]=='音波' else self.shared_other if b in BANDS[37:] else t
             tree.insert('', 'end',iid=str(i),values=('','',b[1],self.band_memos.get(self.memo_key(b),'')))
             if b[1] == name: selected_iid = str(i)
         self.refresh_shared()
