@@ -28,7 +28,7 @@ main{max-width:1300px;margin:auto}
  #liveMix .line label{max-width:100%}
  #liveMix input[type=range]{min-width:0;flex:1}
 }
-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="285">v285</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
+</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="286">v286</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期">
   <div id="cloudPanel">
     <small id="cloudReceived" role="status"></small>
@@ -634,7 +634,7 @@ refreshCommonCoverage();
  async function installMask(){
    const code=`
    class SignalMask extends AudioWorkletProcessor {
-     constructor(){super();this.g=0;this.blocks=0;this.peak=0}
+     constructor(){super();this.g=0;this.blocks=0;this.detected=false}
      rms(channels){
        if(!channels.length)return 0
        let sum=0
@@ -650,11 +650,11 @@ refreshCommonCoverage();
        for(let i=0;i<out.length;i++){
          this.g+=step
          out[i]=src?src[i]*this.g:0
-         this.peak=Math.max(this.peak,Math.abs(out[i]))
+         if(Math.abs(out[i])>=1e-8)this.detected=true
        }
        if(target===0)this.g=0
-       if(++this.blocks>=100){
-         this.port.postMessage(this.peak);this.peak=0;this.blocks=0
+       if(++this.blocks>=375){
+         this.port.postMessage(this.detected);this.detected=false;this.blocks=0
        }
        return true
      }
@@ -669,9 +669,12 @@ refreshCommonCoverage();
    music.connect(band).connect(mask,0,1)
    data.connect(mask,0,2)
    mask.connect(ctx.createGain()).connect(ctx.destination)
-   mask.port.onmessage=({data:peak})=>{
-     if(!running)return
-     ui('Mask').textContent=!ui('Enable').checked?'設定信号 OFF':peak<1e-8?'設定信号を抑制中（無音）':'自動抑制 ・ 信号ピーク '+Math.round(20*Math.log10(peak))+' dBFS'
+   let quiet=0
+   mask.port.onmessage=({data:detected})=>{
+     if(!running){quiet=0;return}
+     quiet=detected?0:quiet+1
+     const note=!ui('Enable').checked?'設定信号 OFF':detected?'設定信号 出力中':quiet>=3?'静音区間 ・ 信号抑制中':''
+     if(note&&ui('Mask').textContent!==note)ui('Mask').textContent=note
    }
    mask.onprocessorerror=()=>{ui('Mask').textContent='信号処理エラー ・ 音源のみ出力中'}
  }
@@ -688,7 +691,7 @@ refreshCommonCoverage();
    const rates=linkedMaterialRates().map(r=>[r.transmission,r.absorption,r.reflection])
    const settings={...fstate,material_layout:'g1-g10-water',food_group:7,life_groups:true,hazard_group:10,
      additional_groups:{rates,propagation:waveDetails.map(g=>g.propagation)},wave_details:waveDetails}
-   return JSON.stringify({schema:'xwav.obs-settings.v1',version:285,simulation_only:true,settings,group_enabled:enabled,
+   return JSON.stringify({schema:'xwav.obs-settings.v1',version:286,simulation_only:true,settings,group_enabled:enabled,
      audio:{kind:'live 4FSK data',sample_rate:ctx.sampleRate,contains_simulation_frequencies:false}})
  }
  // 48 kHz, 40 frames per symbol, high pair first. Gzip includes CRC32.
@@ -795,14 +798,14 @@ refreshCommonCoverage();
      try{if((await cable()).deviceId===target&&ctx.sinkId===target)return}catch{}
      stop();status('VB-CABLE 接続変更のため停止しました。')
    })
-   window.obsState=()=>({playing:running&&!player.paused&&ctx.state==='running',busy:ui('Start').disabled&&ui('Stop').disabled})
+   window.obsState=()=>({playing:running&&!player.paused&&player.readyState>=2&&ctx.state==='running'&&ctx.sinkId===target,busy:ui('Start').disabled&&ui('Stop').disabled})
    if(sessionStorage.getItem(key)==='playing')ui('Start').onclick()
  }
 })()
 </script><script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {getAuth,signInWithEmailAndPassword,sendPasswordResetEmail,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
-import {getDatabase,ref,set,onValue,update,serverTimestamp,runTransaction} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
+import {getDatabase,ref,set,onValue,onDisconnect,serverTimestamp,runTransaction} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
 const app=initializeApp({apiKey:"AIzaSyDBXgzBUuGZeAuNPUOWe9iktIzda79ghsA",authDomain:"xwav-553ad.firebaseapp.com",databaseURL:"https://xwav-553ad-default-rtdb.asia-southeast1.firebasedatabase.app",projectId:"xwav-553ad",storageBucket:"xwav-553ad.firebasestorage.app",messagingSenderId:"148847706357",appId:"1:148847706357:web:f8224010e233d64df485bc"});
 const auth=getAuth(app),db=getDatabase(app),e=id=>document.getElementById(id),status=s=>e('syncStatus').textContent=s;
 function path(){if(!auth.currentUser)throw Error('ログインしてください');return ref(db,'users/'+auth.currentUser.uid+'/settings')}
@@ -1007,7 +1010,7 @@ function connectOBS(user){
     const editing=new Map()
     function cancelEdits(){editing.forEach(clearTimeout);editing.clear()}
     function draw(){
-      const ids=Object.keys(records).filter(id=>connected&&Math.abs(now()-records[id]?.state?.time)<45000)
+      const ids=Object.keys(records).filter(id=>connected&&Math.abs(now()-records[id]?.state?.time)<90000)
       const old=peer.value
       if(ids.join()!==Array.from(peer.options,o=>o.value).join()){
         peer.replaceChildren(...ids.map(id=>new Option('PC '+id.slice(0,5),id)))
@@ -1016,14 +1019,14 @@ function connectOBS(user){
       }
       peer.hidden=ids.length<2
       const state=records[peer.value]?.state
-      link(error||(!connected?'クラウド未接続':state?'PC 接続中 ・ Web v'+state.version:ids.length?'操作するPCを選択してください':'PC オフライン'))
+      link(error||(!connected?'クラウド未接続':state?'PC 接続中 ・ Web v'+state.version:ids.length?'操作するPCを選択してください':'PCの接続情報が届いていません'))
       if(pending&&(state?.ack===pending||now()-sent>12000)){
         if(state?.ack!==pending)error='応答未確認。PCの状態を確認してください。'
         pending=''
       }
       mix('Start').disabled=!state||state.busy||state.active||!!pending
       mix('Stop').disabled=!state||state.busy||!state.active||!!pending
-      mix('Status').textContent=!state?'PCでログインして一度「出力開始」を押してください。':pending?'PCの応答を待っています…':state.message
+      mix('Status').textContent=!state?'PCのログイン先と「リモコン接続受付中」の表示を確認してください。':pending?'PCの応答を待っています…':state.message
       for(const id of fields){
         mix(id).disabled=!state||(id==='Enable'&&state.locked)
         if(state&&!editing.has(id))showField(id,state[id])
@@ -1063,7 +1066,7 @@ function connectOBS(user){
       if(!id||!connected)return
       const {playing,busy}=window.obsState()
       const state={version:e('webVersion').dataset.version,time:serverTimestamp(),ack,busy,
-        active:!mix('Stop').disabled,playing,message:mix('Status').textContent,
+        active:!mix('Stop').disabled,playing,message:playing?mix('Status').textContent+' ・ '+mix('Mask').textContent:!mix('Stop').disabled?'音声出力を確認中':mix('Status').textContent,
         locked:mix('Enable').disabled,...Object.fromEntries(fields.map(k=>[k,readField(k)]))}
       const current=id
       set(address('/'+id+'/state'),state).then(()=>{
@@ -1078,7 +1081,7 @@ function connectOBS(user){
     }
     async function register(){
       if(!connected||id)return
-      if(!sessionStorage.getItem('obsReady')){link('出力開始後、スマホから操作できます。');return}
+      if(!sessionStorage.getItem('obsReady')&&!window.obsState().playing){link('出力開始後、スマホから操作できます。');return}
       const current=id=crypto.randomUUID()
       ack=''
       try{
@@ -1106,12 +1109,15 @@ function connectOBS(user){
         publish();tick=setInterval(publish,12000)
       }catch(err){if(current===id){disconnect();failed(err)}}
     }
+    const retry=setInterval(()=>{if(connected&&!id&&sessionStorage.getItem('obsReady'))register()},30000)
     listen(document,'obs-ready',register)
     listen(document,'obs-network',()=>{if(connected)register();else{disconnect();link('遠隔操作オフライン')}})
     for(const k of fields)listen(mix(k),'input',schedule)
     const observer=new MutationObserver(schedule)
     observer.observe(mix('Status'),{childList:true})
-    close=()=>{observer.disconnect();disconnect()}
+    observer.observe(mix('Mask'),{childList:true})
+    listen(document,'visibilitychange',()=>{if(!document.hidden&&connected){if(id)publish();else register()}})
+    close=()=>{clearInterval(retry);observer.disconnect();disconnect()}
   }
   const network=onValue(ref(db,'.info/connected'),s=>{
     connected=s.val()===true
@@ -1122,7 +1128,7 @@ function connectOBS(user){
 onAuthStateChanged(auth,u=>{
   cleanup()
   cleanup=u?connectOBS(u):()=>{}
-  if(!u)link('遠隔操作には同じアカウントでログインしてください。')
+  if(!u)link((window.obsPhone?'スマホ':'PC')+' 未ログイン ・ 遠隔操作には両端末で同じアカウントを使用してください。')
 })
 </script>
 <script>
