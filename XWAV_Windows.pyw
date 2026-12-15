@@ -11,7 +11,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 269
+APP_VERSION = 270
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'
@@ -1084,12 +1084,14 @@ PROPAGATION_FLAGS = (
     ('troposcatter', '対流圏散乱伝搬'),
     ('surface_sound', '音波：表面追従（模式図）'),
     ('surface_light', '光・電磁波：表面追従（模式図）'),
+    ('building_sound', '音波：建物断面（模式図）'),
+    ('building_light', '電磁波：建物断面（模式図）'),
 )
 
 
 def normalize_propagation(raw):
     raw = raw if isinstance(raw, dict) else {}
-    result = {name: raw.get(name, name in ('omni','surface_sound','surface_light')) is True for name, _ in PROPAGATION_FLAGS}
+    result = {name: raw.get(name, name in ('omni','surface_sound','surface_light','building_sound','building_light')) is True for name, _ in PROPAGATION_FLAGS}
     for key, maximum in (('layers', 10), ('bounces', MAX_PROPAGATION_BOUNCES)):
         default = 10 if key == "bounces" else 2
         value = raw.get(key, default)
@@ -1694,6 +1696,23 @@ class MaterialGroupPanel(ttk.Frame):
         ttk.Label(plot, textvariable=summary, wraplength=146).pack(fill='x', pady=2)
         surface_canvas = tk.Canvas(plot, width=146, height=72, background='#f3f6f9', highlightthickness=0)
         surface_canvas.pack()
+        def show_building():
+            dialog = tk.Toplevel(parent)
+            dialog.title('建物内部・閉鎖空間（学習用）')
+            ttk.Label(dialog,text='空洞・閉鎖空間・隙間・構造体・側路・多層境界・反射・共鳴・固体と空気の結合・分岐・三次元伝搬の参照図。',wraplength=340).pack(padx=8,pady=4)
+            cv = tk.Canvas(dialog,width=320,height=196,background='#f3f6f9',highlightthickness=0)
+            cv.pack(padx=8,pady=4)
+            cv.create_polygon(10,38,160,9,310,38,fill='',outline='#64748b',width=2)
+            for rect in ((20,38,300,168),(20,38,300,62),(20,142,300,168),(161,62,176,142),(229,78,300,142)):
+                cv.create_rectangle(*rect,outline='#64748b',width=2)
+            cv.create_line(229,110,300,110,fill='#64748b')
+            for label,x,y in (('天井裏',160,51),('室内',85,96),('壁内',168,73),('押し入れ',264,95),('床下',160,155)):
+                cv.create_text(x,y,text=label,fill='#334155')
+            for key,label,x,color in (('building_sound','音波',20,'#087780'),('building_light','電磁波',160,'#7c3aed')):
+                active = self.wave_details['propagation'][key]
+                cv.create_text(x,184,anchor='w',text=label+('：表示ON' if active else '：OFF'),fill=color if active else '#64748b')
+            ttk.Label(dialog,text='実際の到達・経路・強度は未計算。',wraplength=340).pack(pady=4)
+        ttk.Button(plot,text='建物断面（学習用）',command=show_building).pack(pady=2)
         ttk.Label(plot, text='表面・境界面・曲面・角部・導波路・散乱・再放射の模式図。伝搬率は未計算。', wraplength=146).pack(fill='x')
         def render_surface(settings):
             surface_canvas.delete('all')
