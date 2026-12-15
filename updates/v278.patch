@@ -1,0 +1,118 @@
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -166,1 +166,1 @@
+-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="277">v277</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
++</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="278">v278</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
+@@ -187,2 +187,3 @@
+-  <h2 id="propagationTitle">全物質共通の伝搬計算・波の詳細設定</h2>
+-  <div id="propagationGrid"></div>
++  <h2 id="propagationTitle">全物質統合伝搬（仮想）</h2>
++  <div id="commonCoverage" class="panel"></div>
++  <details><summary>詳細設定（従来のグループ別数値計算）</summary><div id="propagationGrid"></div></details>
+@@ -530,1 +531,1 @@
+-    if(key==='enabled')continue;
++    if(key==='enabled'||key==='virtual_em_coverage')continue;
+@@ -568,11 +569,1 @@
+-  const coverageReport=el('output');
+-  plot.append(el('h4','電磁波：全領域仮想走査'),el('small',coverageNote),coverageReport);
+-  function renderCoverage(on){
+-    if(!on){coverageReport.textContent='仮想走査 OFF';return;}
+-    const steps=virtualCoverage(),targets=coverageNames.slice(1,-1);
+-    const reached=targets.filter((_,i)=>steps[i+1]>=0);
+-    coverageReport.replaceChildren(el('p','抽象対象の訪問率 '+(100*reached.length/targets.length).toFixed(0)+'%（'+reached.length+'/'+targets.length+'）'),el('p',reached.join('・')),el('p','未接続：'+coverageNames.filter((_,i)=>steps[i]<0).join('・')));
+-    const table=el('table');
+-    for(let i=1;i<coverageNames.length;i++){const tr=el('tr');tr.append(el('td',coverageNames[i]),el('td',steps[i]<0?'未到達':steps[i]+'段'));table.append(tr);}
+-    coverageReport.append(table);
+-  }
++  // The shared coverage report is rendered once outside the group panels.
+@@ -601,1 +592,1 @@
+-    renderCoverage(p.virtual_em_coverage);
++    // Shared coverage is independent of the group calculation.
+@@ -1216,1 +1207,17 @@
+-waveDetails.forEach((_, i)=>$('propagationGrid').append(propagationPanel(i)));
++const commonCoverage=$('commonCoverage'),commonToggle=el('input'),commonLabel=el('label'),commonReport=el('output');
++commonToggle.type='checkbox';
++commonLabel.append(commonToggle,document.createTextNode(' 全物質統合伝搬（抽象領域走査）'));
++commonCoverage.append(commonLabel,el('p',"共通の抽象領域を自動走査します。グループ別の物質データ・数値計算条件は詳細設定に保持します。抽象領域の訪問率は電磁場の強度・実物の透過率・到達率ではありません。出力制御は変更しません。"),commonReport);
++function refreshCommonCoverage(){
++  commonToggle.checked=waveDetails[0].propagation.virtual_em_coverage;
++  if(!commonToggle.checked){commonReport.textContent='OFF';return;}
++  const steps=virtualCoverage(),targets=coverageNames.slice(1,-1),reached=targets.filter((_,i)=>steps[i+1]>=0);
++  commonReport.replaceChildren(el('p','抽象対象の訪問率：'+(100*reached.length/targets.length).toFixed(0)+'%（'+reached.length+'/'+targets.length+'）'),el('p','訪問：'+reached.join('・')),el('p','未接続：'+coverageNames.filter((_,i)=>steps[i]<0).join('・')));
++}
++commonToggle.onchange=()=>{
++  const next=waveDetails.map((g,i)=>i===0?{...g,propagation:{...g.propagation,virtual_em_coverage:commonToggle.checked}}:g);
++  try{saveGroups('xwav-wave-details',next);waveDetails=next;refreshCommonCoverage();}
++  catch{refreshCommonCoverage();commonReport.append(el('p','自動保存できませんでした。'));}
++};
++refreshCommonCoverage();
++waveDetails.forEach((_, i)=>$('propagationGrid').append(propagationPanel(i)));
+@@ -1451,2 +1458,3 @@
+-  changed.forEach(i=>waveRefresh[i]?.());
+-  propagationRefresh.forEach(refresh=>refresh());
++  changed.forEach(i=>waveRefresh[i]?.());
++  propagationRefresh.forEach(refresh=>refresh());
++  refreshCommonCoverage();
+diff --git a/XWAV_Windows.pyw b/XWAV_Windows.pyw
+--- a/XWAV_Windows.pyw
++++ b/XWAV_Windows.pyw
+@@ -14,1 +14,1 @@
+-APP_VERSION = 277
++APP_VERSION = 278
+@@ -1735,1 +1735,2 @@
+-        visible_flags = PROPAGATION_FLAGS
++        self._common_coverage_var = flags['virtual_em_coverage']
++        visible_flags = tuple(pair for pair in PROPAGATION_FLAGS if pair[0] != 'virtual_em_coverage')
+@@ -1761,14 +1762,1 @@
+-        coverage_summary = tk.StringVar()
+-        ttk.Label(controls,text=COVERAGE_NOTE,wraplength=250).grid(row=start+6,column=0,columnspan=2,sticky='w',pady=(4,0))
+-        ttk.Label(controls,textvariable=coverage_summary,wraplength=250,justify='left').grid(row=start+7,column=0,columnspan=2,sticky='w')
+-        def render_coverage(on):
+-            if not on:
+-                coverage_summary.set('全領域仮想走査 OFF')
+-                return
+-            steps = virtual_coverage()
+-            targets = len(COVERAGE_NAMES)-2
+-            reached = sum(step >= 0 for step in steps[1:-1])
+-            lines = [f'抽象対象の訪問率：{reached/targets:.0%}（{reached}/{targets}）']
+-            for name,step in zip(COVERAGE_NAMES[1:],steps[1:]):
+-                lines.append(name+'：'+(str(step)+'段' if step >= 0 else '未到達'))
+-            coverage_summary.set('\n'.join(lines))
++        # Shared coverage is displayed once outside the group tabs.
+@@ -1788,1 +1776,1 @@
+-            render_coverage(settings['virtual_em_coverage'])
++            # Shared coverage is independent of the group calculation.
+@@ -2574,2 +2562,10 @@
+-        detail_tabs=ttk.Notebook(forms)
+-        detail_tabs.pack(fill='both', expand=True)
++        common = ttk.LabelFrame(forms,text='全物質統合伝搬（仮想）',padding=5)
++        common.pack(fill='x',pady=3)
++        detail_toggle = tk.BooleanVar(value=False)
++        detail_tabs=ttk.Notebook(forms)
++        def show_details():
++            if detail_toggle.get():
++                detail_tabs.pack(fill='both',expand=True)
++            else:
++                detail_tabs.pack_forget()
++        ttk.Checkbutton(forms,text='詳細設定（従来のグループ別数値計算）',variable=detail_toggle,command=show_details).pack(anchor='w')
+@@ -2589,1 +2585,18 @@
+-        grid.bind('<<NotebookTabChanged>>', lambda event: select_peer(grid, detail_tabs))
++        common_var = self.material_panels[0]._common_coverage_var
++        ttk.Checkbutton(common,text='全物質統合伝搬（抽象領域走査）',variable=common_var).pack(anchor='w')
++        ttk.Label(common,text="共通の抽象領域を自動走査します。グループ別の物質データ・数値計算条件は詳細設定に保持します。抽象領域の訪問率は電磁場の強度・実物の透過率・到達率ではありません。出力制御は変更しません。",wraplength=420).pack(anchor='w')
++        common_report = tk.StringVar()
++        ttk.Label(common,textvariable=common_report,wraplength=420,justify='left').pack(anchor='w')
++        def refresh_common(*_):
++            if not common_var.get():
++                common_report.set('OFF')
++                return
++            steps = virtual_coverage()
++            reached = [name for name,step in zip(COVERAGE_NAMES[1:-1],steps[1:-1]) if step >= 0]
++            missing = [name for name,step in zip(COVERAGE_NAMES,steps) if step < 0]
++            total = len(COVERAGE_NAMES)-2
++            common_report.set(f'抽象対象の訪問率：{len(reached)/total:.0%}（{len(reached)}/{total}）\n訪問：'+'・'.join(reached)+'\n未接続：'+'・'.join(missing))
++        common_var.trace_add('write',refresh_common)
++        refresh_common()
++        show_details()
++        grid.bind('<<NotebookTabChanged>>', lambda event: select_peer(grid, detail_tabs))
