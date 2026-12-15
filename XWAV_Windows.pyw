@@ -11,7 +11,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 267
+APP_VERSION = 268
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'
@@ -693,7 +693,24 @@ class App(ttk.Frame):
         for col, (label, variable) in enumerate((('最大次数', self.harmonic_count_var), ('次数刻み', self.harmonic_step_var))):
             ttk.Label(harmonics, text=label).grid(row=1, column=2*col, padx=2, sticky='w')
             ttk.Entry(harmonics, textvariable=variable, width=8).grid(row=1, column=2*col+1, sticky='w')
-        ttk.Button(harmonics, text='保存', command=self.apply_harmonics).grid(row=1, column=4, padx=2)
+        ttk.Label(harmonics, text='変更時に自動保存').grid(row=2, column=0, columnspan=5, sticky='w')
+        pending = None
+        def apply_now(event=None):
+            nonlocal pending
+            if pending is not None:
+                harmonics.after_cancel(pending)
+                pending = None
+            self.apply_harmonics(quiet=True)
+        def schedule(event=None):
+            nonlocal pending
+            if pending is not None:
+                harmonics.after_cancel(pending)
+            pending = harmonics.after(500, apply_now)
+        for widget in harmonics.winfo_children():
+            if isinstance(widget, ttk.Entry):
+                widget.bind('<KeyRelease>', schedule, add='+')
+                widget.bind('<FocusOut>', apply_now, add='+')
+                widget.bind('<Return>', apply_now, add='+')
 
     def set_harmonics(self, settings):
         self.harmonics = settings
@@ -701,18 +718,25 @@ class App(ttk.Frame):
         self.harmonic_count_var.set(settings['count'])
         self.harmonic_step_var.set(settings['step'])
 
-    def apply_harmonics(self):
+    def apply_harmonics(self, quiet=False):
         old = self.harmonics
         try:
-            self.set_harmonics(normalize_harmonics({
+            next_settings = normalize_harmonics({
                 'enabled': self.harmonic_enabled.get(),
                 'count': self.harmonic_count_var.get(),
                 'step': self.harmonic_step_var.get(),
-            }))
+            })
+            if next_settings == old:
+                return
+            self.set_harmonics(next_settings)
             self.save()
         except (ValueError, OSError) as exc:
-            self.set_harmonics(old)
-            messagebox.showerror('高調波設定エラー', str(exc), parent=self)
+            if quiet:
+                self.harmonics = old
+                self.status.set('高調波：入力または自動保存を確認してください')
+            else:
+                self.set_harmonics(old)
+                messagebox.showerror('高調波設定エラー', str(exc), parent=self)
             return
         self.refresh()
 
@@ -869,17 +893,13 @@ class App(ttk.Frame):
             table.heading(col,text=label)
             table.column(col,width=width,anchor='e')
         table.pack(fill='both',expand=True)
-        status = tk.StringVar(value='変更後は設定を保存してください。')
+        status = tk.StringVar(value='変更時に自動保存')
         def render(*_):
             table.delete(*table.get_children())
             for kind,(active,speed) in controls.items():
                 if active.get():
                     for t,r,f,relative in moving_receiver_demo(kind,int(speed.get())):
                         table.insert('', 'end', values=('音波' if kind=='sound' else '光',f'{t:.1f}',f'{r:.1f}',f'{f:.12g}',f'{relative:.6f}'))
-            status.set('未保存')
-        for active,speed in controls.values():
-            active.trace_add('write',render)
-            speed.trace_add('write',render)
         def save_settings():
             previous = self.moving_receiver
             self.moving_receiver = normalize_moving_receiver({kind:{'enabled':active.get(),'speed':int(speed.get())} for kind,(active,speed) in controls.items()})
@@ -890,7 +910,12 @@ class App(ttk.Frame):
                 status.set('保存できません：'+str(exc))
                 return
             status.set('保存済み（仮想モデル設定）')
-        ttk.Button(frame,text='設定を保存',command=save_settings).pack(anchor='w',pady=3)
+        def changed(*_):
+            render()
+            save_settings()
+        for active,speed in controls.values():
+            active.trace_add('write',changed)
+            speed.trace_add('write',changed)
         ttk.Label(frame,textvariable=status).pack(anchor='w')
         ttk.Label(frame,text='強度は自由空間の点源を仮定した距離二乗則のみ。反射・吸収・既存G設定は適用しません。',wraplength=700).pack(anchor='w')
         render()
@@ -1013,12 +1038,14 @@ PROPAGATION_FLAGS = (
     ('duct', 'ダクト伝搬'),
     ('ground', '地表波伝搬'),
     ('troposcatter', '対流圏散乱伝搬'),
+    ('surface_sound', '音波：表面追従（模式図）'),
+    ('surface_light', '光・電磁波：表面追従（模式図）'),
 )
 
 
 def normalize_propagation(raw):
     raw = raw if isinstance(raw, dict) else {}
-    result = {name: raw.get(name, name == 'omni') is True for name, _ in PROPAGATION_FLAGS}
+    result = {name: raw.get(name, name in ('omni','surface_sound','surface_light')) is True for name, _ in PROPAGATION_FLAGS}
     for key, maximum in (('layers', 10), ('bounces', MAX_PROPAGATION_BOUNCES)):
         default = 10 if key == "bounces" else 2
         value = raw.get(key, default)
@@ -1620,10 +1647,22 @@ class MaterialGroupPanel(ttk.Frame):
         canvas.pack(pady=(3, 0))
         summary = tk.StringVar()
         ttk.Label(plot, textvariable=summary, wraplength=146).pack(fill='x', pady=2)
+        surface_canvas = tk.Canvas(plot, width=146, height=72, background='#f3f6f9', highlightthickness=0)
+        surface_canvas.pack()
+        ttk.Label(plot, text='表面・境界面・曲面・角部・導波路・散乱・再放射の模式図。伝搬率は未計算。', wraplength=146).pack(fill='x')
+        def render_surface(settings):
+            surface_canvas.delete('all')
+            surface_canvas.create_line(8,51,8,14,110,14,134,51,fill='#8b9098',width=4,smooth=False)
+            for key,color,y,label in (('surface_sound','#087780',22,'音波'),('surface_light','#7c3aed',30,'光・電磁波')):
+                active = settings[key]
+                surface_canvas.create_text(13,y+32,text=label+('：模式' if active else '：OFF'),anchor='w',fill=color,font=('TkDefaultFont',8))
+                if active:
+                    surface_canvas.create_line(17+y-22,49,17+y-22,y,110,y,126-y+22,49,fill=color,width=2)
         pending = None
         updating = False
         def render():
             settings = self.wave_details['propagation']
+            render_surface(settings)
             canvas.delete('all')
             cx, cy, radius = 58, 53, 43
             canvas.create_oval(cx-radius, cy-radius, cx+radius, cy+radius, outline='#9aa8b7')
@@ -2483,9 +2522,16 @@ class DualApp(tk.Tk):
             summary.set(f'推定最高使用周波数 {limit:.2f} MHz ｜ {result}')
         self.groups[0].duty_percent.trace_add('write',refresh_result)
 
+        refreshing = False
+        pending = None
         def refresh():
-            for key,var in entries.items():
-                var.set(str(self.sky[key]))
+            nonlocal refreshing
+            refreshing = True
+            try:
+                for key,var in entries.items():
+                    var.set(str(self.sky[key]))
+            finally:
+                refreshing = False
             limit,rows=sky_path(self.sky)
             table.delete(*table.get_children())
             for n,d,l,loss in rows:
@@ -2496,6 +2542,10 @@ class DualApp(tk.Tk):
         self.refresh_sky=refresh
 
         def commit(reset=False):
+            nonlocal pending
+            if pending is not None:
+                form.after_cancel(pending)
+                pending = None
             try:
                 cfg=sky_settings() if reset else sky_settings({k:float(v.get()) for k,v in entries.items()})
             except (ValueError,OverflowError):
@@ -2513,10 +2563,19 @@ class DualApp(tk.Tk):
             message.set('保存済み')
         actions=ttk.Frame(form)
         actions.grid(row=2,column=2,columnspan=4,sticky='w')
-        ttk.Button(actions,text='計算・保存',command=commit).pack(side='left')
+        ttk.Label(actions,text='変更時に自動計算・保存').pack(side='left')
         ttk.Button(actions,text='初期値',command=lambda:commit(True)).pack(side='left')
         ttk.Label(actions,textvariable=message).pack(side='left')
+        def schedule(*_):
+            nonlocal pending
+            if refreshing:
+                return
+            if pending is not None:
+                form.after_cancel(pending)
+            pending = form.after(500,commit)
         refresh()
+        for var in entries.values():
+            var.trace_add('write',schedule)
 
     def material_search_changed(self, *_):
         job=getattr(self,"_material_search_job",None)
