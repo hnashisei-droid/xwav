@@ -1,0 +1,105 @@
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -166,1 +166,1 @@
+-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="273">v273</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
++</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="274">v274</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
+@@ -300,1 +300,20 @@
+-const waveDetailFields=[...detailSpec,...diffractionFields];
++function abstractLayerBudget(p,kind){
++  if(p['tissue_'+kind+'_mode']!==true)return [];
++  const on=id=>p['tissue_'+kind+'_mode_'+id]===true;
++  const rows=[];
++  let remaining=1;
++  for(let i=0;i<(on('multilayer')?3:1);i++){
++    const incoming=remaining;
++    const reflected=on('reflection')?incoming/10:0;
++    const scattered=on('scattering')?incoming/10:0;
++    const absorbed=on('absorption')?incoming/10:0;
++    const otherLoss=on('attenuation')?incoming/10:0;
++    remaining=incoming-reflected-scattered-absorbed-otherLoss;
++    const converted=on('boundary')?remaining/4:0;
++    const refracted=on('refraction')?(remaining-converted)/4:0;
++    const direct=remaining-converted-refracted;
++    rows.push({incoming,reflected,scattered,absorbed,otherLoss,converted,refracted,direct,remaining});
++  }
++  return rows;
++}
++const waveDetailFields=[...detailSpec,...diffractionFields];
+@@ -599,1 +618,1 @@
+-  tissueModePanel.append(el('summary','人体組織：モード設定（学習用）'),el('p',"人体組織に関連する物理現象を選択する独立学習モード。ON/OFFは学習項目の選択のみです。人体内の到達、強度、周波数、深度、照射条件、出力・作用の計算や制御には使用しません。"));
++  tissueModePanel.append(el('summary','人体組織：関連する仮想媒質の伝搬試算'),el('p',"架空の媒質A・B・Cを使う無次元の伝搬学習モデル。人体の材質・寸法・周波数・照射条件は使用しません。係数は説明用の固定値です。実際の人体内の到達率・出力・生体作用とは無関係で、既存の出力やG設定には連動しません。"),el('small','各段の入射量を基準に、ONの反射・散乱・吸収・その他の減衰へ各10%を配分。残りを直進・屈折・変換に分類し、合計を次段の入力とします。屈折・変換は損失として二重計上しません。'));
+@@ -618,1 +637,15 @@
+-      for(const [,label,description] of selected)tissueModeOutput.append(el('p',label+'：'+description));
++      const rows=abstractLayerBudget(p,kind);
++      if(!rows.length){tissueModeOutput.append(el('p','試算 OFF'));continue;}
++      const fmt=v=>(100*v).toFixed(2)+'%';
++      const table=el('table'),head=el('tr');
++      for(const name of ['架空媒質','入射','反射','散乱','吸収','他の減衰','直進','屈折','変換','次段入力'])head.append(el('th',name));
++      table.append(head);
++      rows.forEach((r,i)=>{
++        const tr=el('tr');
++        for(const value of [String.fromCharCode(65+i),...[r.incoming,r.reflected,r.scattered,r.absorbed,r.otherLoss,r.direct,r.refracted,r.converted,r.remaining].map(fmt)])tr.append(el('td',value));
++        table.append(tr);
++      });
++      const wrap=el('div');wrap.style.overflowX='auto';wrap.append(table);tissueModeOutput.append(wrap);
++      const loss=rows.reduce((s,r)=>s+r.reflected+r.scattered+r.absorbed+r.otherLoss,0);
++      tissueModeOutput.append(el('p','仮想収支：次段へ '+fmt(rows.at(-1).remaining)+'／反射・散乱・吸収・その他の減衰 '+fmt(loss)+'（合計100%）'));
++      for(const [,label,description] of selected)tissueModeOutput.append(el('p',label+'：'+description));
+diff --git a/XWAV_Windows.pyw b/XWAV_Windows.pyw
+--- a/XWAV_Windows.pyw
++++ b/XWAV_Windows.pyw
+@@ -14,1 +14,1 @@
+-APP_VERSION = 273
++APP_VERSION = 274
+@@ -1106,1 +1106,1 @@
+-TISSUE_MODE_NOTE = "人体組織に関連する物理現象を選択する独立学習モード。ON/OFFは学習項目の選択のみです。人体内の到達、強度、周波数、深度、照射条件、出力・作用の計算や制御には使用しません。"
++TISSUE_MODE_NOTE = "架空の媒質A・B・Cを使う無次元の伝搬学習モデル。人体の材質・寸法・周波数・照射条件は使用しません。係数は説明用の固定値です。実際の人体内の到達率・出力・生体作用とは無関係で、既存の出力やG設定には連動しません。"
+@@ -1161,1 +1161,23 @@
+-def log_operand(value):
++def abstract_layer_budget(settings, kind):
++    """Fictional dimensionless media, not tissue properties or exposure predictions."""
++    if settings.get(f'tissue_{kind}_mode') is not True:
++        return []
++    def on(key):
++        return settings.get(f'tissue_{kind}_mode_{key}') is True
++    rows = []
++    remaining = 1.0
++    for i in range(3 if on('multilayer') else 1):
++        incoming = remaining
++        reflected = incoming / 10 if on('reflection') else 0.0
++        scattered = incoming / 10 if on('scattering') else 0.0
++        absorbed = incoming / 10 if on('absorption') else 0.0
++        other_loss = incoming / 10 if on('attenuation') else 0.0
++        remaining = incoming - reflected - scattered - absorbed - other_loss
++        converted = remaining / 4 if on('boundary') else 0.0
++        refracted = (remaining - converted) / 4 if on('refraction') else 0.0
++        direct = remaining - converted - refracted
++        rows.append((incoming,reflected,scattered,absorbed,other_loss,direct,refracted,converted,remaining))
++    return rows
++
++
++def log_operand(value):
+@@ -1849,1 +1871,1 @@
+-            dialog.title('人体組織：モード設定（学習用）')
++            dialog.title('人体組織：関連する仮想媒質の伝搬試算')
+@@ -1850,1 +1872,2 @@
+-            ttk.Label(dialog,text=TISSUE_MODE_NOTE,wraplength=570).pack(padx=8,pady=5)
++            ttk.Label(dialog,text=TISSUE_MODE_NOTE,wraplength=570).pack(padx=8,pady=5)
++            ttk.Label(dialog,text='反射・散乱・吸収・その他の減衰は各段の入射量の各10%（ONの場合）。残りを直進・屈折・変換に分類し、合計を次段に渡す。',wraplength=570).pack(padx=8,pady=2)
+@@ -1869,1 +1892,14 @@
+-                    output.set(str(len(rows))+'/'+str(len(TISSUE_MODES))+'項目\n'+'\n'.join(label+'：'+description for label,description in rows))
++                    config = {key: var.get() for key,var in flags.items()}
++                    budget = abstract_layer_budget(config,kind)
++                    lines = [str(len(rows))+'/'+str(len(TISSUE_MODES))+'項目']
++                    if not budget:
++                        lines.append('試算 OFF')
++                    for i,r in enumerate(budget):
++                        incoming,reflected,scattered,absorbed,loss,direct,refracted,converted,remaining = r
++                        lines.append(f'架空媒質 {chr(65+i)}：入射 {incoming:.2%}／次段 {remaining:.2%}')
++                        lines.append(f' 反射 {reflected:.2%}／散乱 {scattered:.2%}／吸収 {absorbed:.2%}／その他の減衰 {loss:.2%}')
++                        lines.append(f' 直進 {direct:.2%}／屈折 {refracted:.2%}／変換 {converted:.2%}')
++                    if budget:
++                        loss = sum(sum(r[1:5]) for r in budget)
++                        lines.append(f'仮想収支：次段へ {budget[-1][-1]:.2%}／反射等 {loss:.2%}（合計100%）')
++                    output.set('\n'.join(lines))
