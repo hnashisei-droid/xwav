@@ -1,0 +1,96 @@
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -166,1 +166,1 @@
+-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="278">v278</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
++</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="279">v279</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
+@@ -181,1 +181,2 @@
+-<nav class="toolbar view-tabs" aria-label="メイン画面">
++<section class="panel"><h2>OBS用シミュレーション音源</h2><p><small>OBS用の通常音声（48kHz、短い確認音）。周波数・伝搬条件はWAV内の独自データとJSONに記録します。設定周波数を音声として合成・放射しません。YouTube配信では独自データの保持は保証されないため、JSONは別途共有してください。</small></p><button type="button" id="obsWav">OBS用WAV保存</button> <button type="button" id="obsJson" disabled>同じ設定のJSON保存</button><p id="obsStatus" role="status"></p></section>
++<nav class="toolbar view-tabs" aria-label="メイン画面">
+@@ -1401,1 +1402,29 @@
+-function extraRows(f,key){
++function obsSettings(){
++  const f=JSON.parse(snapshot().frequency);
++  f.wave_details=waveDetails.map(g=>({...g}));
++  return {schema:'xwav.obs-settings.v1',version:279,simulation_only:true,settings:f,group_enabled:[...enabled],audio:{sample_rate:48000,channels:1,encoding:'PCM16',kind:'fixed audible test marker',contains_simulation_frequencies:false}};
++}
++function obsWav(json){
++  const meta=new TextEncoder().encode(json),frames=48000,dataSize=frames*2,pad=meta.length%2;
++  const bytes=new Uint8Array(44+dataSize+8+meta.length+pad),v=new DataView(bytes.buffer);
++  const tag=(at,s)=>{for(let i=0;i<s.length;i++)bytes[at+i]=s.charCodeAt(i);};
++  tag(0,'RIFF');v.setUint32(4,bytes.length-8,true);tag(8,'WAVE');tag(12,'fmt ');
++  v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,48000,true);v.setUint32(28,96000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);
++  tag(36,'data');v.setUint32(40,dataSize,true);
++  for(let i=0;i<frames;i++){const t=i/48000,env=Math.max(0,Math.min(1,t/.04,(.35-t)/.04));v.setInt16(44+2*i,Math.round(1000*env*Math.sin(2*Math.PI*440*t)),true);}
++  const at=44+dataSize;tag(at,'xwav');v.setUint32(at+4,meta.length,true);bytes.set(meta,at+8);
++  return bytes;
++}
++let obsExportJson='';
++function obsDownload(name,blob){
++  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
++}
++document.getElementById('obsWav').onclick=()=>{
++  try{obsExportJson=JSON.stringify(obsSettings(),null,2);
++    obsDownload('XWAV_OBS.wav',new Blob([obsWav(obsExportJson)],{type:'audio/wav'}));
++    document.getElementById('obsJson').disabled=false;
++    document.getElementById('obsStatus').textContent='WAV書き出し：同じ設定のJSONも保存できます。';
++  }catch(err){document.getElementById('obsStatus').textContent='書き出し失敗：'+err.message;}
++};
++document.getElementById('obsJson').onclick=()=>{if(obsExportJson)obsDownload('XWAV_OBS.json',new Blob([obsExportJson],{type:'application/json'}));};
++function extraRows(f,key){
+diff --git a/XWAV_Windows.pyw b/XWAV_Windows.pyw
+--- a/XWAV_Windows.pyw
++++ b/XWAV_Windows.pyw
+@@ -14,1 +14,1 @@
+-APP_VERSION = 278
++APP_VERSION = 279
+@@ -20,1 +20,14 @@
+-def symbolic_tiny_step(raw):
++def obs_wav_bytes(metadata):
++    import struct
++    pcm = bytearray(96000)
++    for i in range(48000):
++        t = i/48000
++        env = max(0,min(1,t/.04,(.35-t)/.04))
++        struct.pack_into('<h',pcm,i*2,round(1000*env*math.sin(2*math.pi*440*t)))
++    def chunk(name,data):
++        return name+struct.pack('<I',len(data))+data+(b'\x00' if len(data)%2 else b'')
++    payload = b'WAVE'+chunk(b'fmt ',struct.pack('<HHIIHH',1,1,48000,96000,2,16))+chunk(b'data',bytes(pcm))+chunk(b'xwav',metadata)
++    return b'RIFF'+struct.pack('<I',len(payload))+payload
++
++
++def symbolic_tiny_step(raw):
+@@ -2971,1 +2984,2 @@
+-        ttk.Button(footer, text='今すぐ同期', command=self.cloud_sync_now).pack(side='left', padx=(0, 4))
++        ttk.Button(footer, text='OBS用WAV保存', command=self.export_obs_wav).pack(side='left', padx=(0,4))
++        ttk.Button(footer, text='今すぐ同期', command=self.cloud_sync_now).pack(side='left', padx=(0, 4))
+@@ -3355,1 +3369,27 @@
+-    def cloud_snapshot(self):
++    def export_obs_wav(self):
++        from tkinter import filedialog
++        target = filedialog.asksaveasfilename(parent=self, title='OBS用確認音と設定を保存', defaultextension='.wav', initialfile='XWAV_OBS.wav', filetypes=[('WAV音源','*.wav')])
++        if not target:
++            return
++        wav_path = Path(target)
++        if wav_path.suffix.lower() != '.wav':
++            messagebox.showerror('保存形式','拡張子を.wavにしてください。',parent=self)
++            return
++        json_path = wav_path.with_suffix('.json')
++        if json_path.exists() and not messagebox.askyesno('設定ファイルの上書き',str(json_path)+' を上書きしますか？',parent=self):
++            return
++        try:
++            f = json.loads(self.cloud_snapshot()['frequency'])
++            f['wave_details'] = [dict(p.wave_details) for p in self.material_panels]
++            data = dict(schema='xwav.obs-settings.v1',version=APP_VERSION,simulation_only=True,settings=f,
++                        group_enabled=[bool(p.body_enabled.get()) for p in self.material_panels],
++                        audio=dict(sample_rate=48000,channels=1,encoding='PCM16',kind='fixed audible test marker',contains_simulation_frequencies=False))
++            metadata = json.dumps(data,ensure_ascii=False,indent=2).encode('utf-8')
++            wav_path.write_bytes(obs_wav_bytes(metadata))
++            json_path.write_bytes(metadata)
++        except Exception as exc:
++            messagebox.showerror('OBS用ファイルの保存失敗',str(exc),parent=self)
++            return
++        messagebox.showinfo('OBS用ファイルを保存',str(wav_path)+'\n'+str(json_path)+'\n\n'+"OBS用の通常音声（48kHz、短い確認音）。周波数・伝搬条件はWAV内の独自データとJSONに記録します。設定周波数を音声として合成・放射しません。YouTube配信では独自データの保持は保証されないため、JSONは別途共有してください。",parent=self)
++
++    def cloud_snapshot(self):
