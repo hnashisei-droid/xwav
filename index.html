@@ -163,7 +163,7 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
  #groups .group-rates{grid-template-columns:1fr}
  #groups .group-rates label{width:5em}
 }
-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="281">v281</span> <button type="button" id="webUpgrade" hidden></button></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
+</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="282">v282</span> <button type="button" id="webUpgrade" hidden></button></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期とPC版更新">
   <div id="cloudPanel">
     <small id="cloudReceived" role="status"></small>
@@ -188,6 +188,8 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
 #liveMix #lmStart{background:#135d72;color:white}
 </style>
 <h2>OBS ライブ出力</h2>
+<a id="lmMode" href="?obs=1#liveMix">配信用PCモードを開く</a>
+<p id="lmGuide" hidden>配信用PC ・ 自動更新 ON ・ CABLE Input 固定<br>配信用音源をループします。ファイルを選ぶと、このブラウザに保存して優先します。停止後は自動再開しません。</p>
 <div class="line"><input id="lmFile" type="file" accept="audio/*" aria-label="再生する音源"><label><input type="checkbox" id="lmLoop" checked>ループ</label></div>
 <div class="line"><select id="lmSink" aria-label="出力先"><option value="">システム既定の出力</option></select><button id="lmList">出力先を更新</button><button id="lmAllow">機器名を許可</button></div>
 <small>VB-CABLEを使う場合、ここで CABLE Input、OBSの音声入力キャプチャで CABLE Output を選択します。機器名の取得には一時的にマイクの許可を使い、すぐに解放します。</small>
@@ -1419,6 +1421,19 @@ selectGroup(0);
 ;(()=>{
  const ui=id=>document.getElementById('lm'+id)
  const player=new Audio()
+ const live=new URLSearchParams(location.search).get('obs')==='1'
+ const key='xwav-obs-live'
+ const track='./hoshi_no_kioku_original_piano_ambient.wav'
+ const localKey=new URL('./obs-local-audio',location.href).href
+ let target=''
+ function save(){
+   localStorage.setItem(key,JSON.stringify({Music:ui('Music').value,Level:ui('Level').value,Enable:ui('Enable').checked}))
+ }
+ async function cable(){
+   const matches=(await devices.enumerateDevices()).filter(d=>d.kind==='audiooutput'&&d.deviceId&&!['default','communications'].includes(d.deviceId)&&/^CABLE Input\s*\(VB-Audio Virtual Cable\)/i.test(d.label))
+   if(matches.length!==1)throw Error('CABLE Input を特定できません。「機器名を許可」とVB-CABLEの接続を確認してください。')
+   return matches[0]
+ }
  let url,ctx,music,data,active,revision=0,last='',timer,running=false
  const status=t=>ui('Status').textContent=t
  const report=e=>status('出力エラー：'+e.message)
@@ -1426,6 +1441,11 @@ selectGroup(0);
  const selectable=!!window.AudioContext?.prototype.setSinkId && !!devices
  async function list(){
    if(!selectable){ui('Sink').options[0].text='OSの既定出力を使用（OS側で変更）';return}
+   if(live){
+     const d=await cable()
+     ui('Sink').replaceChildren(new Option(d.label,d.deviceId))
+     return
+   }
    const outputs=(await devices.enumerateDevices()).filter(d=>d.kind==='audiooutput'&&d.deviceId&&d.deviceId!=='default')
    const sel=ui('Sink'),old=sel.value
    sel.length=1
@@ -1442,7 +1462,7 @@ selectGroup(0);
      await list()
    }catch(e){report(e)}
  }
- list().catch(report)
+ if(!live)list().catch(report)
  // Sidechain only. The music path is never routed through the processor.
  async function installMask(){
    const code=`
@@ -1501,7 +1521,7 @@ selectGroup(0);
    const rates=linkedMaterialRates().map(r=>[r.transmission,r.absorption,r.reflection])
    const settings={...fstate,skywave:sky,material_layout:'g1-g10-water',food_group:7,life_groups:true,hazard_group:10,
      additional_groups:{rates,propagation:waveDetails.map(g=>g.propagation)},wave_details:waveDetails}
-   return JSON.stringify({schema:'xwav.obs-settings.v1',version:281,simulation_only:true,settings,group_enabled:enabled,
+   return JSON.stringify({schema:'xwav.obs-settings.v1',version:282,simulation_only:true,settings,group_enabled:enabled,
      audio:{kind:'live 4FSK data',sample_rate:ctx.sampleRate,contains_simulation_frequencies:false}})
  }
  // 48 kHz, 40 frames per symbol, high pair first. Gzip includes CRC32.
@@ -1551,6 +1571,7 @@ selectGroup(0);
    for(const id of ['File','Sink','Start'])ui(id).disabled=on
    ui('List').disabled=ui('Allow').disabled=on||!selectable
    ui('Stop').disabled=!on
+   if(live)ui('Sink').disabled=true
  }
  function stop(){
    running=false;revision++;last='';clearInterval(timer)
@@ -1560,13 +1581,19 @@ selectGroup(0);
    active=null;busy(false);status('停止中');ui('Info').textContent=''
  }
  document.addEventListener('xwav-cloud-applied',()=>update().catch(e=>ui('Info').textContent=e.message))
- ui('Stop').onclick=stop
+ ui('Stop').onclick=()=>{if(live)sessionStorage.removeItem(key);stop()}
  player.onended=stop
  player.onerror=()=>{stop();status('音源を読み込めません。別の音声形式を選んでください。')}
  ui('Loop').onchange=()=>player.loop=ui('Loop').checked
- ui('File').onchange=()=>{
+ ui('File').onchange=async()=>{
    const file=ui('File').files[0]
    if(!file)return
+   if(live){
+     busy(true);ui('Stop').disabled=true
+     try{await (await caches.open(key)).put(localKey,new Response(file))}
+     catch(e){report(e);return}
+     finally{busy(false)}
+   }
    if(url)URL.revokeObjectURL(url)
    player.src=url=URL.createObjectURL(file)
    ui('Start').disabled=false
@@ -1575,6 +1602,12 @@ selectGroup(0);
  ui('Start').onclick=async()=>{
    busy(true);ui('Stop').disabled=true
    try{
+     if(live){
+       if(!selectable)throw Error('Chrome または Edge で出力先の指定を許可してください。')
+       await list()
+       target=ui('Sink').value
+       if(!target)throw Error('VB-CABLE 未接続')
+     }
      if(!ctx){
        ctx=new AudioContext({sampleRate:48000})
        music=ctx.createGain();data=ctx.createGain()
@@ -1584,15 +1617,44 @@ selectGroup(0);
          ui('Enable').checked=false;ui('Enable').disabled=true
        }
      }
-     await ctx.resume()
-     if(selectable)await ctx.setSinkId(ui('Sink').value)
+     if(selectable)await ctx.setSinkId(live?target:ui('Sink').value)
+     if(live){
+       if(ctx.sinkId!==target)throw Error('VB-CABLE を確認できません')
+       if(!url){
+         const cached=await (await caches.open(key)).match(localKey)
+         player.src=cached?(url=URL.createObjectURL(await cached.blob())):track
+       }
+       await Promise.race([ctx.resume(),new Promise((_,reject)=>setTimeout(()=>reject(Error('自動再生が制限されています。出力開始を押してください。')),5000))])
+     }else await ctx.resume()
      levels();player.loop=ui('Loop').checked
      await player.play()
      running=true;ui('Stop').disabled=false
+     if(live){save();sessionStorage.setItem(key,'playing')}
      status('出力中 ・ '+ui('Sink').selectedOptions[0].text)
      const poll=()=>update().catch(e=>ui('Info').textContent=e.message)
      poll();timer=setInterval(poll,500)
    }catch(e){stop();report(e)}
+ }
+ if(live){
+   ui('Mode').href='?obs=0#liveMix';ui('Mode').textContent='通常モードに戻る'
+   ui('Guide').hidden=false
+   ui('Loop').disabled=true
+   ui('Sink').disabled=true
+   ui('Sink').options[0].text='CABLE Input 固定'
+   ui('Start').disabled=false
+   status('機器名を許可して出力開始を押してください。')
+   const saved=JSON.parse(localStorage.getItem(key)||'{}')
+   for(const id of ['Music','Level','Enable']){
+     if(id in saved)ui(id)[id==='Enable'?'checked':'value']=saved[id]
+     ui(id).addEventListener('input',save)
+   }
+   levels()
+   devices?.addEventListener('devicechange',async()=>{
+     if(!running)return
+     try{if((await cable()).deviceId===target&&ctx.sinkId===target)return}catch{}
+     stop();status('VB-CABLE 接続変更のため停止しました。')
+   })
+   if(sessionStorage.getItem(key)==='playing')ui('Start').onclick()
  }
 })()
 
@@ -1632,7 +1694,7 @@ function snapshot(){
 function obsSettings(){
   const f=JSON.parse(snapshot().frequency);
   f.wave_details=waveDetails.map(g=>({...g}));
-  return {schema:'xwav.obs-settings.v1',version:281,simulation_only:true,settings:f,group_enabled:[...enabled],audio:{sample_rate:48000,channels:1,encoding:'PCM16',kind:'fixed audible test marker',contains_simulation_frequencies:false}};
+  return {schema:'xwav.obs-settings.v1',version:282,simulation_only:true,settings:f,group_enabled:[...enabled],audio:{sample_rate:48000,channels:1,encoding:'PCM16',kind:'fixed audible test marker',contains_simulation_frequencies:false}};
 }
 function obsWav(json){
   const meta=new TextEncoder().encode(json),frames=48000,dataSize=frames*2,pad=meta.length%2;
@@ -1782,7 +1844,7 @@ function apply(v){
   saveGroups('xwav-enabled',flags);
   saveGroups('xwav-rates',nextRates);
   // Reload is safe until the user selects a local audio file.
-  if(!$('lmFile').files.length){location.reload();return}
+  if(new URLSearchParams(location.search).get('obs')!=='1'&&!$('lmFile').files.length){location.reload();return}
   fstate=next;
   enabled=flags;
   rates=nextRates;
@@ -1918,15 +1980,23 @@ action('remoteUpdate',async()=>{
 (()=>{
  const current=Number(document.getElementById('webVersion').dataset.version)
  const button=document.getElementById('webUpgrade')
+ const live=new URLSearchParams(location.search).get('obs')==='1'
  let latest=current,busy=false,checked=0
  async function check(){
-   if(busy||document.hidden||Date.now()-checked<55000)return
+   if(busy||(!live&&document.hidden)||Date.now()-checked<55000)return
    busy=true;checked=Date.now()
    try{
      const response=await fetch(location.pathname,{cache:'no-store',signal:AbortSignal.timeout(12000)})
      if(!response.ok)return
      const version=Number((await response.text()).match(/id="webVersion" data-version="(\d+)"/)?.[1])
      if(version>latest){
+       if(live){
+         const url=new URL(location.href)
+         if(Number(url.searchParams.get('v'))>=version)return
+         url.searchParams.set('v',String(version))
+         location.replace(url.href)
+         return
+       }
        latest=version
        button.textContent='Web版を v'+version+' に更新'
        button.hidden=false
