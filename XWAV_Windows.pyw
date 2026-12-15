@@ -11,7 +11,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 276
+APP_VERSION = 277
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'
@@ -1082,13 +1082,14 @@ PROPAGATION_FLAGS = (
     ('duct', 'ダクト伝搬'),
     ('ground', '地表波伝搬'),
     ('troposcatter', '対流圏散乱伝搬'),
+    ('virtual_em_coverage', '電磁波：全領域仮想走査'),
 )
 
 
 
 def normalize_propagation(raw):
     raw = raw if isinstance(raw, dict) else {}
-    result = {name: raw.get(name, name == 'omni') is True for name, _ in PROPAGATION_FLAGS}
+    result = {name: raw.get(name, name in ('omni','virtual_em_coverage')) is True for name, _ in PROPAGATION_FLAGS}
     for key, maximum in (('layers', 10), ('bounces', MAX_PROPAGATION_BOUNCES)):
         default = 10 if key == "bounces" else 2
         value = raw.get(key, default)
@@ -1132,6 +1133,28 @@ def region_budget():
                 add(at,prev,value/2)
         states = next_states
     return visited,sum(states.values()),lost
+
+
+COVERAGE_NAMES = ("起点", "表面", "側面", "裏面", "内部", "中心部", "境界面", "多層領域", "隙間", "空洞", "障害物背後", "固体領域", "液体領域", "気体領域", "遮断領域（比較用）")
+COVERAGE_EDGES = ((0, 1), (0, 2), (1, 6), (1, 7), (2, 3), (2, 8), (3, 10), (6, 4), (7, 4), (4, 5), (8, 9), (9, 10), (4, 11), (6, 12), (9, 13))
+COVERAGE_NOTE = "電磁波の仮想カバー範囲を抽象グラフで走査する機能。領域ラベルは実物の位置・材質を表さず、段数は距離や時間ではありません。到達表示はグラフ上の訪問のみで、電磁場、透過率、強度、実際の照射・出力は計算・変更しません。遮断領域は比較用に接続なしとします。"
+
+
+def virtual_coverage():
+    """Abstract reachability, unrelated to electromagnetic field or exposure."""
+    adj = [[] for _ in COVERAGE_NAMES]
+    for a,b in COVERAGE_EDGES:
+        adj[a].append(b)
+        adj[b].append(a)
+    steps = [-1] * len(COVERAGE_NAMES)
+    queue = [0]
+    steps[0] = 0
+    for at in queue:
+        for nxt in adj[at]:
+            if steps[nxt] < 0:
+                steps[nxt] = steps[at] + 1
+                queue.append(nxt)
+    return steps
 
 
 def log_operand(value):
@@ -1715,7 +1738,7 @@ class MaterialGroupPanel(ttk.Frame):
             ttk.Checkbutton(controls, text='統合伝搬計算を有効' if key == 'enabled' else label,
                             variable=flags[key]).grid(row=row, column=col if i else 0, columnspan=1 if i else 2, sticky='w')
         counts = {}
-        start = len(visible_flags)//2 + 1
+        start = (len(visible_flags)+1)//2 + 1
         for row, (key, label, values) in enumerate((('layers','層数',(*range(1,11), '∞')),('bounces','最大反射回数',BOUNCE_PRESETS)), start):
             line = ttk.Frame(controls)
             line.grid(row=row,column=0,columnspan=2,sticky='ew',pady=2)
@@ -1735,6 +1758,20 @@ class MaterialGroupPanel(ttk.Frame):
         region_note = ttk.Label(controls,text=REGION_BUDGET_NOTE,wraplength=250)
         region_note.grid(row=start+4,column=0,columnspan=2,sticky='w',pady=(4,0))
         ttk.Label(controls,textvariable=region_summary,wraplength=250,justify='left').grid(row=start+5,column=0,columnspan=2,sticky='w')
+        coverage_summary = tk.StringVar()
+        ttk.Label(controls,text=COVERAGE_NOTE,wraplength=250).grid(row=start+6,column=0,columnspan=2,sticky='w',pady=(4,0))
+        ttk.Label(controls,textvariable=coverage_summary,wraplength=250,justify='left').grid(row=start+7,column=0,columnspan=2,sticky='w')
+        def render_coverage(on):
+            if not on:
+                coverage_summary.set('全領域仮想走査 OFF')
+                return
+            steps = virtual_coverage()
+            targets = len(COVERAGE_NAMES)-2
+            reached = sum(step >= 0 for step in steps[1:-1])
+            lines = [f'抽象対象の訪問率：{reached/targets:.0%}（{reached}/{targets}）']
+            for name,step in zip(COVERAGE_NAMES[1:],steps[1:]):
+                lines.append(name+'：'+(str(step)+'段' if step >= 0 else '未到達'))
+            coverage_summary.set('\n'.join(lines))
         def render_regions(on):
             if not on:
                 region_summary.set('抽象領域の数値例：OFF')
@@ -1748,6 +1785,7 @@ class MaterialGroupPanel(ttk.Frame):
         def render():
             settings = self.wave_details['propagation']
             render_regions(settings['enabled'] and self.body_enabled.get())
+            render_coverage(settings['virtual_em_coverage'])
             canvas.delete('all')
             cx, cy, radius = 58, 53, 43
             canvas.create_oval(cx-radius, cy-radius, cx+radius, cy+radius, outline='#9aa8b7')
