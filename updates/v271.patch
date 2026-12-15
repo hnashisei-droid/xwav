@@ -1,0 +1,182 @@
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -166,1 +166,1 @@
+-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="270">v270</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
++</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="271">v271</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
+@@ -256,1 +256,4 @@
+-const propagationFlags=[
++const indoorModes=[["cavity","空洞モード"],["guide","導波路モード"],["flanking","側路伝搬"],["structure","構造伝搬"],["diffuse","拡散伝搬"],["multipath","多経路伝搬"],["boundary","境界結合"],["conversion","モード変換"],["evanescent","エバネッセント結合"]];
++const indoorKinds=[['sound','音波'],['light','電磁波']];
++const indoorKeys=indoorKinds.flatMap(([kind,title])=>indoorModes.map(([id,label])=>['indoor_'+kind+'_'+id,title+'：'+label]));
++const propagationFlags=[
+@@ -265,2 +268,4 @@
+-  ['building_sound','音波：建物断面（模式図）'],['building_light','電磁波：建物断面（模式図）'],
+-];
++  ['building_sound','音波：建物断面（模式図）'],['building_light','電磁波：建物断面（模式図）'],
++  ['indoor_sound','音波：閉鎖空間モード（仮想試算）'],['indoor_light','電磁波：閉鎖空間モード（仮想試算）'],
++  ...indoorKeys,
++];
+@@ -268,1 +273,1 @@
+-  const flags=Object.fromEntries(propagationFlags.map(([key])=>[key,(raw?.[key]===undefined?['omni','surface_sound','surface_light','building_sound','building_light'].includes(key):raw[key]===true)]));
++  const flags=Object.fromEntries(propagationFlags.map(([key])=>[key,(raw?.[key]===undefined?(key.startsWith('indoor_')||['omni','surface_sound','surface_light','building_sound','building_light'].includes(key)):raw[key]===true)]));
+@@ -275,1 +280,13 @@
+-const waveDetailFields=[...detailSpec,...diffractionFields];
++// Dimensionless teaching model, independent of physical building and radio calculations.
++function indoorBudget(p,kind){
++  const active=p['indoor_'+kind]===true;
++  const share=1/indoorModes.length;
++  return indoorModes.map(([id,label])=>{
++    const on=active&&p['indoor_'+kind+'_'+id]===true;
++    let stored=on?share:0,transferred=0,absorbed=0;
++    // Identical fictional coefficients for every mechanism; three abstract iterations.
++    for(let i=0;i<3;i++){transferred+=stored/4;absorbed+=stored/4;stored/=2;}
++    return {label,on,transferred,absorbed,stored,unassigned:on?0:share};
++  });
++}
++const waveDetailFields=[...detailSpec,...diffractionFields];
+@@ -497,1 +514,1 @@
+-    if(key==='enabled')continue;
++    if(key==='enabled'||indoorKeys.some(([id])=>id===key))continue;
+@@ -525,1 +542,31 @@
+-  panel.append(controls,waveDetailPanel(group),plot);
++  const indoor=el('details'),indoorOutput=el('div');
++  indoor.append(el('summary','閉鎖空間伝搬：9モードの独立試算'));
++  indoor.append(el('small','学習用の無次元エネルギー配分。各モードに均等配分し、各段で半分保持・1/4移行・1/4消散を3段反復します。係数は全モード共通の仮定であり、実測値・建物内の到達率・周波数別の作用ではありません。既存の伝搬計算とは独立です。'));
++  for(const [kind,title] of indoorKinds){
++    const section=el('fieldset');section.append(el('legend',title+'：個別モード（初期ON）'));
++    for(const [id,label] of indoorModes){
++      const key='indoor_'+kind+'_'+id,wrap=el('label'),input=el('input');
++      input.type='checkbox';inputs[key]=input;
++      wrap.style.display='block';wrap.append(input,document.createTextNode(label));
++      input.onchange=()=>change(key,input.checked);section.append(wrap);
++    }
++    indoor.append(section);
++  }
++  indoor.append(indoorOutput);
++  function renderIndoor(p){
++    if(!indoor.open)return;
++    indoorOutput.replaceChildren();
++    const fmt=v=>(v*100).toFixed(2)+'%';
++    for(const [kind,title] of indoorKinds){
++      const rows=indoorBudget(p,kind);
++      indoorOutput.append(el('h4',title+'（'+(p['indoor_'+kind]?'ON':'OFF')+'）'));
++      const table=el('table'),head=el('tr');
++      for(const title of ['モード','仮想移行','仮想消散','保持'])head.append(el('th',title));
++      table.append(head);
++      for(const r of rows){const tr=el('tr');for(const value of [r.label,...(r.on?[fmt(r.transferred),fmt(r.absorbed),fmt(r.stored)]:['OFF','—','—'])])tr.append(el('td',value));table.append(tr);}
++      const sum=k=>rows.reduce((n,r)=>n+r[k],0);
++      indoorOutput.append(table,el('p','移行 '+fmt(sum('transferred'))+'／消散 '+fmt(sum('absorbed'))+'／保持 '+fmt(sum('stored'))+'／未配分 '+fmt(sum('unassigned'))+'（合計100%）'));
++    }
++  }
++  indoor.addEventListener('toggle',()=>renderIndoor(waveDetails[group].propagation));
++  panel.append(controls,waveDetailPanel(group),indoor,plot);
+@@ -587,1 +634,2 @@
+-    renderBuilding(p);
++    renderBuilding(p);
++    renderIndoor(p);
+diff --git a/XWAV_Windows.pyw b/XWAV_Windows.pyw
+--- a/XWAV_Windows.pyw
++++ b/XWAV_Windows.pyw
+@@ -14,1 +14,1 @@
+-APP_VERSION = 270
++APP_VERSION = 271
+@@ -1073,1 +1073,15 @@
+-PROPAGATION_FLAGS = (
++INDOOR_MODES = (
++    ('cavity', '空洞モード'),
++    ('guide', '導波路モード'),
++    ('flanking', '側路伝搬'),
++    ('structure', '構造伝搬'),
++    ('diffuse', '拡散伝搬'),
++    ('multipath', '多経路伝搬'),
++    ('boundary', '境界結合'),
++    ('conversion', 'モード変換'),
++    ('evanescent', 'エバネッセント結合'),
++)
++INDOOR_KINDS = (('sound','音波'),('light','電磁波'))
++INDOOR_KEYS = tuple((f'indoor_{kind}_{key}', f'{title}：{label}')
++                    for kind,title in INDOOR_KINDS for key,label in INDOOR_MODES)
++PROPAGATION_FLAGS = (
+@@ -1088,2 +1102,4 @@
+-    ('building_light', '電磁波：建物断面（模式図）'),
+-)
++    ('building_light', '電磁波：建物断面（模式図）'),
++    ('indoor_sound', '音波：閉鎖空間モード（仮想試算）'),
++    ('indoor_light', '電磁波：閉鎖空間モード（仮想試算）'),
++) + INDOOR_KEYS
+@@ -1094,1 +1110,1 @@
+-    result = {name: raw.get(name, name in ('omni','surface_sound','surface_light','building_sound','building_light')) is True for name, _ in PROPAGATION_FLAGS}
++    result = {name: raw.get(name, name.startswith('indoor_') or name in ('omni','surface_sound','surface_light','building_sound','building_light')) is True for name, _ in PROPAGATION_FLAGS}
+@@ -1102,1 +1118,17 @@
+-def log_operand(value):
++def indoor_budget(settings, kind):
++    """Dimensionless teaching budget; no geometry or physical material coefficients."""
++    rows = []
++    share = 1 / len(INDOOR_MODES)
++    for key, label in INDOOR_MODES:
++        on = settings.get(f'indoor_{kind}') is True and settings.get(f'indoor_{kind}_{key}') is True
++        stored = share if on else 0.0
++        transferred = absorbed = 0.0
++        for _ in range(3):
++            transferred += stored / 4
++            absorbed += stored / 4
++            stored /= 2
++        rows.append((label,on,transferred,absorbed,stored,0.0 if on else share))
++    return rows
++
++
++def log_operand(value):
+@@ -1677,2 +1709,3 @@
+-        for i, (key, label) in enumerate(PROPAGATION_FLAGS):
+-            row, col = divmod(i+1, 2)
++        visible_flags = tuple(pair for pair in PROPAGATION_FLAGS if pair not in INDOOR_KEYS)
++        for i, (key, label) in enumerate(visible_flags):
++            row, col = divmod(i+1, 2)
+@@ -1682,1 +1715,1 @@
+-        start = len(PROPAGATION_FLAGS)//2 + 1
++        start = len(visible_flags)//2 + 1
+@@ -1715,1 +1748,42 @@
+-        ttk.Button(plot,text='建物断面（学習用）',command=show_building).pack(pady=2)
++        ttk.Button(plot,text='建物断面（学習用）',command=show_building).pack(pady=2)
++        def show_indoor():
++            dialog = tk.Toplevel(parent)
++            dialog.title('閉鎖空間伝搬：9モードの独立試算')
++            ttk.Label(dialog,text='学習用の無次元配分。均等配分、各段で半分保持・1/4移行・1/4消散を3段反復。全モード共通の仮定です。実際の建物・周波数別の伝搬率や作用は計算しません。既存の伝搬計算とは独立です。',wraplength=560).pack(padx=8,pady=5)
++            tabs = ttk.Notebook(dialog)
++            tabs.pack(fill='both',expand=True,padx=8,pady=4)
++            reports = {}
++            for kind,title in INDOOR_KINDS:
++                tab = ttk.Frame(tabs,padding=5)
++                tabs.add(tab,text=title)
++                ttk.Checkbutton(tab,text=title+'：仮想試算を有効',variable=flags[f'indoor_{kind}']).pack(anchor='w')
++                checks = ttk.Frame(tab)
++                checks.pack(fill='x')
++                for i,(key,label) in enumerate(INDOOR_MODES):
++                    ttk.Checkbutton(checks,text=label,variable=flags[f'indoor_{kind}_{key}']).grid(row=i//2,column=i%2,sticky='w')
++                report = ttk.Treeview(tab,columns=('mode','transfer','loss','stored'),show='headings',height=9)
++                for col,label,width in (('mode','モード',170),('transfer','仮想移行',85),('loss','仮想消散',85),('stored','保持',85)):
++                    report.heading(col,text=label)
++                    report.column(col,width=width,anchor='center')
++                report.pack(fill='both',expand=True,pady=3)
++                total = tk.StringVar(master=dialog)
++                ttk.Label(tab,textvariable=total,wraplength=550).pack(anchor='w')
++                reports[kind] = (report,total)
++            def refresh_indoor(*_):
++                config = {key: var.get() for key,var in flags.items()}
++                for kind,(report,total) in reports.items():
++                    rows = indoor_budget(config,kind)
++                    report.delete(*report.get_children())
++                    for label,on,transfer,loss,stored,unused in rows:
++                        report.insert('','end',values=(label,f'{transfer:.2%}' if on else 'OFF',f'{loss:.2%}' if on else '—',f'{stored:.2%}' if on else '—'))
++                    t,l,s,u = (sum(row[i] for row in rows) for i in range(2,6))
++                    total.set(f'移行 {t:.2%}／消散 {l:.2%}／保持 {s:.2%}／未配分 {u:.2%}（合計100%）')
++            keys = [f'indoor_{kind}' for kind,_ in INDOOR_KINDS] + [key for key,_ in INDOOR_KEYS]
++            traces = [(flags[key],flags[key].trace_add('write',refresh_indoor)) for key in keys]
++            def cleanup(event):
++                if event.widget is dialog:
++                    for var,trace in traces:
++                        var.trace_remove('write',trace)
++            dialog.bind('<Destroy>',cleanup,add='+')
++            refresh_indoor()
++        ttk.Button(plot,text='閉鎖空間モード試算',command=show_indoor).pack(pady=2)
