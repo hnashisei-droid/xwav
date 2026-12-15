@@ -28,7 +28,7 @@ main{max-width:1300px;margin:auto}
  #liveMix .line label{max-width:100%}
  #liveMix input[type=range]{min-width:0;flex:1}
 }
-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="288">v288</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
+</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="289">v289</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期">
   <div id="cloudPanel">
     <small id="cloudReceived" role="status"></small>
@@ -330,8 +330,25 @@ const oldUltrasound=["音波：超音波（20kHz超〜1MHz未満）","音波：�
 const bandMode=(plus,minus)=>plus&&minus?'両方':plus?'正のみ':'負のみ';
 const sineWave=['正弦波'];
 function normalizeDuty(value){return Number.isInteger(value)&&value>=0&&value<=100?value:100;}
+// The same analytic response applies at every nonzero frequency.
+// Index the selected bands rather than enumerating an unbounded frequency grid.
+function fullPhase(state){
+  const positive=[],negative=[];
+  state.bands.forEach((name,i)=>{
+    if(name===staticBand)return;
+    const sign=state.band_signs[name];
+    if(sign!=='負のみ')positive.push(i);
+    if(sign!=='正のみ')negative.push(i);
+  });
+  return {
+    min_deg:0,max_deg:360,max_exclusive:true,continuous:true,static_excluded:true,
+    scope:'each_frequency',frequency_grid:state.continuous?'continuous':'integer_hz',
+    band_indices:{positive,negative},
+    relative_intensity:{formula:'2+2*cos(delta_deg*pi/180)',min:0,max:4,uniform_mean:2}
+  };
+}
 function normalizeFrequency(f){
-  const out={bit:'0',continuous:f.continuous!==false,duty_percent:normalizeDuty(f.duty_percent),interference_model:'coherent_equal_pair',phase_difference:{min_deg:0,max_deg:360,continuous:true,static_excluded:true},virtual_propagation:{doppler_shift_hz:0,distance_gain:1},bands:[],band_signs:{},basic_waves:sineWave,waves:sineWave,composite:[],
+  const out={bit:'0',continuous:f.continuous!==false,duty_percent:normalizeDuty(f.duty_percent),interference_model:'coherent_equal_pair',virtual_propagation:{doppler_shift_hz:0,distance_gain:1},bands:[],band_signs:{},basic_waves:sineWave,waves:sineWave,composite:[],
     modes:[]};
   const active=new Map(),valid=new Set(bands);
   for(const name of Array.isArray(f.bands)?f.bands:[]){
@@ -347,6 +364,7 @@ function normalizeFrequency(f){
     out.bands.push(label);
     if(label!==staticBand)out.band_signs[label]=bandMode(active.get(label)&1,active.get(label)&2);
   }
+  out.phase_difference=fullPhase(out);
   return out;
 }
 let fstate=normalizeFrequency({});
@@ -356,6 +374,7 @@ try{
 }catch{}
 let frequencyModeRefresh=()=>{},frequencyBandRefresh=()=>{};
 function saveFreq(){
+  fstate.phase_difference=fullPhase(fstate);
   try{localStorage.setItem('xwav-frequency',JSON.stringify(fstate))}
   catch{alert('設定を保存できません')}
 }
@@ -370,8 +389,11 @@ function saveFreq(){
   modeLabel.append(mode);p.append(modeLabel,summary);
   const coverage=el('details'),coverageText=el('div');
   coverageText.style.whiteSpace='pre-wrap';coverageText.style.overflowWrap='anywhere';
+  const phaseStatus=el("p");phaseStatus.id="phaseStatus";
   coverage.append(el('summary','周波数連続性・欠落チェック'),coverageText);p.append(coverage);
   function refreshMode(){
+    const {positive,negative}=fstate.phase_difference.band_indices;
+    phaseStatus.textContent=positive.length+negative.length ? "全位相差 0°〜360°（連続）・登録した各周波数に適用（静的な0 Hzを除く）" : "全位相差 0°〜360°（連続）・対象の周波数が未登録です";
     coverageText.textContent=frequencyCoverage(fstate);
     summary.textContent='基本周波数登録総数（帯域・符号別）：'+(fstate.continuous?(fstate.bands.some(n=>n!==staticBand)?'𝔠（非可算無限）':String(fstate.bands.length)):registrationCount(fstate));
   }
@@ -389,29 +411,7 @@ function saveFreq(){
   duty.value=String(fstate.duty_percent);
   duty.onchange=()=>{fstate.duty_percent=normalizeDuty(Number(duty.value));saveFreq();};
   timing.append(duty);p.append(timing);
-  p.append(el('h2','位相差 0°〜360°（仮想）'),
-    el('small','同じ周波数・振幅・進行方向・偏波の正弦波2本を重ねた場合。静的な0 Hzは対象外です。'));
-  const phase=el('input'),result=el('output');
-  phase.type='range';phase.min=0;phase.max=360;phase.step=1;phase.value=90;
-  phase.id='phasePreview';phase.setAttribute('aria-label','確認する位相差（度）');
-  phase.style.cssText='width:100%;accent-color:#075d66;margin:0';
-  const graph=el('div');
-  graph.innerHTML=`<svg viewBox="0 0 360 128" style="display:block;width:100%" role="img" aria-label="相対強度は0度と360度で4倍、180度でゼロ">
-    <path d="M10 10H350M10 55H350M10 100H350" stroke="#cad9df"/>
-    <path fill="none" stroke="#08766f" stroke-width="2.5"/>
-    <circle r="5" fill="#cc5821" stroke="white"/>
-    <g fill="#344f64" font-size="12" text-anchor="middle"><text x="10" y="119">0°</text><text x="95" y="119">90°</text><text x="180" y="119">180°</text><text x="265" y="119">270°</text><text x="344" y="119">360°</text></g>
-  </svg>`;
-  const intensity=deg=>2+2*Math.cos(deg*Math.PI/180);
-  const point=deg=>[10+340*deg/360,100-22.5*intensity(deg)];
-  graph.querySelectorAll('path')[1].setAttribute('d','M'+Array.from({length:361},(_,i)=>point(i).join(',')).join('L'));
-  phase.oninput=()=>{
-    const deg=Number(phase.value),[x,y]=point(deg);
-    graph.querySelector('circle').setAttribute('transform','translate('+x+' '+y+')');
-    result.value=deg+'° ・ 相対強度 '+intensity(deg).toFixed(2)+' 倍（単独比）';
-  };
-  phase.oninput();
-  p.append(graph,phase,result,el('p','全位相を対象に計算します。スライダーは表示専用で、OBSの音声には影響しません。'));
+  p.append(phaseStatus);
   $('freqLists').append(p);
 }
 {
@@ -601,7 +601,7 @@ refreshCommonCoverage();
    const rates=linkedMaterialRates().map(r=>[r.transmission,r.absorption,r.reflection])
    const settings={...fstate,material_layout:'g1-g10-water',food_group:7,life_groups:true,hazard_group:10,
      additional_groups:{rates,propagation:waveDetails.map(g=>g.propagation)},wave_details:waveDetails}
-   return JSON.stringify({schema:'xwav.obs-settings.v1',version:288,simulation_only:true,settings,group_enabled:enabled,
+   return JSON.stringify({schema:'xwav.obs-settings.v1',version:289,simulation_only:true,settings,group_enabled:enabled,
      audio:{kind:'live 4FSK data',sample_rate:ctx.sampleRate,contains_simulation_frequencies:false}})
  }
  // 48 kHz, 40 frames per symbol, high pair first. Gzip includes CRC32.
@@ -834,7 +834,7 @@ onAuthStateChanged(auth,u=>{
       }
       initialSync=false;
       const v=s.val(),current=snapshot(),frequency=JSON.parse(v.frequency);
-      needsCompatibleFormat=frequency.material_layout!=='g1-g10-water'||frequency.food_group!==7||frequency.life_groups!==true||frequency.hazard_group!==10||(frequency.additional_groups?.rates?.length??0)>names.length;
+      needsCompatibleFormat=frequency.phase_difference?.scope!=="each_frequency"||frequency.material_layout!=='g1-g10-water'||frequency.food_group!==7||frequency.life_groups!==true||frequency.hazard_group!==10||(frequency.additional_groups?.rates?.length??0)>names.length;
       remoteKey=key(v);
       if(remoteKey!==sendingKey&&remoteKey!==key(current)){
         clearTimeout(timer);
