@@ -163,7 +163,7 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
  #groups .group-rates{grid-template-columns:1fr}
  #groups .group-rates label{width:5em}
 }
-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="275">v275</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
+</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="276">v276</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期とPC版更新">
   <div id="cloudPanel">
     <h2>クラウド同期 <span id="syncStatus" role="status">未接続</span></h2>
@@ -479,6 +479,29 @@ function propagationBins(settings,details,transmission,reflection,state,loss){
   return power.map(v=>v*gain*duty);
 }
 
+const regionNames=["起点","表面","側面","裏面","内部","中心部","境界面","多層領域","隙間","空洞","障害物背後","遮断領域"],regionEdges=[[0,1],[0,2],[1,6],[1,7],[2,3],[2,8],[3,10],[6,4],[7,4],[4,5],[8,9],[9,10]];
+function regionBudget(){
+ const adj=Array.from({length:regionNames.length},()=>[]);
+ for(const [a,b] of regionEdges){adj[a].push(b);adj[b].push(a);}
+ let states=new Map([['0,-1',1]]),lost=0;
+ const visited=new Set([0]);
+ for(let step=0;step<8;step++){
+  const next=new Map();
+  const add=(at,prev,value)=>{if(value<=0)return;const k=at+','+prev;next.set(k,(next.get(k)||0)+value);visited.add(at);};
+  for(const [k,v] of states){
+   const [at,prev]=k.split(',').map(Number);
+   lost+=v/4;
+   add(prev<0?at:prev,at,v/4);
+   const neighbors=adj[at].filter(n=>n!==prev);
+   if(neighbors.length)for(const n of neighbors)add(n,at,v/2/neighbors.length);
+   else add(at,prev,v/2);
+  }
+  states=next;
+ }
+ const remaining=[...states.values()].reduce((s,v)=>s+v,0);
+ return {visited,remaining,lost};
+}
+const regionBudgetNote="固定の抽象領域ネットワークによる数値例。実物の形状・材質・人体・周波数・機器出力とは無関係で、既存の方向別計算や出力を変更しません。各段で1/2を隣接領域へ、1/4を戻り成分、1/4を損失として8段計算。経路がない領域は未到達。";
 const propagationRefresh=[],waveRefresh=[];
 function propagationPanel(group){
   const block=el('div'),header=el('div'),label=el('label'),toggle=el('input');
@@ -523,11 +546,17 @@ function propagationPanel(group){
   plot.append(el('small',"全物質共通の仮想伝搬計算。入力した係数を使う方向別の数値モデルです。実物の表面・内部への到達、全物質の透過、機器の出力性能は保証しません。"+' 2D・10°刻み・相対強度表示。遠距離モデルは電磁波帯域のみ。'));
   const canvas=el('canvas'),summary=el('output'),saveStatus=el('small');
   canvas.width=320;canvas.height=230;canvas.style.maxWidth='100%';
-  canvas.setAttribute('aria-label','方向別の仮想到達率上限');
+  canvas.setAttribute('aria-label','方向別の仮想相対強度');
   summary.style.display='block';summary.setAttribute('aria-live','polite');
   saveStatus.setAttribute('aria-live','polite');
   plot.append(canvas,summary);
-  // Only the common numerical model is rendered.
+  const regionReport=el('output');
+  plot.append(el('h4','共通の抽象領域：数値例'),el('small',regionBudgetNote),regionReport);
+  function renderRegions(on){
+    if(!on){regionReport.textContent='統合伝搬計算 OFF';return;}
+    const r=regionBudget(),reached=regionNames.filter((_,i)=>i!==0&&r.visited.has(i)),missing=regionNames.filter((_,i)=>i!==0&&!r.visited.has(i));
+    regionReport.replaceChildren(el('p','抽象領域：'+reached.length+'/'+(regionNames.length-1)+'を訪問'),el('p','訪問：'+reached.join('・')),el('p','未到達：'+(missing.join('・')||'なし')),el('p','仮想収支：残存 '+(r.remaining*100).toFixed(2)+'%／損失 '+(r.lost*100).toFixed(2)+'%（合計100%）'));
+  }
   header.append(saveStatus);
   let frame;
   function schedule(){
@@ -544,7 +573,7 @@ function propagationPanel(group){
   }
   function render(){
     const p=waveDetails[group].propagation,ctx=canvas.getContext('2d');
-    // No separate building or tissue teaching calculations.
+    renderRegions(p.enabled&&enabled[group]);
     if(!ctx)return;
     const cx=160,cy=115,radius=92;
     ctx.fillStyle='#f3f6f9';ctx.fillRect(0,0,320,230);

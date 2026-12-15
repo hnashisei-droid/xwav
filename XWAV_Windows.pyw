@@ -11,7 +11,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 275
+APP_VERSION = 276
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'
@@ -1099,6 +1099,41 @@ def normalize_propagation(raw):
 # Retired display-only and fictional teaching settings are ignored on import.
 
 
+REGION_NAMES = ("起点", "表面", "側面", "裏面", "内部", "中心部", "境界面", "多層領域", "隙間", "空洞", "障害物背後", "遮断領域")
+REGION_EDGES = ((0, 1), (0, 2), (1, 6), (1, 7), (2, 3), (2, 8), (3, 10), (6, 4), (7, 4), (4, 5), (8, 9), (9, 10))
+REGION_BUDGET_NOTE = "固定の抽象領域ネットワークによる数値例。実物の形状・材質・人体・周波数・機器出力とは無関係で、既存の方向別計算や出力を変更しません。各段で1/2を隣接領域へ、1/4を戻り成分、1/4を損失として8段計算。経路がない領域は未到達。"
+
+
+def region_budget():
+    """Fixed abstract graph, not real material or exposure modelling."""
+    adj = [[] for _ in REGION_NAMES]
+    for a,b in REGION_EDGES:
+        adj[a].append(b)
+        adj[b].append(a)
+    states = {(0,-1): 1.0}
+    visited = {0}
+    lost = 0.0
+    for _ in range(8):
+        next_states = {}
+        def add(at,prev,value):
+            if value <= 0:
+                return
+            key = (at,prev)
+            next_states[key] = next_states.get(key,0.0) + value
+            visited.add(at)
+        for (at,prev),value in states.items():
+            lost += value/4
+            add(at if prev < 0 else prev,at,value/4)
+            neighbors = [n for n in adj[at] if n != prev]
+            if neighbors:
+                for n in neighbors:
+                    add(n,at,value/2/len(neighbors))
+            else:
+                add(at,prev,value/2)
+        states = next_states
+    return visited,sum(states.values()),lost
+
+
 def log_operand(value):
     """Log10 of an operand; symbolic values beyond evaluation use a limit."""
     s = str(value)
@@ -1696,12 +1731,23 @@ class MaterialGroupPanel(ttk.Frame):
         canvas.pack(pady=(3, 0))
         summary = tk.StringVar()
         ttk.Label(plot, textvariable=summary, wraplength=146).pack(fill='x', pady=2)
-        # Only the common numerical model is rendered.
+        region_summary = tk.StringVar()
+        region_note = ttk.Label(controls,text=REGION_BUDGET_NOTE,wraplength=250)
+        region_note.grid(row=start+4,column=0,columnspan=2,sticky='w',pady=(4,0))
+        ttk.Label(controls,textvariable=region_summary,wraplength=250,justify='left').grid(row=start+5,column=0,columnspan=2,sticky='w')
+        def render_regions(on):
+            if not on:
+                region_summary.set('抽象領域の数値例：OFF')
+                return
+            visited,remaining,lost = region_budget()
+            reached = [name for i,name in enumerate(REGION_NAMES) if i and i in visited]
+            missing = [name for i,name in enumerate(REGION_NAMES) if i and i not in visited]
+            region_summary.set(f'抽象領域：{len(reached)}/{len(REGION_NAMES)-1}を訪問\n訪問：'+ '・'.join(reached)+'\n未到達：'+('・'.join(missing) or 'なし')+f'\n仮想収支：残存 {remaining:.2%}／損失 {lost:.2%}（合計100%）')
         pending = None
         updating = False
         def render():
             settings = self.wave_details['propagation']
-            # No separate building or tissue teaching calculations.
+            render_regions(settings['enabled'] and self.body_enabled.get())
             canvas.delete('all')
             cx, cy, radius = 58, 53, 43
             canvas.create_oval(cx-radius, cy-radius, cx+radius, cy+radius, outline='#9aa8b7')
