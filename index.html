@@ -3,50 +3,16 @@
 /* Compact split-screen layout */
 header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header p{margin:0;font-size:12px}main{padding:8px;display:flex;flex-direction:column;gap:8px;min-width:0}#freqLists label{overflow-wrap:anywhere}#freqLists input[type=checkbox]{margin:3px 5px 3px 0}#syncStatus{margin:0;font-size:12px}#email,#password{flex:1;min-width:100px}#mat p{margin:5px 0}
 @media(max-width:1050px){body{font-size:13px}#q{min-width:100px}}
-
-
-html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}header{flex:none}main{flex:1;min-height:0;width:100%;overflow:hidden;gap:5px}main>section:not([hidden]){min-height:0}#mat:not([hidden]),#freq:not([hidden]){flex:1;display:flex;flex-direction:column;min-height:0;overflow:auto}#mat>.toolbar{flex:none}#groups{gap:4px}#groups>.panel{display:flex;flex-direction:column;min-height:0;padding:10px;gap:4px}#groups .items{flex:none;max-height:42vh;min-height:0;overflow:auto}#groups .rates{flex-wrap:nowrap;gap:3px;margin-bottom:5px}#groups .rates input{min-width:0;width:100%;padding:3px}#groups .rates label{min-width:0;font-size:12px}#groups summary{overflow-wrap:anywhere}#groups h2{font-size:13px}#mat p{flex:none;margin:2px 0;font-size:11px}#freqLists{flex:1;min-height:0;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);overflow:hidden}#freqLists>.panel{max-height:none;min-height:0;overflow:auto}#freq>p{margin:3px 0}[hidden]{display:none!important}
-#groups .rates{display:grid;grid-template-columns:minmax(0,1fr);gap:3px}#groups .rates label{display:grid;grid-template-columns:3.5em minmax(0,1fr);align-items:center;gap:3px}#groups .rates input{font-size:13px;font-variant-numeric:tabular-nums}
+main{max-width:1300px;margin:auto}
+#freqLists{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:10px}
+#freqLists>.panel{max-height:none;overflow:visible;min-width:0}
+#commonCoverage{background:#edf8f6;border:1px solid #abdcd4;padding:12px;margin:10px 0}
+#commonCoverage label{font-weight:700;color:#075d66}
+#commonCoverage p{margin:4px 0}
+#freq,#liveMix{overflow-wrap:anywhere}
 @media(max-width:720px){
-  html,body{height:auto;min-height:100%;overflow:visible}
-  main,#mat:not([hidden]){overflow:visible}
-  #mat:not([hidden]){flex:none}
-  #groupTabs button{min-height:44px}
-
-}
-#groupTabs{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:5px;margin-bottom:6px}
-#groupTabs button,.view-tabs button{flex:1}
-#groupTabs button[aria-pressed=true],.view-tabs button[aria-pressed=true]{background:#22354c;color:white}
-#groups{display:grid;grid-template-columns:minmax(0,1fr);align-items:start}#groups>.panel:not(.selected-group),#propagationGrid>.panel:not(.selected-group){display:none}
-#propagationTop{flex:none;max-height:55vh;overflow:auto;margin-bottom:7px}
-#propagationTop h2{margin:6px 0 4px}
-#propagationGrid{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;align-items:start}
-#propagationGrid>.panel{padding:6px}
-#propagationGrid .rates{display:grid;grid-template-columns:minmax(0,1fr)}
-#propagationGrid .rates label{display:flex;align-items:center;gap:5px}
-#propagationGrid .wave-details{margin:8px 0}
-#propagationGrid .wave-details h3{margin:0 0 4px;font-size:13px}
-#propagationGrid .wave-details .rates label{display:grid;grid-template-columns:minmax(5em,1fr) minmax(0,1fr)}
-#propagationGrid .wave-details input,#propagationGrid .wave-details select{min-width:0;width:100%}
-#propagationGrid canvas{display:block;width:100%;height:auto;max-width:210px}
-.propagation-settings{margin-top:4px}
-#propagationGrid input[type=checkbox]{width:auto;min-width:0}
-.propagation-header label{display:flex;align-items:center;gap:6px;font-weight:600}
-#freqLists{flex:none;min-height:280px;max-height:50vh}
-@media(max-width:720px){
-  #groupTabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
-  #groups{grid-template-columns:minmax(0,1fr)}
-  #groups>.panel:not(.selected-group){display:none}
-  #groups .group-rates{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-  #groups .group-rates label{display:block}
-  #groups .group-rates input{font-size:16px;min-height:44px;margin-top:3px}
-  #propagationTop{max-height:none;overflow:visible}
-  #propagationGrid{grid-template-columns:minmax(0,1fr)}
-  #propagationGrid>.panel:not(.selected-group){display:none}
-  #propagationGrid .rates label,.propagation-header label{min-height:44px}
-  #propagationGrid input[type=checkbox]{width:20px;height:20px;margin:0}
-  #propagationGrid select,#propagationGrid .wave-details input{min-height:44px;font-size:16px}
-  .view-tabs button,.cloud-top button{min-height:44px}
+ #freqLists{grid-template-columns:minmax(0,1fr)}
+ .cloud-top button,#liveMix button{min-height:44px}
 }
 .cloud-top{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:7px;flex:none}
 #cloudPanel{border:0;padding:0;min-width:0}
@@ -56,114 +22,13 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
 .cloud-login input{flex:1;min-width:100px}
 .pc-update{display:grid;justify-items:end;gap:2px}
 #remoteStatus{max-width:14em;text-align:right;overflow-wrap:anywhere}
-
-#sky{overflow:auto;flex:1}
-#sky h2{margin-bottom:5px}
-#skyForm{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:8px;margin:12px 0}
-#skyForm section{font-size:12px;min-width:0}
-#skyForm section div{margin-top:4px}
-#skyForm .adjust{display:flex;gap:2px}
-#skyForm .adjust button{width:32px}
-#skyForm input::-webkit-inner-spin-button,#skyForm input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
-#skyForm input{width:100%;display:block;min-width:0;appearance:textfield;font-size:16px}
-#skyForm div{align-self:end;display:flex;gap:4px}
-#skyForm button{min-height:36px}
-#skyForm button[type=submit]{background:#075d66;color:white}
-#skyDiagram{width:100%;display:block;height:130px;background:#eff6fc;border-radius:8px}
-#skySummary{display:block;font-weight:600;color:#075d66;margin:10px 0}
-#sky table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
-#sky th,#sky td{text-align:right;padding:7px 4px;border-bottom:1px solid #dae4ed}
-#sky tr:last-child td{background:#e4f5f3;font-weight:600}
-#sky small{display:block;margin-top:8px}
-@media(max-width:720px){#sky{flex:none}.view-tabs button{padding:4px 1px;font-size:12px}}
-/* Keep related controls together at each viewport width. */
-#propagationTop{max-height:none;overflow:visible}
-#propagationGrid .propagation-settings{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:8px;align-items:start}
-#propagationGrid .rates{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin:0}
-#propagationGrid .rates label{min-height:26px;line-height:1.15}
-#propagationGrid .wave-details{margin:0;min-width:0}
-#propagationGrid .wave-details .mode-field{grid-column:1/-1;grid-template-columns:auto 1fr}
-#propagationGrid .adjust{display:flex;gap:2px;flex:none}
-#propagationGrid .adjust button,#propagationGrid .infinity{padding:0;min-width:30px;min-height:30px;font-size:16px;color:#22354c}
-#propagationGrid .adjust button:active{background:#c6d9ed}
-.wave-field:not([hidden]),.count-field{display:flex;align-items:center;gap:3px;min-width:0;font-size:12px}
-.wave-field:not([hidden]){flex-wrap:wrap}
-.wave-field>span:first-child{width:100%}
-.count-field{grid-column:1/-1}
-.count-field>span:first-child{width:7em}
-.count-field select{flex:1;min-width:0;min-height:30px}
-#propagationGrid .wave-field input{appearance:textfield;-moz-appearance:textfield;flex:1 1 0;min-width:0;padding:4px}
-.wave-field input::-webkit-inner-spin-button,.wave-field input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
-#propagationGrid .wave-details output,.propagation-plot output{font-size:12px;line-height:1.35;overflow-wrap:anywhere;margin:4px 0}
-#propagationGrid .wave-details small{margin-left:6px}
-.propagation-plot{grid-column:1/-1;font-size:13px;padding:4px 0}
-.propagation-plot canvas{margin:auto}
-@media(min-width:1000px){
- #propagationGrid .propagation-settings{grid-template-columns:1fr 1.3fr minmax(210px,.8fr)}
- .propagation-plot{grid-column:auto;border:0}
-}
 @media(max-width:720px){
- #propagationGrid .propagation-settings{grid-template-columns:minmax(0,1fr)}
- #propagationGrid .propagation-settings>.rates{grid-template-columns:repeat(6,minmax(0,1fr))}
- #propagationGrid .propagation-settings>.rates>label{grid-column:span 2;min-height:34px;gap:2px}
- #propagationGrid .propagation-settings>.rates>label:nth-child(10){grid-column:span 6}
- #propagationGrid .adjust button,#propagationGrid .infinity{min-width:32px;min-height:36px}
- #propagationGrid select,#propagationGrid .wave-details input{min-height:36px}
- #propagationGrid .wave-details .rates{gap:5px 9px}
- #propagationGrid .wave-details .mode-field{min-height:36px}
- #propagationGrid .wave-field .infinity{min-width:26px}
- #propagationGrid input[type=checkbox]{flex:none;margin:0 2px}
+ main .cloud-top{grid-template-columns:1fr}
+ .cloud-top .pc-update{justify-items:start}
+ #liveMix .line label{max-width:100%}
+ #liveMix input[type=range]{min-width:0;flex:1}
 }
-@media(min-width:390px) and (max-width:720px){
- #propagationGrid .count-field{flex-wrap:wrap}
- #propagationGrid .count-field>span:first-child{width:100%}
- #propagationGrid .layers{grid-column:span 2}
- #propagationGrid .bounces{grid-column:span 4}
- #propagationGrid .layers select{padding:0}
-}
-@media(max-width:720px){
- #propagationGrid .propagation-header label{min-height:32px}
- #propagationGrid .wave-details output{margin:2px 0}
- #propagationTitle{font-size:15px}
- #groupTabs{gap:3px;margin-bottom:2px}
-}
-@media(max-width:365px){
- #propagationGrid .wave-details .rates{grid-template-columns:minmax(0,1fr)}
- .wave-field>span:first-child{width:7em}
-}
-#groups{flex:none}
-#groups .rate-head{display:flex;flex-wrap:wrap;align-items:center;gap:12px;font-size:13px}
-#groups .rate-head h2{margin:0}
-#groups .rate-head button{margin-left:auto;font-size:12px}
-#groups .rate-head button::before{content:'登録一覧 ▾ '}
-#groups .list-closed .rate-head button::before{content:'登録一覧 ▸ '}
-#groups .list-closed .items,#groups .list-closed #materialSearch{display:none}
-#groups .group-rates{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0}
-#groups .group-rates>div{display:flex;align-items:center;gap:4px;min-width:0}
-#groups .group-rates label{display:block;white-space:nowrap;flex:none}
-#groups .group-rates .adjust{display:flex;gap:2px}
-#groups .group-rates button{width:32px;min-height:34px;padding:0;font-size:16px}
-#groups .group-rates input{flex:1;min-width:0;margin:0;min-height:34px;font-size:16px}
-#materialSearch{margin:2px 0 0;border:0;border-top:1px solid #d6dce4;border-radius:0;padding:5px 0 0;font-size:12px}
-#materialSearch #q{min-width:100px}
-#groups .items{max-height:clamp(110px,18vh,200px)}
-#groups .items details{padding:5px 2px;font-size:13px}
-#groups .items summary{padding:2px}
-@media(max-width:720px){
- #groups>.panel{padding:6px}
- #groups .group-rates{gap:5px}
- #groups .group-rates>div{flex-wrap:wrap;gap:2px}
- #groups .group-rates label{width:100%}
- #groups .group-rates button{width:29px}
- #groups .items{max-height:118px}
- #materialSearch #q{font-size:16px}
- #materialSearch #export{font-size:11px}
-}
-@media(max-width:374px){
- #groups .group-rates{grid-template-columns:1fr}
- #groups .group-rates label{width:5em}
-}
-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="282">v282</span> <button type="button" id="webUpgrade" hidden></button></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
+</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="283">v283</span> <button type="button" id="webUpgrade" hidden></button></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期とPC版更新">
   <div id="cloudPanel">
     <small id="cloudReceived" role="status"></small>
@@ -188,40 +53,25 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
 #liveMix #lmStart{background:#135d72;color:white}
 </style>
 <h2>OBS ライブ出力</h2>
-<a id="lmMode" href="?obs=1#liveMix">配信用PCモードを開く</a>
-<p id="lmGuide" hidden>配信用PC ・ 自動更新 ON ・ CABLE Input 固定<br>配信用音源をループします。ファイルを選ぶと、このブラウザに保存して優先します。停止後は自動再開しません。</p>
-<div class="line"><input id="lmFile" type="file" accept="audio/*" aria-label="再生する音源"><label><input type="checkbox" id="lmLoop" checked>ループ</label></div>
-<div class="line"><select id="lmSink" aria-label="出力先"><option value="">システム既定の出力</option></select><button id="lmList">出力先を更新</button><button id="lmAllow">機器名を許可</button></div>
-<small>VB-CABLEを使う場合、ここで CABLE Input、OBSの音声入力キャプチャで CABLE Output を選択します。機器名の取得には一時的にマイクの許可を使い、すぐに解放します。</small>
+<p>星の記憶 ・ ループ再生 ・ 自動更新 ON</p>
+<div class="line"><select disabled id="lmSink" aria-label="出力先"><option value="">CABLE Input 固定</option></select><button id="lmList">出力先を更新</button><button id="lmAllow">機器名を許可</button></div>
+<small>OBSの音声入力キャプチャは CABLE Output に設定してください。機器名の取得時だけマイクの許可を使います。</small>
 <div class="line"><button id="lmStart" disabled>出力開始</button><button id="lmStop" disabled>停止</button>
 <label>音源 <input id="lmMusic" type="range" min="0" max="90" value="70"><output id="lmM"></output></label>
 <label><input id="lmEnable" type="checkbox" checked>設定信号</label>
 <label>信号上限 <input id="lmLevel" type="range" min="-80" max="-40" value="-58"><output id="lmD"></output></label></div>
-<div role="status" id="lmStatus">PCの音源を選択してください。ファイルは端末内で再生します。</div>
+<div role="status" id="lmStatus"></div>
 <p id="lmMask" aria-live="off">自動抑制 ・ 静かな区間では信号を停止します</p><p id="lmInfo"></p>
 <small>設定JSONを圧縮し、音声データ信号として繰り返し重ねます。音源の音量と高音域に合わせて信号を絞ります。抑制中は設定を復元できない場合があります。電子音が気になる場合は信号上限を下げてください。配信先にも設定が伝わる可能性があります。音楽との重なりや音声圧縮で復元できない場合があります。設定した物理現象の再現や確認音の再生は行いません。</small>
 </section>
-<section class="panel"><h2>OBS用シミュレーション音源</h2><p><small>OBS用の通常音声（48kHz、短い確認音）。周波数・伝搬条件はWAV内の独自データとJSONに記録します。設定周波数を音声として合成・放射しません。YouTube配信では独自データの保持は保証されないため、JSONは別途共有してください。</small></p><p><small>用意したWAVの音声データは変更せず、XWAVの設定を独自メタデータとJSONに保存します。OBSでは通常の音声として再生され、YouTube配信にメタデータが引き継がれる保証はありません。</small></p><label>元のWAV音源 <input type="file" id="obsSource" accept=".wav,audio/wav"></label> <button type="button" id="obsTag">選択した音源に設定を記録</button> <button type="button" id="obsWav">確認音WAV保存</button> <button type="button" id="obsJson" disabled>同じ設定のJSON保存</button><p id="obsStatus" role="status"></p></section>
-<nav class="toolbar view-tabs" aria-label="メイン画面">
-  <button id="freqTab" aria-pressed="true">周波数・波形設定</button>
-  <button id="matTab" aria-pressed="false">透過設定</button>
-  <button id="skyTab" aria-pressed="false">電離層伝搬</button>
-</nav>
-<section id='freq' class='panel'><p>BIT指数：0（固定） <label><input id='resonanceEnabled' type='checkbox'> 仮想共鳴</label> <span id='resonanceSummary' aria-live='polite'></span></p><p id='linkedRates'></p><div id='freqLists' class='groups'></div></section><section id='mat' hidden><div id="groupTabs" aria-label="物質グループ"><button type="button" aria-pressed="true">G1</button><button type="button" aria-pressed="false">G2</button><button type="button" aria-pressed="false">G3</button><button type="button" aria-pressed="false">G4</button><button type="button" aria-pressed="false">G5</button><button type="button" aria-pressed="false">G6</button><button type="button" aria-pressed="false">G7</button><button type="button" aria-pressed="false">G8</button><button type="button" aria-pressed="false">G9</button><button type="button" aria-pressed="false">G10</button></div><div class="toolbar" id="materialSearch"><input id="q" placeholder="全グループを検索"><button id="clear">クリア</button><span id="count"></span><button id="export">設定JSON保存</button></div><div id="groups" class="groups"></div><section id="propagationTop" aria-labelledby="propagationTitle">
-  <h2 id="propagationTitle">全物質統合伝搬（仮想）</h2>
-  <div id="commonCoverage" class="panel"></div>
-  <details><summary>詳細設定（従来のグループ別数値計算）</summary><div id="propagationGrid"></div></details>
-</section><p><small>透過・吸収・反射は仮想モデルの設定です。</small></p><p id="status" role="status"></p></section><section class="panel" id="sky" hidden>
-<h2>電離層と地表の多跳伝搬（仮想）</h2>
-<small>球形地球と単一の仮想反射層による短波の試算。登録帯域・物質設定とは独立しています。</small>
-<form id="skyForm"><div><small>変更時に自動計算・保存</small> <button type="button" id="skyReset">初期値</button></div></form>
-<canvas id="skyDiagram" aria-label="電離層と地表の間を進む経路の模式図"></canvas>
-<output id="skySummary"></output>
-<table><thead><tr><th>ホップ</th><th>累計地表距離<br>km</th><th>累計経路長<br>km</th><th>累計損失<br>dB</th></tr></thead><tbody id="skyRows"></tbody></table>
-<small>地表距離は経路に沿った累計。損失は全経路の自由空間損失と各回の指定損失の合計です。実際の受信可否は予測できません。</small></section></main><script>
+<section id="freq" class="panel"><h2>周波数・波形設定</h2>
+<div id="commonCoverage"></div>
+<p>BIT指数：0（固定） <label><input id="resonanceEnabled" type="checkbox"> 仮想共鳴</label> <span id="resonanceSummary" aria-live="polite"></span></p>
+<div id="freqLists" class="groups"></div>
+<button id="export">設定JSON保存</button>
+</section></main><script>
 const $=id=>document.getElementById(id);
 const names=["水分子","水分子","水分子","金属・鉱物・土・建材","プラスチック","色材・着色剤","食材","植物","人体・動物","有害生物・有害物質"].map((name,i)=>`G${i+1}：${name}`);
-const lists=[],counts=[];
 const defaultRate=()=>[100,0];
 // Keep the old key until its replacement has been stored successfully.
 function readGroups(key){
@@ -257,10 +107,8 @@ try{
 function el(tag,txt){const e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;return e}
 function remaining(a,b){return Math.max(0,Number((100-a-b).toFixed(12)))}
 function linkedMaterialRates(){return rates.map(([transmission,absorption],i)=>enabled[i]?({transmission,absorption,reflection:remaining(transmission,absorption)}):({transmission:0,absorption:0,reflection:0}))}
-function refreshLinkedRates(){ $('linkedRates').textContent='電磁波・音波 共通（仮想） T/A/R%：'+linkedMaterialRates().map((r,i)=>`G${i+1}: ${r.transmission}/${r.absorption}/${r.reflection}`).join(' / ')}
-refreshLinkedRates();
 const detailSpec=[['scattering','散乱率 (%)',0,0,100],['refraction','屈折角 (°)',0,-180,180],['diffraction','回折強度 (%)',0,0,100],['reemission','再放射率 (%)',0,0,100],['resonance','共振倍率',1,0,Infinity]];
-const autoDiffraction='全周波数に自動',autoWidthRatio=0.1;
+const autoDiffraction='全周波数に自動';
 const diffractionModes=['固定回折','障害物幅から計算','広帯域・多尺度回折',autoDiffraction];
 const diffractionFields=[
   ['obstacle_width','障害物幅 (m)',0.001,0,Infinity],
@@ -268,21 +116,11 @@ const diffractionFields=[
   ['diffraction_angle','観測角 (°)',45,0,90],
 ];
 const maxPropagationBounces=1000000000000;
-const bouncePresets=[...Array.from({length:13},(_,i)=>10**i),'∞'];
-function adjustButtons(title,adjust){
-  const buttons=el('span');buttons.className='adjust';
-  for(const delta of [-1,1]){
-    const b=el('button',delta<0?'−':'＋');b.type='button';
-    b.setAttribute('aria-label',title+(delta<0?'を減らす':'を増やす'));
-    b.onclick=()=>adjust(delta);buttons.append(b);
-  }
-  return buttons;
-}
 const propagationFlags=[
   ['enabled','統合伝搬計算'],['omni','全方向伝搬'],['diffraction','自動回折'],
   ['reflection','多重反射'],['transmission','多層透過'],['scattering','散乱'],
   ['refraction','屈折'],
-  ['ionosphere','電離層伝搬'],['duct','ダクト伝搬'],['ground','地表波伝搬'],
+  ['duct','ダクト伝搬'],['ground','地表波伝搬'],
   ['troposcatter','対流圏散乱伝搬'],
   ['virtual_em_coverage','電磁波：全領域仮想走査'],
 ];
@@ -338,196 +176,6 @@ try{
   saveGroups('xwav-rates',rates);
   saveGroups('xwav-wave-details',waveDetails);
 }catch{}
-function stripDiffraction(width,wavelength,angle){
-  const x=Math.PI*(width*Math.sin(angle*Math.PI/180)/wavelength);
-  return {
-    intensity:x===0?100:x>1e8?0:100*(Math.sin(x)/x)**2,
-    zero:wavelength<=width?Math.asin(wavelength/width)*180/Math.PI:null,
-  };
-}
-// Virtual model: evaluate frequency in log10(abs(Hz)); never enumerate Hz.
-function logOperand(value){
-  const s=String(value);
-  if(/^(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)$/.test(s)){
-    const [whole,frac='']=s.split('.'),digits=whole+frac,clean=digits.replace(/^0+/,'');
-    if(!clean)return -Infinity;
-    return whole.length-(digits.length-clean.length)-1+Math.log10(Number(clean[0]+'.'+clean.slice(1,16)));
-  }
-  const m=/^10\^(-?)([0-9]+)$/.exec(s);
-  if(m)return (m[1]?-1:1)*Number(m[2]);
-  return s.startsWith('10^-')?-Infinity:Infinity;
-}
-function logSamples(lo,hi,n=17){
-  return Array.from({length:n},(_,i)=>{
-    const t=(i+0.5)/n;
-    if(lo===-Infinity&&hi===Infinity)return Math.tan(Math.PI*(t-0.5));
-    if(lo===-Infinity)return hi-t/(1-t);
-    if(hi===Infinity)return lo+t/(1-t);
-    return lo+(hi-lo)*t;
-  });
-}
-function harmonicLogs(h){
-  if(!h?.enabled)return [0];
-  const top=Math.max(0,logOperand(h.count??'1')),step=logOperand(h.step??'1');
-  if(top===0||step>top)return [0];
-  if(top<12&&step>-12&&step<12){
-    const stride=10**step,n=Math.floor((10**top-1)/stride+1e-10);
-    if(n<=16)return Array.from({length:n+1},(_,i)=>Math.log10(1+i*stride));
-  }
-  return [0,...logSamples(step<top?Math.max(0,step):0,top)];
-}
-function pathLossDb(key,logHz,d){
-  // d=0 is the near-distance limit, never a selected receiver distance.
-  if(!Number.isFinite(logHz)||d===Infinity)return Infinity;
-  if(d<0||Number.isNaN(d))throw new RangeError('distance must be nonnegative');
-  const f=logHz-6,fs=d===0?0:Math.max(0,32.44+20*f+20*Math.log10(d));
-  if(key==='ionosphere')return fs+8*Math.max(1,Math.ceil(d/2000))+20*Math.abs(f-1);
-  if(key==='duct')return fs+3+0.005*d+20*Math.abs(f-3);
-  if(key==='ground'){
-    const exponent=d===0?-Infinity:Math.log10(0.03)+Math.log10(d)+f/2;
-    return fs+(exponent>308?Infinity:10**exponent)+10*Math.abs(f-Math.log10(0.3));
-  }
-  return fs+35+0.02*d+20*Math.abs(f-3);
-}
-function meanLossDb(losses){
-  if(!losses.length)return Infinity;
-  const best=Math.min(...losses);
-  if(!Number.isFinite(best))return Infinity;
-  return best-10*Math.log10(losses.reduce((sum,v)=>sum+10**(-(v-best)/10),0)/losses.length);
-}
-// Loss for any nonnegative distance; default is the upper-power envelope.
-function integerLog(n){
-  const text=n.toString();return text.length-1+Math.log10(Number(text.slice(0,15))/10**(Math.min(15,text.length)-1));
-}
-function integerLogSamples(bounds,n){
-  const [first,last]=bounds;
-  if(last!==null&&last-first+1n<=BigInt(n))return Array.from({length:Number(last-first+1n)},(_,i)=>integerLog(first+BigInt(i)));
-  const a=integerLog(first),b=last===null?Infinity:integerLog(last);
-  return logSamples(a,b,n).map(v=>v<Math.log10(2**53)?Math.log10(Math.max(Number(first),Math.min(last===null?2**53:Number(last),Math.round(10**v)))):v);
-}
-const bandLossCache=new Map();
-function adaptiveBandLoss(lo,hi,orders,modes,distanceKm,integerBounds=null){
-  const key=JSON.stringify([lo,hi,...orders,distanceKm].map(String))+'|'+modes.join(',')+'|'+(integerBounds===null?'continuous':integerBounds.map(String).join(','));
-  if(bandLossCache.has(key))return bandLossCache.get(key);
-  let previous=null,stable=0;
-  for(const n of [17,34,68,136,272]){
-    const values=[];
-    for(const f of (integerBounds===null?logSamples(lo,hi,n):integerLogSamples(integerBounds,n)))for(const h of orders)for(const mode of modes)values.push(pathLossDb(mode,f+h,distanceKm));
-    const current=meanLossDb(values);
-    const exact=integerBounds!==null&&integerBounds[1]!==null&&integerBounds[1]-integerBounds[0]+1n<=BigInt(n);
-    const close=previous!==null&&(current===previous||(Number.isFinite(current)&&Number.isFinite(previous)&&Math.abs(current-previous)<=0.025));
-    stable=close?stable+1:0;previous=current;
-    if(exact||stable>=2)break;
-  }
-  if(bandLossCache.size>=512)bandLossCache.delete(bandLossCache.keys().next().value);
-  bandLossCache.set(key,previous);return previous;
-}
-function longRangeLoss(settings,state,distanceKm=0){
-  const modes=['ionosphere','duct','ground','troposcatter'].filter(k=>settings[k]);
-  if(!modes.length)return 0;
-  const orders=harmonicLogs(state?.harmonics),losses=[];
-  for(const name of state?.bands??[]){
-    if(name===staticBand)continue;
-    const index=bands.indexOf(name);
-    if(index<1||index>=34)continue; // Radio-path model: electromagnetic bands only.
-    const [a,b]=bandLogBounds[index];
-    const loss=adaptiveBandLoss(a,b,orders,modes,distanceKm,state.continuous===false?integerBandBounds(name):null);
-    losses.push(loss);
-    if(state.band_signs?.[name]==='両方')losses.push(loss);
-  }
-  return meanLossDb(losses);
-}
-function longRangeGain(settings,state,distanceKm=0){return 10**(-longRangeLoss(settings,state,distanceKm)/10);}
-const angleStep=5,angleBins=360/angleStep;
-function diffractionSector(width,wavelength,center){
-  const lo=Math.max(-90,center-angleStep/2),hi=Math.min(90,center+angleStep/2);
-  if(hi<=lo)return 0;
-  let previous=null;
-  for(const n of [3,9,27]){
-    let value=0;
-    for(let i=0;i<n;i++)value+=stripDiffraction(width,wavelength,Math.abs(lo+(i+0.5)*(hi-lo)/n)).intensity;
-    value*=(hi-lo)/n;
-    if(previous!==null&&Math.abs(value-previous)<=1e-4*Math.max(1e-12,value,previous))return value;
-    previous=value;
-  }
-  return previous;
-}
-function propagationBins(settings,details,transmission,reflection,state,loss){
-  const bins=angleBins,power=Array(bins).fill(0);
-  const layers=settings.transmission?settings.layers:0, infiniteLayers=layers==='∞', passes=infiniteLayers?0:Math.max(1,layers);
-  const reflect=settings.reflection?reflection:0,transmit=layers?transmission:1-reflect;
-  const scatter=settings.scattering?details.scattering/100:0,shift=settings.refraction?details.refraction/angleStep:0;
-  let kernel=[[0,1]];
-  if(settings.diffraction&&!settings.omni){
-    const automatic=details.diffraction_mode===autoDiffraction;
-    const width=automatic?autoWidthRatio:details.obstacle_width,wavelength=automatic?1:details.diffraction_wavelength;
-    const limit=90/angleStep,samples=Array.from({length:2*limit+1},(_,j)=>[j-limit,diffractionSector(width,wavelength,(j-limit)*angleStep)]);
-    const total=samples.reduce((sum,[,weight])=>sum+weight,0);
-    kernel=samples.map(([j,weight])=>[j,weight/total]);
-  }
-  const directions=settings.omni?bins:1;
-  function send(amount,turn){
-    if(!amount)return;
-    if(settings.omni){for(let i=0;i<bins;i++)power[i]+=amount/bins;return;}
-    const unit=amount/directions,weights=Array(bins).fill(amount*scatter/bins);
-    for(let source=0;source<directions;source++){
-      for(const [delta,fraction] of kernel){
-        const target=((source+delta+turn+shift)%bins+bins)%bins;
-        const lower=Math.floor(target),part=target-lower,value=unit*(1-scatter)*fraction;
-        weights[lower]+=value*(1-part);
-        weights[(lower+1)%bins]+=value*part;
-      }
-    }
-    for(let i=0;i<bins;i++)power[i]+=weights[i];
-  }
-  let pool=0;
-  if(infiniteLayers){
-    // Infinite-layer limit; reflected power is separate from direct transmission.
-    send(transmit===1?1:0,0);
-    pool=transmit<1?Math.min(1,reflect/(1-transmit)):0;
-  }else{
-    send(transmit**passes,0);
-    for(let i=0;i<passes;i++)pool+=reflect*transmit**i;
-  }
-  // Turns repeat every nine reflections; aggregate geometric series.
-  if(pool&&reflect>0&&reflect<1){
-    const period=9,denominator=Array.from({length:period},(_,j)=>reflect**j).reduce((a,b)=>a+b,0);
-    const logR=Math.log(reflect);
-    const infinite=settings.bounces==='∞';
-    for(let j=0;j<(infinite?period:Math.min(period,settings.bounces));j++){
-      const fraction=infinite?1:-Math.expm1(period*(Math.floor((settings.bounces-1-j)/period)+1)*logR);
-      send(pool*reflect**j*fraction/denominator,bins/2+(40/angleStep)*j);
-    }
-  }
-  const gain=loss===undefined?longRangeGain(settings,state):10**(-loss/10);
-  // Time-averaged duty assumption only; no time-domain waveform or phase simulation.
-  const duty=normalizeDuty(state?.duty_percent)/100;
-  return power.map(v=>v*gain*duty);
-}
-
-const regionNames=["起点","表面","側面","裏面","内部","中心部","境界面","多層領域","隙間","空洞","障害物背後","遮断領域"],regionEdges=[[0,1],[0,2],[1,6],[1,7],[2,3],[2,8],[3,10],[6,4],[7,4],[4,5],[8,9],[9,10]];
-function regionBudget(){
- const adj=Array.from({length:regionNames.length},()=>[]);
- for(const [a,b] of regionEdges){adj[a].push(b);adj[b].push(a);}
- let states=new Map([['0,-1',1]]),lost=0;
- const visited=new Set([0]);
- for(let step=0;step<8;step++){
-  const next=new Map();
-  const add=(at,prev,value)=>{if(value<=0)return;const k=at+','+prev;next.set(k,(next.get(k)||0)+value);visited.add(at);};
-  for(const [k,v] of states){
-   const [at,prev]=k.split(',').map(Number);
-   lost+=v/4;
-   add(prev<0?at:prev,at,v/4);
-   const neighbors=adj[at].filter(n=>n!==prev);
-   if(neighbors.length)for(const n of neighbors)add(n,at,v/2/neighbors.length);
-   else add(at,prev,v/2);
-  }
-  states=next;
- }
- const remaining=[...states.values()].reduce((s,v)=>s+v,0);
- return {visited,remaining,lost};
-}
-const regionBudgetNote="固定の抽象領域ネットワークによる数値例。実物の形状・材質・人体・周波数・機器出力とは無関係で、既存の方向別計算や出力を変更しません。各段で1/2を隣接領域へ、1/4を戻り成分、1/4を損失として8段計算。経路がない領域は未到達。";
 const coverageNames=["起点","表面","側面","裏面","内部","中心部","境界面","多層領域","隙間","空洞","障害物背後","固体領域","液体領域","気体領域","遮断領域（比較用）"],coverageEdges=[[0,1],[0,2],[1,6],[1,7],[2,3],[2,8],[3,10],[6,4],[7,4],[4,5],[8,9],[9,10],[4,11],[6,12],[9,13]];
 function virtualCoverage(){
  const adj=Array.from({length:coverageNames.length},()=>[]);
@@ -539,328 +187,10 @@ function virtualCoverage(){
  }
  return steps;
 }
-const coverageNote="電磁波の仮想カバー範囲を抽象グラフで走査する機能。領域ラベルは実物の位置・材質を表さず、段数は距離や時間ではありません。到達表示はグラフ上の訪問のみで、電磁場、透過率、強度、実際の照射・出力は計算・変更しません。遮断領域は比較用に接続なしとします。";
-const propagationRefresh=[],waveRefresh=[];
-function propagationPanel(group){
-  const block=el('div'),header=el('div'),label=el('label'),toggle=el('input');
-  block.className='panel';
-  header.className='propagation-header';toggle.type='checkbox';
-  label.append(toggle,document.createTextNode('G'+(group+1)+' 統合伝搬計算'));
-  header.append(label);
-  const panel=el('div'),controls=el('div'),inputs={};
-  panel.className='propagation-settings';
-  block.append(header,panel);
-  controls.className='rates';
-  for(const [key,title] of propagationFlags){
-    if(key==='enabled'||key==='virtual_em_coverage')continue;
-    const label=el('label'),input=el('input');
-    input.type='checkbox';inputs[key]=input;
-    label.append(input,document.createTextNode(title));controls.append(label);
-    input.onchange=()=>change(key,input.checked);
-  }
-  toggle.onchange=()=>change('enabled',toggle.checked);
-  for(const [key,title,max] of [['layers','層数',10],['bounces','最大反射回数',maxPropagationBounces]]){
-    const label=el('div'),select=el('select');
-    label.className='count-field '+key;
-    select.setAttribute('aria-label',title);
-    label.append(el('span',title));
-    const values=key==='bounces'?bouncePresets:[...Array.from({length:max},(_,i)=>i+1),'∞'];
-    for(const value of values){
-      const option=el('option',String(value));option.value=value;select.append(option);
-    }
-    inputs[key]=select;select.onchange=()=>change(key,select.value==='∞'?'∞':Number(select.value));
-    label.append(adjustButtons(title,delta=>{
-      const n=select.value==='∞'?Infinity:Number(select.value);
-      const order=delta>0?values:[...values].reverse();
-      const next=order.find(v=>delta>0?(v==='∞'||v>n):v<n);
-      if(next!==undefined&&String(next)!==select.value)change(key,next);
-    }),select);
-    controls.append(label);
-  }
-  const plot=el('details');
-  plot.className='propagation-plot';plot.open=window.matchMedia('(min-width:1000px)').matches;
-  plot.append(el('summary','伝搬図・計算結果'));
-  panel.append(controls,waveDetailPanel(group),plot);
-  plot.append(el('small',"全物質共通の仮想伝搬計算。入力した係数を使う方向別の数値モデルです。実物の表面・内部への到達、全物質の透過、機器の出力性能は保証しません。"+' 2D・10°刻み・相対強度表示。遠距離モデルは電磁波帯域のみ。'));
-  const canvas=el('canvas'),summary=el('output'),saveStatus=el('small');
-  canvas.width=320;canvas.height=230;canvas.style.maxWidth='100%';
-  canvas.setAttribute('aria-label','方向別の仮想相対強度');
-  summary.style.display='block';summary.setAttribute('aria-live','polite');
-  saveStatus.setAttribute('aria-live','polite');
-  plot.append(canvas,summary);
-  const regionReport=el('output');
-  plot.append(el('h4','共通の抽象領域：数値例'),el('small',regionBudgetNote),regionReport);
-  // The shared coverage report is rendered once outside the group panels.
-  function renderRegions(on){
-    if(!on){regionReport.textContent='統合伝搬計算 OFF';return;}
-    const r=regionBudget(),reached=regionNames.filter((_,i)=>i!==0&&r.visited.has(i)),missing=regionNames.filter((_,i)=>i!==0&&!r.visited.has(i));
-    regionReport.replaceChildren(el('p','抽象領域：'+reached.length+'/'+(regionNames.length-1)+'を訪問'),el('p','訪問：'+reached.join('・')),el('p','未到達：'+(missing.join('・')||'なし')),el('p','仮想収支：残存 '+(r.remaining*100).toFixed(2)+'%／損失 '+(r.lost*100).toFixed(2)+'%（合計100%）'));
-  }
-  header.append(saveStatus);
-  let frame;
-  function schedule(){
-    if($('mat').hidden||frame!==undefined||!block.getClientRects().length)return;
-    frame=requestAnimationFrame(()=>{frame=undefined;render()});
-  }
-  function change(key,value){
-    waveDetails[group].propagation={...waveDetails[group].propagation,[key]:value};
-    try{
-      saveGroups('xwav-wave-details',waveDetails);
-      saveStatus.textContent='';
-    }catch{saveStatus.textContent='自動保存できませんでした。'}
-    refresh();
-  }
-  function render(){
-    const p=waveDetails[group].propagation,ctx=canvas.getContext('2d');
-    renderRegions(p.enabled&&enabled[group]);
-    // Shared coverage is independent of the group calculation.
-    if(!ctx)return;
-    const cx=160,cy=115,radius=92;
-    ctx.fillStyle='#f3f6f9';ctx.fillRect(0,0,320,230);
-    ctx.beginPath();ctx.arc(cx,cy,radius,0,2*Math.PI);ctx.strokeStyle='#9aa8b7';ctx.stroke();
-    ctx.fillStyle='#233044';ctx.fillText('0°',cx+radius+5,cy+3);
-    if(!p.enabled){summary.textContent='統合伝搬計算 OFF';return;}
-    const {transmission,reflection}=linkedMaterialRates()[group];
-    const loss=longRangeLoss(p,fstate);
-    const power=propagationBins(p,waveDetails[group],transmission/100,reflection/100,fstate,loss);
-    const scale=Math.max(...power);
-    if(enabled[group]&&scale){
-      for(let i=0;i<power.length;i++){
-        if(power[i]<=0)continue;
-        const angle=i*angleStep*Math.PI/180,distance=radius*Math.sqrt(power[i]/scale);
-        ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+distance*Math.cos(angle),cy-distance*Math.sin(angle));
-        ctx.strokeStyle='#0a6880';ctx.lineWidth=2;ctx.stroke();
-      }
-    }
-    const total=enabled[group]?power.reduce((sum,value)=>sum+value,0):0;
-    const maximum=power.indexOf(scale),peak=total?'｜最大 '+maximum*angleStep+'°・'+(scale*100).toFixed(2)+'%':'';
-    const remote=['ionosphere','duct','ground','troposcatter'].some(k=>p[k]);
-    const label=Number.isFinite(loss)?loss.toFixed(1)+(remote?'～∞ dB':' dB'):'対象なし／極限';
-    summary.textContent='仮想モデルの時間平均相対強度 '+(total*100).toExponential(3)+'%'+peak+'｜非干渉・数値近似・遠距離モデル損失 '+label+(fstate.bands.includes(staticBand)?'｜0Hz 静的（別処理）':'');
-  }
-  function refresh(){
-    const settings=waveDetails[group].propagation;
-    toggle.checked=settings.enabled;
-    for(const [key,input] of Object.entries(inputs)){
-      if(input.type==='checkbox')input.checked=settings[key];
-      else {
-        if(key==='bounces'){
-          input.querySelector('[data-legacy]')?.remove();
-          if(!bouncePresets.includes(settings[key])){
-            const option=el('option',String(settings[key]));
-            option.dataset.legacy='';input.prepend(option);
-          }
-        }
-        input.value=settings[key];
-      }
-    }
-    schedule();
-  }
-  propagationRefresh[group]=refresh;
-  refresh();
-  return block;
-}
-function waveDetailPanel(i){
-  const panel=el('section');
-  panel.className='wave-details';
-  panel.append(el('h3','波の詳細設定'));
-  const form=el('div'),inputs={};
-  form.className='rates';
-  panel.append(form);
-  function addField([key,label,fallback,lo,hi]){
-    const name=el('div'),input=el('input');
-    name.className='wave-field';
-    input.setAttribute('aria-label',label);
-    name.append(el('span',label));
-    input.type=key==='resonance'?'text':'number';input.inputMode=key==='resonance'?'text':lo<0?'text':'decimal';input.step='any';input.min=lo;
-    if(Number.isFinite(hi))input.max=hi;
-    input.value=waveDetails[i][key];
-    const positive=key==='obstacle_width'||key==='diffraction_wavelength';
-    const step=positive?fallback:1;
-    inputs[key]=input;
-    name.append(adjustButtons(label,delta=>{
-      const raw=input.value.trim(),n=Number(raw);
-      let value=raw!==''&&Number.isFinite(n)?n+delta*step:fallback;
-      if(positive&&value<=0)value=Number.isFinite(n)&&n>0?n:step;
-      input.value=String(Number(Math.min(hi,Math.max(lo,value)).toPrecision(14)));
-      preview();save();
-    }),input);
-    if(key==='resonance'){
-      const infinity=el('button','∞');infinity.type='button';infinity.className='infinity';infinity.title='共振倍率：無限大（仮想設定）';
-      infinity.onclick=()=>{input.value='∞';save()};name.insertBefore(infinity,input);
-    }
-    form.append(name);
-  }
-  detailSpec.forEach(addField);
-  const modeLabel=el('label','回折方式'),mode=el('select');
-  for(const name of diffractionModes){
-    const option=el('option',name);option.value=name;mode.append(option);
-  }
-  mode.value=waveDetails[i].diffraction_mode;
-  modeLabel.className='mode-field';modeLabel.append(mode);form.append(modeLabel);
-  diffractionFields.forEach(addField);
-  const result=el('output'),note=el('small'),reset=el('button','初期値');
-  result.style.display='block';
-  result.setAttribute('aria-live','polite');
-  note.setAttribute('aria-live','polite');
-  note.textContent='変更時に自動保存';
-  panel.append(result,reset,note);
-  function preview(){
-    const fixed=mode.value===diffractionModes[0],manualWidth=mode.value===diffractionModes[1];
-    const all=mode.value===autoDiffraction;
-    inputs.obstacle_width.disabled=!manualWidth;
-    inputs.diffraction_wavelength.disabled=inputs.diffraction_angle.disabled=fixed||all;
-    inputs.diffraction.disabled=!fixed;
-    for(const key of ['diffraction',...diffractionFields.map(([name])=>name)])
-      inputs[key].parentElement.hidden=inputs[key].disabled;
-    if(all){result.textContent='0 Hz を除く全周波数に適用。仮想障害物幅は波長の1/10。';return}
-    if(fixed){result.textContent='固定回折では入力した回折強度を保存します。';return}
-    for(const [key,label,fallback,lo,hi] of diffractionFields){
-      if(!inputs[key].disabled&&!validWaveDetail(key,inputs[key].valueAsNumber,lo,hi)){
-        result.textContent=label+'：範囲内の数値を入力してください';return;
-      }
-    }
-    const wavelength=inputs.diffraction_wavelength.valueAsNumber,angle=inputs.diffraction_angle.valueAsNumber;
-    if(manualWidth){
-      const {intensity,zero}=stripDiffraction(inputs.obstacle_width.valueAsNumber,wavelength,angle);
-      const minimum=zero===null?'0〜90°に無し':Number(zero.toPrecision(4))+'°';
-      result.textContent='相対回折強度：'+intensity.toFixed(2)+'%｜最初の暗点：'+minimum+
-        '。薄い帯状障害物の遠方回折。正面の回折成分を100%とします。';
-    }else{
-      const values=Array.from({length:12},(_,idx)=>stripDiffraction(10**(idx-9),wavelength,angle).intensity);
-      result.textContent='相対回折強度：'+Math.min(...values).toFixed(2)+'〜'+Math.max(...values).toFixed(2)+
-        '%。薄い帯状障害物を1 nm〜100 mの12寸法で試算。';
-    }
-  }
-  waveRefresh[i]=()=>{
-    for(const [key] of waveDetailFields)inputs[key].value=waveDetails[i][key];
-    mode.value=waveDetails[i].diffraction_mode;
-    preview();
-    note.textContent='クラウドから受信済み';
-  };
-  mode.onchange=()=>{preview();save()};
-  for(const input of Object.values(inputs))input.oninput=()=>{preview();save()};
-  function save(){
-    const next={...waveDetails[i],wave_saved:true,diffraction_mode:mode.value};
-    for(const [key,label,fallback,lo,hi] of waveDetailFields){
-      const raw=inputs[key].value.trim();
-      const value=key==='resonance'?(infiniteResonance(raw)?'∞':raw===''?NaN:Number(raw)):inputs[key].valueAsNumber;
-      if(!validWaveDetail(key,value,lo,hi)){
-        if(inputs[key].disabled)continue;
-        note.textContent='未保存・'+label+'：範囲内の数値'+(key==='resonance'?'または∞':'')+'を入力してください';return;
-      }
-      next[key]=value;
-    }
-    try{
-      const all=waveDetails.map((group,j)=>j===i?next:group);
-      saveGroups('xwav-wave-details',all);
-      waveDetails=all;
-      note.textContent='この端末に自動保存済み';
-      document.dispatchEvent(new Event('xwav-wave-saved'));
-      propagationRefresh[i]?.();
-    }catch{note.textContent='ブラウザ保存不可'}
-  };
-  reset.onclick=()=>{
-    for(const [key,label,fallback] of waveDetailFields)inputs[key].value=fallback;
-    mode.value=autoDiffraction;preview();save();
-  };
-  preview();
-  return panel;
-}
-const cloudRateRefresh=[],cloudFrequencyRefresh=[];
-function setup(){
-  catalog.forEach((g,i)=>{
-    const p=el('section'),head=el('div'),count=el('button'),row=el('div');
-    p.className='panel';head.className='rate-head';row.className='rates group-rates';
-    const toggle=el('input'),lab=el('label','有効 ');
-    toggle.type='checkbox';toggle.checked=enabled[i];lab.append(toggle);
-    count.type='button';count.setAttribute('aria-expanded','true');
-    count.setAttribute('aria-controls','items-'+i);
-    count.onclick=()=>{
-      const closed=p.classList.toggle('list-closed');
-      count.setAttribute('aria-expanded',String(!closed));
-    };
-    counts.push(count);head.append(el('h2',names[i]),lab,count);
-    const fields=['透過','吸収','反射'].map((name,j)=>{
-      const cell=el('div'),input=el('input'),label=el('label',name+' %');
-      input.id='rate-'+i+'-'+j;label.htmlFor=input.id;
-      input.type='text';input.inputMode='decimal';input.autocomplete='off';
-      input.onchange=()=>setRate(j,Number(input.value.trim().normalize('NFKC').replace(',','.')));
-      input.onkeydown=ev=>{if(ev.key==='Enter')input.blur()};
-      const buttons=adjustButtons(name+'率',delta=>setRate(j,values()[j]+delta));
-      cell.append(label,buttons,input);row.append(cell);
-      return input;
-    });
-    function values(){return [...rates[i],remaining(...rates[i])]}
-    function refresh(){
-      const current=values();
-      fields.forEach((input,j)=>{input.disabled=!enabled[i];input.value=enabled[i]?current[j]:0});
-      row.querySelectorAll('button').forEach(button=>button.disabled=!enabled[i]);
-      refreshLinkedRates();propagationRefresh[i]?.();
-    }
-    function setRate(j,v){
-      if(!enabled[i]||!Number.isFinite(v)){refresh();return}
-      v=Number(Math.max(0,Math.min(100,v)).toFixed(12));
-      const keep=j===1?0:1;
-      const other=Math.min(rates[i][keep],remaining(v,0));
-      rates[i]=j===2?[remaining(v,other),other]:j===1?[other,v]:[v,other];
-      refresh();
-      try{saveGroups('xwav-rates',rates)}catch{$('status').textContent='ブラウザ保存不可'}
-    }
-    cloudRateRefresh[i]=()=>{toggle.checked=enabled[i];refresh()};
-    toggle.onchange=()=>{
-      enabled[i]=toggle.checked;refresh();
-      try{saveGroups('xwav-enabled',enabled)}catch{$('status').textContent='ブラウザ保存不可'}
-    };
-    refresh();
-    const list=el('div');list.className='items';list.id='items-'+i;lists.push(list);
-    p.append(head,row,list);$('groups').append(p);
-  });
-  render();
-}
-const normalizeMaterialName=s=>s.normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96)).replaceAll('うぃるす','ういるす');
-function render(){
-  const query=normalizeMaterialName($('q').value.trim());
-  let total=0;
-  catalog.forEach((folders,i)=>{
-    const list=lists[i];
-    list.replaceChildren();
-    let count=0;
-    for(const [folder,items] of Object.entries(folders)){
-      const matches=normalizeMaterialName(folder).includes(query)?items:
-        items.filter(item=>normalizeMaterialName(item).includes(query));
-      if(!matches.length)continue;
-      count+=matches.length;
-      const section=el('details'),ul=el('ul');
-      section.open=!!query;
-      for(const item of matches)ul.append(el('li',item));
-      section.append(el('summary',folder+' ('+matches.length+')'),ul);
-      list.append(section);
-    }
-    counts[i].textContent=count+' 項目';
-    total+=count;
-  });
-  $('count').textContent=total+' 項目';
-}
-$('q').addEventListener('input',render);
-$('clear').onclick=()=>{$('q').value='';render()};
-let catalogLoad;
-function loadCatalog(){
-  if(catalogLoad)return;
-  $('status').textContent='分類データを読み込み中';
-  catalogLoad=fetch('catalog.json?v=267',{cache:'no-store'}).then(response=>{
-    if(!response.ok)throw Error(response.status);
-    return response.json();
-  }).then(data=>{if(!Array.isArray(data)||data.length!==names.length)throw Error('素材カタログの形式が不正です');catalog=names.map((_,i)=>data[i]);setup();selectGroup(selectedGroup);$('status').textContent=''}).catch(error=>{
-    catalogLoad=null;
-    $('status').textContent='分類データの読み込み失敗: '+error.message;
-  });
-}
+const cloudFrequencyRefresh=[];
 const bands=["静的 0Hz","0Hz超〜3Hz未満","ELF","SLF","ULF","VLF","LF","MF","HF","VHF","UHF","SHF","EHF","遠赤外線 FIR","中赤外線 MIR","近赤外線 NIR","赤色","橙色","黄色","緑色","青色","藍色","紫色","UVA","UVB","UVC","EUV","軟X線","硬X線","γ線","超高周波γ線 3×10^20〜10^30Hz","超高周波γ線 10^30〜10^100Hz","超高周波γ線 10^100〜10^1000Hz","超高周波γ線 10^1000Hz以上（上限なし）","音波：超低周波音（20Hz未満）","音波：可聴音（20Hz〜20kHz）","音波：超音波（20kHz超・上限なし）","力学波：弾性波","力学波：地震波","力学波：水面波","力学波：内部波","力学波：衝撃波","重力波：時空の変動","物質波：電子波","物質波：中性子波","物質波：原子波","プラズマ波：電子波","プラズマ波：イオン波","スピン波：磁性体","熱波：温度変動","反応・興奮波：化学波","反応・興奮波：神経興奮波","力学波：縦波","力学波：横波","力学波：ねじり波","力学波：曲げ波","力学波：レイリー波","力学波：ラブ波","力学波：ラム波","流体波：毛細管波","流体波：重力表面波","流体波：ロスビー波","物質波：陽子波","物質波：分子波","物質波：イオン物質波","プラズマ波：アルヴェーン波","プラズマ波：磁気音波","結晶格子波：音響フォノン","結晶格子波：光学フォノン","量子集団波：第二音波","物質波：陽電子波","物質波：反陽子波","物質波：ミューオン波","物質波：ニュートリノ波","物質波：原子核の物質波","量子波：ディラック波（方程式による分類）","量子波：クライン・ゴルドン波（方程式による分類）","量子集団波：ゼロ音波（零音波）","量子集団波：第三音波","量子集団波：第四音波","量子集団波：ボゴリューボフ励起","プラズマ波：ラングミュア波","プラズマ波：イオン音波","プラズマ波：ホイッスラー波","プラズマ波：電子サイクロトロン波","プラズマ波：イオンサイクロトロン波","プラズマ波：バーンスタイン波","プラズマ波：ダスト音波","プラズマ波：下部混成波","プラズマ波：上部混成波","固体内の波：電荷密度波","固体内の波：スピン密度波","固体内の波：プラズモン","固体内の波：励起子波","固体内の波：磁気弾性波","結合波：フォノンポラリトン","結合波：励起子ポラリトン","結合波：マグノンポラリトン","結合波：表面プラズモンポラリトン","流体波：ケルビン波","流体波：慣性波","流体波：音響重力波","流体波：大気重力波","力学波：圧縮波","力学波：せん断波","力学波：ストーンリー波","力学波：ショルテ波","力学波：ブレースタイン・グリャーエフ波","非線形波：ソリトン","非線形波：ローグ波","非線形波：変調波"];
 const staticBand='静的 0Hz';
 // Exact shared numeric boundary values; represent unbounded domains in log space.
-const emEdges=[-Infinity,...[3,30,300,3000,30000,300000,3000000,30000000,300000000,3000000000,30000000000,300000000000,20000000000000,100000000000000,400000000000000,480000000000000,510000000000000,530000000000000,610000000000000,670000000000000,700000000000000,750000000000000,952000000000000,1070000000000000,3000000000000000,30000000000000000,3000000000000000000,30000000000000000000,300000000000000000000].map(Math.log10),30,100,1000,Infinity];
-const bandLogBounds=[null,...emEdges.slice(0,-1).map((lo,i)=>[lo,emEdges[i+1]]),[-Infinity,Math.log10(20)],[Math.log10(20),Math.log10(20000)],[Math.log10(20000),Infinity],...Array.from({length:bands.length-37},()=>[-Infinity,Infinity])];
 const ultrasound='音波：超音波（20kHz超・上限なし）';
 const integerEdges=[0n,3n,30n,300n,3000n,30000n,300000n,3000000n,30000000n,300000000n,3000000000n,30000000000n,300000000000n,20000000000000n,100000000000000n,400000000000000n,480000000000000n,510000000000000n,530000000000000n,610000000000000n,670000000000000n,700000000000000n,750000000000000n,952000000000000n,1070000000000000n,3000000000000000n,30000000000000000n,3000000000000000000n,30000000000000000000n,300000000000000000000n,10n**30n,10n**100n,10n**1000n,null];
 function integerBandBounds(name){
@@ -1052,7 +382,6 @@ let frequencyModeRefresh=()=>{},frequencyBandRefresh=()=>{};
 function saveFreq(){
   try{localStorage.setItem('xwav-frequency',JSON.stringify(fstate))}
   catch{alert('設定を保存できません')}
-  propagationRefresh.forEach(refresh=>refresh());
 }
 {
   const p=el('div');p.className='panel';
@@ -1259,8 +588,8 @@ $('resonanceEnabled').onchange=()=>{
 updateResonance();
 const commonCoverage=$('commonCoverage'),commonToggle=el('input'),commonLabel=el('label'),commonReport=el('output');
 commonToggle.type='checkbox';
-commonLabel.append(commonToggle,document.createTextNode(' 全物質統合伝搬（抽象領域走査）'));
-commonCoverage.append(commonLabel,el('p',"共通の抽象領域を自動走査します。グループ別の物質データ・数値計算条件は詳細設定に保持します。抽象領域の訪問率は電磁場の強度・実物の透過率・到達率ではありません。出力制御は変更しません。"),commonReport);
+commonLabel.append(commonToggle,document.createTextNode(' 全物質モード'));
+commonCoverage.append(commonLabel,el('p','仮想領域を走査します。訪問率は実際の透過率や到達率を示すものではありません。'),commonReport);
 function refreshCommonCoverage(){
   commonToggle.checked=waveDetails[0].propagation.virtual_em_coverage;
   if(!commonToggle.checked){commonReport.textContent='OFF';return;}
@@ -1273,123 +602,8 @@ commonToggle.onchange=()=>{
   catch{refreshCommonCoverage();commonReport.append(el('p','自動保存できませんでした。'));}
 };
 refreshCommonCoverage();
-waveDetails.forEach((_, i)=>$('propagationGrid').append(propagationPanel(i)));
-const skyFields=[["mhz", "短波周波数 (MHz)", 10, 3, 30], ["height", "仮想反射高度 (km)", 300, 90, 450], ["angle", "仰角 (°)", 10, 1, 89], ["critical", "垂直臨界周波数 (MHz)", 6, 1, 15], ["hops", "ホップ数", 3, 1, 8], ["ion", "電離層損失 (dB/回)", 3, 0, 60], ["ground", "地表反射損失 (dB/回)", 2, 0, 60]];
-function skySettings(raw={}){
-  const cfg={};
-  for(const [key,label,fallback,lo,hi] of skyFields){
-    const value=raw[key]??fallback;
-    if(!Number.isFinite(value)||value<lo||value>hi||(key==='hops'&&!Number.isInteger(value)))throw Error(label+' の範囲を確認してください');
-    cfg[key]=value;
-  }
-  return cfg;
-}
-function skyPath(c){
-  const radius=6371,el=c.angle*Math.PI/180;
-  const incidence=Math.asin(radius*Math.cos(el)/(radius+c.height));
-  const limit=c.critical/Math.cos(incidence);
-  const surface=2*radius*(Math.PI/2-el-incidence);
-  const length=2*((radius+c.height)*Math.cos(incidence)-radius*Math.sin(el));
-  const rows=[];
-  if(c.mhz<=limit){
-    for(let n=1;n<=c.hops;n++){
-      const loss=20*Math.log10(4*Math.PI*length*n*c.mhz/0.299792458)+n*c.ion+(n-1)*c.ground;
-      rows.push([n,n*surface,n*length,loss]);
-    }
-  }
-  return {limit,rows};
-}
-let sky=skySettings();
-try{sky=skySettings(JSON.parse(localStorage.getItem('xwav-sky')||'{}'))}catch{}
-const skyInputs={},skyForm=$('skyForm');
-for(const [key,title,,lo,hi] of skyFields){
-  const label=el('section'),input=el('input');
-  label.append(el('span',title));
-  input.setAttribute('aria-label',title);
-  Object.assign(input,{type:'number',required:true,min:lo,max:hi,step:key==='hops'?1:'any',name:key});
-  const row=el('div');
-  row.append(adjustButtons(title,d=>{
-    const value=input.valueAsNumber;
-    input.value=Number.isFinite(value)?Math.max(lo,Math.min(hi,Number((value+d).toPrecision(14)))):lo;
-    input.dispatchEvent(new Event('input',{bubbles:true}));
-  }),input);
-  label.append(row);skyForm.insertBefore(label,skyForm.lastElementChild);skyInputs[key]=input;
-}
-function drawSky(){
-  const canvas=$('skyDiagram'),w=canvas.clientWidth,dpr=window.devicePixelRatio||1;
-  if(!w)return;
-  canvas.width=w*dpr;canvas.height=130*dpr;
-  const ctx=canvas.getContext('2d');ctx.scale(dpr,dpr);
-  ctx.fillStyle='#35516a';ctx.font='12px sans-serif';ctx.strokeStyle='#97afbe';
-  for(const [y,title] of [[32,'電離層'],[104,'地表']]){
-    ctx.fillText(title,12,y-8);ctx.beginPath();ctx.moveTo(14,y);ctx.lineTo(w-14,y);ctx.stroke();
-  }
-  ctx.fillText('模式図',w-54,18);
-  const {rows}=skyPath(sky);
-  ctx.lineWidth=2;ctx.strokeStyle=rows.length?'#087780':'#b45c17';
-  ctx.beginPath();ctx.moveTo(14,104);
-  if(!rows.length)ctx.lineTo(w/2,4);
-  else{
-    const step=(w-28)/rows.length;
-    ctx.fillText('送信',3,122);
-    for(const [n] of rows){
-      ctx.lineTo(14+(n-.5)*step,32);ctx.lineTo(14+n*step,104);
-      ctx.fillText(String(n),10+n*step,122);
-    }
-  }
-  ctx.stroke();
-}
-function renderSky(){
-  for(const key in skyInputs)skyInputs[key].value=sky[key];
-  const {limit,rows}=skyPath(sky);
-  $('skyRows').replaceChildren();
-  const fmt=x=>x.toLocaleString('ja-JP',{minimumFractionDigits:1,maximumFractionDigits:1});
-  for(const row of rows){
-    const tr=el('tr');
-    row.forEach((value,i)=>tr.append(el('td',i?fmt(value):String(value))));
-    $('skyRows').append(tr);
-  }
-  updateSkySummary();
-  drawSky();
-}
-function updateSkySummary(){
-  const {limit,rows}=skyPath(sky),duty=fstate.duty_percent;
-  const average=rows.length&&duty?(10*Math.log10(duty/100)-rows.at(-1)[3]).toFixed(1)+' dB':'0（送信なし）';
-  $('skySummary').textContent='推定最高使用周波数 '+limit.toFixed(2)+' MHz ｜ '+
-    (rows.length?rows.length+'ホップで累計 '+rows.at(-1)[1].toLocaleString("ja-JP",{minimumFractionDigits:1,maximumFractionDigits:1})+' km ｜ 時間連続性 '+duty+'%・送信時基準の平均強度比 '+average:'上限を超えるため地上に戻りません');
-}
-function saveSky(next){
-  localStorage.setItem('xwav-sky',JSON.stringify(next));
-  sky=next;renderSky();
-}
-function commitSky(reset){
-  try{
-    saveSky(reset?skySettings():skySettings(Object.fromEntries(Object.entries(skyInputs).map(([k,v])=>[k,v.valueAsNumber]))));
-    document.dispatchEvent(new Event('xwav-sky-saved'));
-  }catch(err){$('skySummary').textContent='保存できません。'+err.message}
-}
-let skyTimer;
-skyForm.addEventListener('input',()=>{clearTimeout(skyTimer);skyTimer=setTimeout(()=>commitSky(false),500);});
-skyForm.addEventListener('change',()=>{clearTimeout(skyTimer);commitSky(false);});
-skyForm.onsubmit=ev=>{ev.preventDefault();clearTimeout(skyTimer);commitSky(false)};
-$('skyReset').onclick=()=>{clearTimeout(skyTimer);commitSky(true);};
-window.addEventListener('resize',drawSky);
-renderSky();
-for(const id of ['freq','mat','sky']){
-  $(id+'Tab').onclick=()=>{
-    for(const tab of ['freq','mat','sky']){
-      $(tab).hidden=tab!==id;
-      $(tab+'Tab').setAttribute('aria-pressed',String(tab===id));
-    }
-    if(id==='mat'){
-      loadCatalog();propagationRefresh.forEach(refresh=>refresh());
-      if(matchMedia('(max-width:720px)').matches)document.querySelector('.view-tabs').scrollIntoView({block:'start'});
-    }
-    if(id==='sky'){updateSkySummary();drawSky()}
-  };
-}
 $('export').onclick=()=>{
-  const settings={frequency:fstate,skywave:sky,groups:names,enabled,waveDetails,
+  const settings={frequency:fstate,groups:names,enabled,waveDetails,
     rates:rates.map(([transmission,absorption])=>({
       transmission,absorption,reflection:remaining(transmission,absorption)
     }))};
@@ -1399,32 +613,11 @@ $('export').onclick=()=>{
   link.click();
   setTimeout(()=>URL.revokeObjectURL(link.href),1000);
 };
-const groupTabs=[...$('groupTabs').children];
-let selectedGroup=0;
-function selectGroup(i){
-  selectedGroup=i;
-  if(lists[i]){
-    lists[i].before($('materialSearch'));
-    if($('q').value.trim()){
-      lists[i].parentElement.classList.remove('list-closed');
-      counts[i].setAttribute('aria-expanded','true');
-    }
-  }
-  groupTabs.forEach((button,j)=>button.setAttribute('aria-pressed',String(i===j)));
-  for(const id of ['propagationGrid','groups']){
-    [...$(id).children].forEach((panel,j)=>panel.classList.toggle('selected-group',i===j));
-  }
-  propagationRefresh[i]?.();
-}
-groupTabs.forEach((button,i)=>button.onclick=()=>selectGroup(i));
-selectGroup(0);
 ;(()=>{
  const ui=id=>document.getElementById('lm'+id)
  const player=new Audio()
- const live=new URLSearchParams(location.search).get('obs')==='1'
  const key='xwav-obs-live'
  const track='./hoshi_no_kioku_original_piano_ambient.wav'
- const localKey=new URL('./obs-local-audio',location.href).href
  let target=''
  function save(){
    localStorage.setItem(key,JSON.stringify({Music:ui('Music').value,Level:ui('Level').value,Enable:ui('Enable').checked}))
@@ -1434,24 +627,14 @@ selectGroup(0);
    if(matches.length!==1)throw Error('CABLE Input を特定できません。「機器名を許可」とVB-CABLEの接続を確認してください。')
    return matches[0]
  }
- let url,ctx,music,data,active,revision=0,last='',timer,running=false
+ let ctx,music,data,active,revision=0,last='',timer,running=false
  const status=t=>ui('Status').textContent=t
  const report=e=>status('出力エラー：'+e.message)
  const devices=navigator.mediaDevices
  const selectable=!!window.AudioContext?.prototype.setSinkId && !!devices
  async function list(){
-   if(!selectable){ui('Sink').options[0].text='OSの既定出力を使用（OS側で変更）';return}
-   if(live){
-     const d=await cable()
-     ui('Sink').replaceChildren(new Option(d.label,d.deviceId))
-     return
-   }
-   const outputs=(await devices.enumerateDevices()).filter(d=>d.kind==='audiooutput'&&d.deviceId&&d.deviceId!=='default')
-   const sel=ui('Sink'),old=sel.value
-   sel.length=1
-   for(const d of outputs)sel.add(new Option(d.label||'出力 '+sel.length,d.deviceId))
-   if(old)sel.value=old
-   if(!sel.selectedOptions.length)sel.selectedIndex=0
+   const d=await cable()
+   ui('Sink').replaceChildren(new Option(d.label,d.deviceId))
  }
  ui('List').onclick=()=>list().catch(report)
  ui('Allow').disabled=ui('List').disabled=!selectable
@@ -1462,7 +645,6 @@ selectGroup(0);
      await list()
    }catch(e){report(e)}
  }
- if(!live)list().catch(report)
  // Sidechain only. The music path is never routed through the processor.
  async function installMask(){
    const code=`
@@ -1519,9 +701,9 @@ selectGroup(0);
  levels()
  function snapshotLive(){
    const rates=linkedMaterialRates().map(r=>[r.transmission,r.absorption,r.reflection])
-   const settings={...fstate,skywave:sky,material_layout:'g1-g10-water',food_group:7,life_groups:true,hazard_group:10,
+   const settings={...fstate,material_layout:'g1-g10-water',food_group:7,life_groups:true,hazard_group:10,
      additional_groups:{rates,propagation:waveDetails.map(g=>g.propagation)},wave_details:waveDetails}
-   return JSON.stringify({schema:'xwav.obs-settings.v1',version:282,simulation_only:true,settings,group_enabled:enabled,
+   return JSON.stringify({schema:'xwav.obs-settings.v1',version:283,simulation_only:true,settings,group_enabled:enabled,
      audio:{kind:'live 4FSK data',sample_rate:ctx.sampleRate,contains_simulation_frequencies:false}})
  }
  // 48 kHz, 40 frames per symbol, high pair first. Gzip includes CRC32.
@@ -1568,10 +750,9 @@ selectGroup(0);
    }catch(e){if(ticket===revision)ui('Info').textContent='設定信号の更新失敗：'+e.message}
  }
  function busy(on){
-   for(const id of ['File','Sink','Start'])ui(id).disabled=on
+   ui('Start').disabled=on
    ui('List').disabled=ui('Allow').disabled=on||!selectable
    ui('Stop').disabled=!on
-   if(live)ui('Sink').disabled=true
  }
  function stop(){
    running=false;revision++;last='';clearInterval(timer)
@@ -1581,33 +762,16 @@ selectGroup(0);
    active=null;busy(false);status('停止中');ui('Info').textContent=''
  }
  document.addEventListener('xwav-cloud-applied',()=>update().catch(e=>ui('Info').textContent=e.message))
- ui('Stop').onclick=()=>{if(live)sessionStorage.removeItem(key);stop()}
+ ui('Stop').onclick=()=>{sessionStorage.removeItem(key);stop()}
  player.onended=stop
- player.onerror=()=>{stop();status('音源を読み込めません。別の音声形式を選んでください。')}
- ui('Loop').onchange=()=>player.loop=ui('Loop').checked
- ui('File').onchange=async()=>{
-   const file=ui('File').files[0]
-   if(!file)return
-   if(live){
-     busy(true);ui('Stop').disabled=true
-     try{await (await caches.open(key)).put(localKey,new Response(file))}
-     catch(e){report(e);return}
-     finally{busy(false)}
-   }
-   if(url)URL.revokeObjectURL(url)
-   player.src=url=URL.createObjectURL(file)
-   ui('Start').disabled=false
-   status('出力先と音量を確認して開始してください。')
- }
+ player.onerror=()=>{stop();status('配信用音源を読み込めません。通信状態を確認してください。')}
  ui('Start').onclick=async()=>{
    busy(true);ui('Stop').disabled=true
    try{
-     if(live){
-       if(!selectable)throw Error('Chrome または Edge で出力先の指定を許可してください。')
-       await list()
-       target=ui('Sink').value
-       if(!target)throw Error('VB-CABLE 未接続')
-     }
+     if(!selectable)throw Error('Chrome または Edge で出力先の指定を許可してください。')
+     await list()
+     target=ui('Sink').value
+     if(!target)throw Error('VB-CABLE 未接続')
      if(!ctx){
        ctx=new AudioContext({sampleRate:48000})
        music=ctx.createGain();data=ctx.createGain()
@@ -1617,30 +781,20 @@ selectGroup(0);
          ui('Enable').checked=false;ui('Enable').disabled=true
        }
      }
-     if(selectable)await ctx.setSinkId(live?target:ui('Sink').value)
-     if(live){
-       if(ctx.sinkId!==target)throw Error('VB-CABLE を確認できません')
-       if(!url){
-         const cached=await (await caches.open(key)).match(localKey)
-         player.src=cached?(url=URL.createObjectURL(await cached.blob())):track
-       }
-       await Promise.race([ctx.resume(),new Promise((_,reject)=>setTimeout(()=>reject(Error('自動再生が制限されています。出力開始を押してください。')),5000))])
-     }else await ctx.resume()
-     levels();player.loop=ui('Loop').checked
+     await ctx.setSinkId(target)
+     if(ctx.sinkId!==target)throw Error('VB-CABLE を確認できません')
+     if(!player.src||player.error)player.src=track
+     await Promise.race([ctx.resume(),new Promise((_,reject)=>setTimeout(()=>reject(Error('自動再生が制限されています。出力開始を押してください。')),5000))])
+     levels();player.loop=true
      await player.play()
      running=true;ui('Stop').disabled=false
-     if(live){save();sessionStorage.setItem(key,'playing')}
+     save();sessionStorage.setItem(key,'playing')
      status('出力中 ・ '+ui('Sink').selectedOptions[0].text)
      const poll=()=>update().catch(e=>ui('Info').textContent=e.message)
      poll();timer=setInterval(poll,500)
    }catch(e){stop();report(e)}
  }
- if(live){
-   ui('Mode').href='?obs=0#liveMix';ui('Mode').textContent='通常モードに戻る'
-   ui('Guide').hidden=false
-   ui('Loop').disabled=true
-   ui('Sink').disabled=true
-   ui('Sink').options[0].text='CABLE Input 固定'
+ {
    ui('Start').disabled=false
    status('機器名を許可して出力開始を押してください。')
    const saved=JSON.parse(localStorage.getItem(key)||'{}')
@@ -1657,7 +811,6 @@ selectGroup(0);
    if(sessionStorage.getItem(key)==='playing')ui('Start').onclick()
  }
 })()
-
 </script><script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {getAuth,signInWithEmailAndPassword,sendPasswordResetEmail,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
@@ -1689,86 +842,8 @@ function snapshot(){
   const rates=linkedMaterialRates().map(r=>[r.transmission,r.absorption,r.reflection]);
   // Four empty slots keep the existing cloud protocol compatible.
   const additional_groups={rates,propagation};
-  return {frequency:JSON.stringify({...fstate,skywave:sky,material_layout:'g1-g10-water',food_group:7,life_groups:true,hazard_group:10,additional_groups,wave_details}),rates:'[[0,0,0],[0,0,0],[0,0,0],[0,0,0]]'};
+  return {frequency:JSON.stringify({...fstate,material_layout:'g1-g10-water',food_group:7,life_groups:true,hazard_group:10,additional_groups,wave_details}),rates:'[[0,0,0],[0,0,0],[0,0,0],[0,0,0]]'};
 }
-function obsSettings(){
-  const f=JSON.parse(snapshot().frequency);
-  f.wave_details=waveDetails.map(g=>({...g}));
-  return {schema:'xwav.obs-settings.v1',version:282,simulation_only:true,settings:f,group_enabled:[...enabled],audio:{sample_rate:48000,channels:1,encoding:'PCM16',kind:'fixed audible test marker',contains_simulation_frequencies:false}};
-}
-function obsWav(json){
-  const meta=new TextEncoder().encode(json),frames=48000,dataSize=frames*2,pad=meta.length%2;
-  const bytes=new Uint8Array(44+dataSize+8+meta.length+pad),v=new DataView(bytes.buffer);
-  const tag=(at,s)=>{for(let i=0;i<s.length;i++)bytes[at+i]=s.charCodeAt(i);};
-  tag(0,'RIFF');v.setUint32(4,bytes.length-8,true);tag(8,'WAVE');tag(12,'fmt ');
-  v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,48000,true);v.setUint32(28,96000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);
-  tag(36,'data');v.setUint32(40,dataSize,true);
-  for(let i=0;i<frames;i++){const t=i/48000,env=Math.max(0,Math.min(1,t/.04,(.35-t)/.04));v.setInt16(44+2*i,Math.round(1000*env*Math.sin(2*Math.PI*440*t)),true);}
-  const at=44+dataSize;tag(at,'xwav');v.setUint32(at+4,meta.length,true);bytes.set(meta,at+8);
-  return bytes;
-}
-const OBS_WAV_LIMIT=128*1024*1024;
-function inspectObsWav(bytes){
-  if(bytes.length<12||bytes.length>OBS_WAV_LIMIT)throw Error('WAVは128MiB以下にしてください。');
-  const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
-  const tag=at=>String.fromCharCode(...bytes.subarray(at,at+4));
-  if(tag(0)!=='RIFF'||tag(8)!=='WAVE'||v.getUint32(4,true)+8!==bytes.length)throw Error('標準RIFF/WAVEのみ対応します。');
-  const chunks=[];let format=null,hasData=false;
-  for(let pos=12;pos<bytes.length;){
-    if(pos+8>bytes.length)throw Error('WAVチャンクが不正です。');
-    const id=tag(pos),n=v.getUint32(pos+4,true),end=pos+8+n+(n%2);
-    if(end>bytes.length)throw Error('WAVチャンクが不正です。');
-    if(id==='fmt '){
-      if(format||n<16)throw Error('WAV形式情報が不正です。');
-      format={format_tag:v.getUint16(pos+8,true),channels:v.getUint16(pos+10,true),sample_rate:v.getUint32(pos+12,true),bits_per_sample:v.getUint16(pos+22,true)};
-    }
-    if(id==='data'&&n>0)hasData=true;
-    if(id!=='xwav')chunks.push(bytes.subarray(pos,end));
-    pos=end;
-  }
-  if(!format||!hasData)throw Error('音声データまたは形式情報がありません。');
-  return {format,chunks};
-}
-function tagObsWav(parsed,meta){
-  const size=12+parsed.chunks.reduce((sum,c)=>sum+c.length,0)+8+meta.length+(meta.length%2);
-  if(size-8>0xffffffff)throw Error('WAVサイズ上限を超えています。');
-  const b=new Uint8Array(size),v=new DataView(b.buffer);
-  b.set([82,73,70,70],0);v.setUint32(4,size-8,true);b.set([87,65,86,69],8);
-  let pos=12;for(const c of parsed.chunks){b.set(c,pos);pos+=c.length;}
-  b.set([120,119,97,118],pos);v.setUint32(pos+4,meta.length,true);b.set(meta,pos+8);
-  return b;
-}
-let obsExportJson='';
-let obsExportName='XWAV_OBS';
-function obsDownload(name,blob){
-  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-}
-document.getElementById('obsWav').onclick=()=>{
-  try{obsExportJson=JSON.stringify(obsSettings(),null,2);
-    obsExportName='XWAV_OBS';
-    obsDownload('XWAV_OBS.wav',new Blob([obsWav(obsExportJson)],{type:'audio/wav'}));
-    document.getElementById('obsJson').disabled=false;
-    document.getElementById('obsStatus').textContent='WAV書き出し：同じ設定のJSONも保存できます。';
-  }catch(err){document.getElementById('obsStatus').textContent='書き出し失敗：'+err.message;}
-};
-document.getElementById('obsTag').onclick=async()=>{
-  const button=document.getElementById('obsTag'),status=document.getElementById('obsStatus'),file=document.getElementById('obsSource').files[0];
-  if(!file){status.textContent='元のWAV音源を選択してください。';return;}
-  button.disabled=true;
-  try{
-    if(file.size>OBS_WAV_LIMIT)throw Error('WAVは128MiB以下にしてください。');
-    const parsed=inspectObsWav(new Uint8Array(await file.arrayBuffer()));
-    const settings=obsSettings();
-    settings.audio={...parsed.format,kind:'user supplied audio, unchanged',simulation_metadata_only:true};
-    const json=JSON.stringify(settings,null,2),wav=tagObsWav(parsed,new TextEncoder().encode(json));
-    obsExportName=file.name.replace(/\.wav$/i,'')+'_XWAV';
-    obsDownload(obsExportName+'.wav',new Blob([wav],{type:'audio/wav'}));
-    obsExportJson=json;document.getElementById('obsJson').disabled=false;
-    status.textContent='元の音声を変更せず保存しました。同じ設定のJSONも保存できます。';
-  }catch(err){status.textContent='書き出し失敗：'+err.message;}
-  finally{button.disabled=false;}
-};
-document.getElementById('obsJson').onclick=()=>{if(obsExportJson)obsDownload(obsExportName+'.json',new Blob([obsExportJson],{type:'application/json'}));};
 function extraRows(f,key){
   const extra=f.additional_groups;
   if(extra===undefined)return [];
@@ -1812,29 +887,25 @@ function decodePropagation(f){
 }
 function key(v){
   const f=JSON.parse(v.frequency);
-  return baseKey(v)+'|'+JSON.stringify([decodePropagation(f),waveRows(f),skySettings(f.skywave??sky)]);
+  return baseKey(v)+'|'+JSON.stringify([decodePropagation(f),waveRows(f)]);
 }
 function applyWaveSettings(f){
-  const propagation=decodePropagation(f),rows=waveRows(f),changed=[];
+  const propagation=decodePropagation(f),rows=waveRows(f);
   const next=waveDetails.map((group,i)=>{
     const copy={...group,propagation:propagation?.[i]??group.propagation};
     if(rows[i]&&(!group.wave_saved||JSON.stringify(rows[i])!==JSON.stringify(waveRow(group)))){
       Object.assign(copy,rows[i],{wave_saved:true});
-      changed.push(i);
     }
     return copy;
   });
   saveGroups('xwav-wave-details',next);
   waveDetails=next;
-  changed.forEach(i=>waveRefresh[i]?.());
-  propagationRefresh.forEach(refresh=>refresh());
   refreshCommonCoverage();
 }
 function apply(v){
   const f=JSON.parse(v.frequency);
   if(!f||typeof f!=='object')throw Error('設定形式が不正です');
   const r=decodeRates(v.rates,f);
-  if(f.skywave&&JSON.stringify(skySettings(f.skywave))!==JSON.stringify(sky))saveSky(skySettings(f.skywave));
   applyWaveSettings(f);
   if(baseKey(v)===baseKey(snapshot()))return;
   const flags=r.map(x=>x.some(n=>n!==0));
@@ -1843,20 +914,14 @@ function apply(v){
   localStorage.setItem('xwav-frequency',JSON.stringify(next));
   saveGroups('xwav-enabled',flags);
   saveGroups('xwav-rates',nextRates);
-  // Reload is safe until the user selects a local audio file.
-  if(new URLSearchParams(location.search).get('obs')!=='1'&&!$('lmFile').files.length){location.reload();return}
   fstate=next;
   enabled=flags;
   rates=nextRates;
   cloudFrequencyRefresh.forEach(refresh=>refresh());
   $('resonanceEnabled').checked=fstate.resonance.enabled;
   updateResonance();
-  cloudRateRefresh.forEach(refresh=>refresh());
-  refreshLinkedRates();
-  propagationRefresh.forEach(refresh=>refresh());
   refreshCommonCoverage();
 }
-
 let sendingKey='',initialSync=false,needsCompatibleFormat=false;
 onAuthStateChanged(auth,u=>{
   if(unsub)unsub();clearTimeout(timer);ready=false;remoteKey='';sendingKey='';initialSync=false;needsCompatibleFormat=false;
@@ -1884,11 +949,8 @@ onAuthStateChanged(auth,u=>{
   },err=>status(err.message));
 });
 document.addEventListener('change',queueSync);document.addEventListener('input',queueSync);document.addEventListener('click',queueSync);
-document.addEventListener('xwav-sky-saved',()=>scheduleSync(0));
-document.addEventListener('xwav-wave-saved',()=>scheduleSync());
 function queueSync(ev){
-  if(ev.target.closest('.wave-details'))return;
-  if(ev.target.closest('#freq,#mat'))scheduleSync();
+  if(ev.target.closest('#freq'))scheduleSync();
 }
 function scheduleSync(delay=700){
   if(!ready||!auth.currentUser)return;
@@ -1913,7 +975,6 @@ async function sendSettings(v){
     if(key(snapshot())!==sent)scheduleSync();
   }
 }
-
 action('login',async()=>{await signInWithEmailAndPassword(auth,e('email').value.trim(),e('password').value);e('password').value=''});
 e('resetPassword').onclick=async()=>{
   const address=e('email').value.trim(), note=e('resetStatus'), button=e('resetPassword');
@@ -1931,7 +992,6 @@ e('resetPassword').onclick=async()=>{
     else note.textContent='再設定要求に失敗しました。通信・認証設定を確認してください。';
   }finally{setTimeout(()=>{button.disabled=false},30000);}
 };
-
 let remoteUnsub=null,remoteState=null;
 function remotePath(){return ref(db,'users/'+auth.currentUser.uid+'/remoteUpdate')}
 let remoteError='',sendingUpdate=false;
@@ -1980,19 +1040,19 @@ action('remoteUpdate',async()=>{
 (()=>{
  const current=Number(document.getElementById('webVersion').dataset.version)
  const button=document.getElementById('webUpgrade')
- const live=new URLSearchParams(location.search).get('obs')==='1'
+ const live=()=>sessionStorage.getItem('xwav-obs-live')==='playing'
  let latest=current,busy=false,checked=0
  async function check(){
-   if(busy||(!live&&document.hidden)||Date.now()-checked<55000)return
+   if(busy||Date.now()-checked<55000)return
    busy=true;checked=Date.now()
    try{
      const response=await fetch(location.pathname,{cache:'no-store',signal:AbortSignal.timeout(12000)})
      if(!response.ok)return
      const version=Number((await response.text()).match(/id="webVersion" data-version="(\d+)"/)?.[1])
      if(version>latest){
-       if(live){
+       if(live()){
          const url=new URL(location.href)
-         if(Number(url.searchParams.get('v'))>=version)return
+         if(Number(url.searchParams.get('v'))>=version)url.searchParams.set('retry',String(Date.now()))
          url.searchParams.set('v',String(version))
          location.replace(url.href)
          return
@@ -2004,7 +1064,6 @@ action('remoteUpdate',async()=>{
    }catch{}finally{busy=false}
  }
  button.onclick=()=>{
-   if(document.getElementById('lmFile').files.length&&!confirm('更新すると音源の再生が停止し、ファイルの再選択が必要です。更新しますか？'))return
    const url=new URL(location.href)
    url.searchParams.set('v',String(latest))
    location.replace(url.href)
