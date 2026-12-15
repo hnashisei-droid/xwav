@@ -28,7 +28,7 @@ main{max-width:1300px;margin:auto}
  #liveMix .line label{max-width:100%}
  #liveMix input[type=range]{min-width:0;flex:1}
 }
-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="294">v294</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
+</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="295">v295</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期">
   <div id="cloudPanel">
     <small id="cloudReceived" role="status"></small>
@@ -71,7 +71,7 @@ main{max-width:1300px;margin:auto}
 </section>
 <section id="freq" class="panel"><h2>周波数・波形設定</h2>
 <div id="commonCoverage"></div>
-<p><small>仮想モデルの固定条件：移動による周波数変化なし（0 Hz）・距離減衰なし（強度倍率 1）</small></p>
+<p><small>仮想モデルの固定条件：移動による周波数変化なし（0 Hz）・自由空間での距離減衰なし（強度倍率 1）</small></p>
 <p>BIT指数：0（固定）</p>
 <div id="freqLists" class="groups"></div>
 </section></main><script>
@@ -248,16 +248,49 @@ function hollowExample(open=true,slots=true){
     left:at('3,4,4:0,0,1'),right:at('9,4,4:0,0,1'),inner:at('6,4,8:0,0,-1')};
 }
 const hollowResult=hollowExample();
+// Synthetic unitless geometries, independent of tissue or material data.
+function microSurfaces(contact=true){
+  const mesh=(x,y,z)=>x>=0&&x<=12&&y>=0&&y<=12&&
+    ((z===0&&x%3===0)||(z===(contact?1:2)&&y%3===0));
+  const fabric=walkSurface(mesh,[6,5,0],[0,0,-1]);
+  // A filament rises from the floor of a blind pore.
+  const porous=(x,y,z)=>{
+    if(x<0||x>10||y<0||y>10||z>6)return false;
+    if(x===5&&y===5&&z>=-4)return true;
+    return z>=0&&(z>=4||Math.abs(x-5)>1||Math.abs(y-5)>1);
+  };
+  const pore=walkSurface(porous,[5,5,-4],[0,0,-1]);
+  return {unit:'face_transitions',fabric_back:fabric.get('5,6,1:0,0,1')??null,
+    filament_base:pore.get('5,5,3:1,0,0')??null,
+    pore_floor:pore.get('6,5,4:0,0,-1')??null,
+    pore_wall:pore.get('7,5,2:-1,0,0')??null,
+    outer:pore.get('8,5,0:0,0,-1')??null};
+}
+// Intensity attenuation in a separate hypothetical slab, without reflection.
+function slabIntensity(layers,depth){
+  let remaining=depth,loss=0;
+  for(const {width,mu} of layers){
+    const d=Math.min(width,remaining);
+    loss+=mu*d;remaining-=d;
+    if(remaining<=0)break;
+  }
+  return Math.exp(-loss);
+}
+const slabLayers=[{width:0.25,mu:1},{width:0.5,mu:2},{width:0.25,mu:3}];
+const microExample={surface:microSurfaces(),slab:{
+  model:'illustrative_exponential_intensity',unit:'dimensionless',layers:slabLayers,
+  boundaries:[0,0.25,0.75,1].map(depth=>[depth,+slabIntensity(slabLayers,depth).toFixed(6)])
+}};
 const sectionResult=sectionExample();
 // A universal domain is a modeling assumption, not a measured propagation result.
 function coverageModel(){
   if(!waveDetails[0].propagation.virtual_em_coverage)return {enabled:false};
   return {
-    enabled:true,simulation_only:true,model:'universal_domain_v3',
+    enabled:true,simulation_only:true,model:'universal_domain_v4',
     scope:'all_virtual_space',materials:'all',surfaces:'all',interiors:'all',
     max_depth:null,requires_registration:false,
     routing:{surface:'bidirectional_contour',interior:'radial_from_each_point',
-      units:'dimensionless',example:sectionResult,connected_surface:"edge_bfs",hollow:hollowResult}
+      units:'dimensionless',example:sectionResult,connected_surface:"edge_bfs",hollow:hollowResult,micro:microExample}
   };
 }
 const cloudFrequencyRefresh=[];
@@ -570,7 +603,7 @@ commonToggle.type='checkbox';
 commonLabel.append(commonToggle,document.createTextNode(' 全物質モード'));
 commonCoverage.append(commonLabel,commonReport,el('p','仮想モデルの対象範囲です。実際の電波の到達や物質への作用は計算しません。'));
 const routeDetails=el('details');
-routeDetails.append(el('summary','沿面経路の計算例（断面・貫通穴・空洞）'));
+routeDetails.append(el('summary','仮想経路と浸透の計算例（繊維・細孔・多層構造など）'));
 commonCoverage.append(routeDetails);
 function refreshCommonCoverage(){
   const model=coverageModel();
@@ -579,7 +612,7 @@ function refreshCommonCoverage(){
   routeDetails.hidden=!model.enabled;
   if(!model.enabled)return;
   const r=model.routing.example;
-  routeDetails.replaceChildren(el('summary','沿面経路の計算例（断面・貫通穴・空洞）'),
+  routeDetails.replaceChildren(el('summary','仮想経路と浸透の計算例（繊維・細孔・多層構造など）'),
     el('p','曲面と凹凸のある断面を両方向にたどり、短い側の経路を採用します。隙間は細いくぼみで表現しています。'),
     el('p','表面の起点から裏側まで '+r.back+'、くぼみの底まで '+r.recess+'、そこから内部の中間層までの累計 '+r.recess_mid_layer+'。'),
     el('p','各表面点から中心へ進む経路の最短距離は '+r.centre+'。'),
@@ -590,6 +623,22 @@ function refreshCommonCoverage(){
     el('p','穴の縁（'+h.lip+'）→ 内壁（'+h.bore+'）→ 外装の裏面（'+h.reverse+'）'),
     el('p','内側の箱の細い開口部は左（'+h.left+'）と右（'+h.right+'）に分岐。奥の空洞の内面まで '+h.inner+' 回。'),
     el('small','探索した面は計 '+h.visited+' 枚。離れた面や閉じた空洞には飛び移りません。'));
+  const {surface:s,slab}=model.routing.micro;
+  routeDetails.append(el('h3','繊維・細孔の表面経路'),
+    el('p','格子状の繊維の表から交差部を経て裏側まで '+s.fabric_back+' 回。'),
+    el('p','毛状の突起の先端から、根元（'+s.filament_base+'）→ 細孔の底（'+s.pore_floor+'）→ 内壁（'+s.pore_wall+'）→ 外表面（'+s.outer+'）。数字は面の移動回数です。'),
+    el('h3','材料内部への浸透（仮想3層）'),
+    el('p','表面経路とは別に、厚さを1とした材料の内部で強度が指数関数的に下がる例です。'));
+  const table=el('table');
+  table.style.cssText='width:100%;text-align:center;font-variant-numeric:tabular-nums';
+  const head=table.createTHead().insertRow();
+  head.append(el('th','位置'),el('th','相対深さ'),el('th','相対強度'));
+  const body=table.createTBody();
+  slab.boundaries.forEach(([d,i],k)=>{
+    const row=body.insertRow();
+    row.append(el('td',k?'第'+k+'層の奥':'表面'),el('td',String(d)),el('td',(100*i).toFixed(1)+'%'));
+  });
+  routeDetails.append(table,el('small','各層の強度倍率は exp(−係数 × 層内の距離)。係数は順に1、2、3と仮定し、反射は省略しています。人体の浸透深度や吸収量は推定できません。'));
 }
 commonToggle.onchange=()=>{
   const next=waveDetails.map((g,i)=>i===0?{...g,propagation:{...g.propagation,virtual_em_coverage:commonToggle.checked}}:g);
@@ -701,7 +750,7 @@ refreshCommonCoverage();
    const rates=linkedMaterialRates().map(r=>[r.transmission,r.absorption,r.reflection])
    const settings={...fstate,virtual_coverage:coverageModel(),material_layout:'g1-g10-water',food_group:7,life_groups:true,hazard_group:10,
      additional_groups:{rates,propagation:waveDetails.map(g=>g.propagation)},wave_details:waveDetails}
-   return JSON.stringify({schema:'xwav.obs-settings.v1',version:294,simulation_only:true,settings,group_enabled:enabled,
+   return JSON.stringify({schema:'xwav.obs-settings.v1',version:295,simulation_only:true,settings,group_enabled:enabled,
      audio:{kind:'live 4FSK data',sample_rate:ctx.sampleRate,contains_simulation_frequencies:false}})
  }
  // 48 kHz, 40 frames per symbol, high pair first. Gzip includes CRC32.
@@ -934,7 +983,7 @@ onAuthStateChanged(auth,u=>{
       }
       initialSync=false;
       const v=s.val(),current=snapshot(),frequency=JSON.parse(v.frequency);
-      needsCompatibleFormat=["abstract_regions_v2","universal_domain_v1","universal_domain_v2"].includes(frequency.virtual_coverage?.model)||(frequency.phase_difference?.enabled!==false&&frequency.phase_difference?.scope!=="each_frequency")||frequency.material_layout!=='g1-g10-water'||frequency.food_group!==7||frequency.life_groups!==true||frequency.hazard_group!==10||(frequency.additional_groups?.rates?.length??0)>names.length;
+      needsCompatibleFormat=["abstract_regions_v2","universal_domain_v1","universal_domain_v2","universal_domain_v3"].includes(frequency.virtual_coverage?.model)||(frequency.phase_difference?.enabled!==false&&frequency.phase_difference?.scope!=="each_frequency")||frequency.material_layout!=='g1-g10-water'||frequency.food_group!==7||frequency.life_groups!==true||frequency.hazard_group!==10||(frequency.additional_groups?.rates?.length??0)>names.length;
       remoteKey=key(v);
       if(remoteKey!==sendingKey&&remoteKey!==key(current)){
         clearTimeout(timer);
