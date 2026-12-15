@@ -163,7 +163,7 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
  #groups .group-rates{grid-template-columns:1fr}
  #groups .group-rates label{width:5em}
 }
-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="274">v274</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
+</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="275">v275</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期とPC版更新">
   <div id="cloudPanel">
     <h2>クラウド同期 <span id="syncStatus" role="status">未接続</span></h2>
@@ -184,7 +184,7 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}he
   <button id="skyTab" aria-pressed="false">電離層伝搬</button>
 </nav>
 <section id='freq' class='panel'><p>BIT指数：0（固定） <label><input id='resonanceEnabled' type='checkbox'> 仮想共鳴</label> <span id='resonanceSummary' aria-live='polite'></span></p><p id='linkedRates'></p><div id='freqLists' class='groups'></div></section><section id='mat' hidden><div id="groupTabs" aria-label="物質グループ"><button type="button" aria-pressed="true">G1</button><button type="button" aria-pressed="false">G2</button><button type="button" aria-pressed="false">G3</button><button type="button" aria-pressed="false">G4</button><button type="button" aria-pressed="false">G5</button><button type="button" aria-pressed="false">G6</button><button type="button" aria-pressed="false">G7</button><button type="button" aria-pressed="false">G8</button><button type="button" aria-pressed="false">G9</button><button type="button" aria-pressed="false">G10</button></div><div class="toolbar" id="materialSearch"><input id="q" placeholder="全グループを検索"><button id="clear">クリア</button><span id="count"></span><button id="export">設定JSON保存</button></div><div id="groups" class="groups"></div><section id="propagationTop" aria-labelledby="propagationTitle">
-  <h2 id="propagationTitle">空間伝搬・波の詳細設定</h2>
+  <h2 id="propagationTitle">全物質共通の伝搬計算・波の詳細設定</h2>
   <div id="propagationGrid"></div>
 </section><p><small>透過・吸収・反射は仮想モデルの設定です。</small></p><p id="status" role="status"></p></section><section class="panel" id="sky" hidden>
 <h2>電離層と地表の多跳伝搬（仮想）</h2>
@@ -253,69 +253,22 @@ function adjustButtons(title,adjust){
   }
   return buttons;
 }
-const indoorModes=[["cavity","空洞モード"],["guide","導波路モード"],["flanking","側路伝搬"],["structure","構造伝搬"],["diffuse","拡散伝搬"],["multipath","多経路伝搬"],["boundary","境界結合"],["conversion","モード変換"],["evanescent","エバネッセント結合"]];
-const indoorKinds=[['sound','音波'],['light','電磁波']];
-const indoorKeys=indoorKinds.flatMap(([kind,title])=>indoorModes.map(([id,label])=>['indoor_'+kind+'_'+id,title+'：'+label]));
-const tissueReference=[["皮膚","境界での反射・散乱","表面での反射・吸収"],["皮下脂肪","音響特性の違いによる境界反射","誘電特性の違い"],["筋肉","線維構造と不均一性","水分・イオンと誘電特性"],["骨","固体振動・境界反射","組成と誘電特性の違い"],["血液・体液","流体中の波と流動","水分・イオンと電気伝導"],["空気を含む組織","気体と組織の境界","組織と気体の境界"],["腱・靭帯・筋膜","線維性組織の異方性","不均一な組織の電気的性質"]];
-const tissueModes=[["reflection","境界反射","境界で波の一部が戻る"],["refraction","屈折","媒質の変化で進行方向が変わる"],["scattering","散乱","不均一性によって波が分散する"],["absorption","吸収","波のエネルギーが媒質に移る"],["attenuation","減衰","吸収・散乱などで伝搬中の強度が低下する"],["boundary","境界結合・モード変換","異なる媒質や波の形態が結合する"],["multilayer","多層境界","複数の境界で現象が繰り返される"]];
-const tissueModeKeys=indoorKinds.flatMap(([kind,title])=>tissueModes.map(([id,label])=>['tissue_'+kind+'_mode_'+id,title+'：'+label]));
 const propagationFlags=[
-  ['enabled','空間伝搬モード'],['omni','全方向伝搬'],['diffraction','自動回折'],
+  ['enabled','統合伝搬計算'],['omni','全方向伝搬'],['diffraction','自動回折'],
   ['reflection','多重反射'],['transmission','多層透過'],['scattering','散乱'],
   ['refraction','屈折'],
-  ['ionosphere','電離層伝搬'],
-  ['duct','ダクト伝搬'],
-  ['ground','地表波伝搬'],
+  ['ionosphere','電離層伝搬'],['duct','ダクト伝搬'],['ground','地表波伝搬'],
   ['troposcatter','対流圏散乱伝搬'],
-  ['surface_sound','音波：表面追従（模式図）'],['surface_light','光・電磁波：表面追従（模式図）'],
-  ['building_sound','音波：建物断面（模式図）'],['building_light','電磁波：建物断面（模式図）'],
-  ['indoor_sound','音波：閉鎖空間モード（仮想試算）'],['indoor_light','電磁波：閉鎖空間モード（仮想試算）'],
-  ...indoorKeys,
-  ['tissue_sound_reference','音波：人体組織の学習表示'],
-  ['tissue_light_reference','電磁波：人体組織の学習表示'],
-  ['tissue_sound_mode','音波：人体組織モード（学習用）'],
-  ['tissue_light_mode','電磁波：人体組織モード（学習用）'],
-  ...tissueModeKeys,
 ];
 function normalizePropagation(raw){
-  const flags=Object.fromEntries(propagationFlags.map(([key])=>[key,(raw?.[key]===undefined?(key.startsWith('indoor_')||key.startsWith('tissue_')||['omni','surface_sound','surface_light','building_sound','building_light'].includes(key)):raw[key]===true)]));
+  const flags=Object.fromEntries(propagationFlags.map(([key])=>[key,raw?.[key]===undefined?key==='omni':raw[key]===true]));
   for(const [key,max] of [['layers',10],['bounces',maxPropagationBounces]]){
     const value=raw?.[key];
     flags[key]=value==='∞'?'∞':Number.isInteger(value)&&value>=1&&value<=max?value:key==='bounces'?10:2;
   }
   return flags;
 }
-// Dimensionless teaching model, independent of physical building and radio calculations.
-function indoorBudget(p,kind){
-  const active=p['indoor_'+kind]===true;
-  const share=1/indoorModes.length;
-  return indoorModes.map(([id,label])=>{
-    const on=active&&p['indoor_'+kind+'_'+id]===true;
-    let stored=on?share:0,transferred=0,absorbed=0;
-    // Identical fictional coefficients for every mechanism; three abstract iterations.
-    for(let i=0;i<3;i++){transferred+=stored/4;absorbed+=stored/4;stored/=2;}
-    return {label,on,transferred,absorbed,stored,unassigned:on?0:share};
-  });
-}
-function abstractLayerBudget(p,kind){
-  if(p['tissue_'+kind+'_mode']!==true)return [];
-  const on=id=>p['tissue_'+kind+'_mode_'+id]===true;
-  const rows=[];
-  let remaining=1;
-  for(let i=0;i<(on('multilayer')?3:1);i++){
-    const incoming=remaining;
-    const reflected=on('reflection')?incoming/10:0;
-    const scattered=on('scattering')?incoming/10:0;
-    const absorbed=on('absorption')?incoming/10:0;
-    const otherLoss=on('attenuation')?incoming/10:0;
-    remaining=incoming-reflected-scattered-absorbed-otherLoss;
-    const converted=on('boundary')?remaining/4:0;
-    const refracted=on('refraction')?(remaining-converted)/4:0;
-    const direct=remaining-converted-refracted;
-    rows.push({incoming,reflected,scattered,absorbed,otherLoss,converted,refracted,direct,remaining});
-  }
-  return rows;
-}
+// Retired display-only and fictional teaching settings are ignored on import.
 const waveDetailFields=[...detailSpec,...diffractionFields];
 function infiniteResonance(value){
   return typeof value==='string'&&['∞','無限大','inf','+inf','infinity','+infinity'].includes(value.trim().toLowerCase());
@@ -531,14 +484,14 @@ function propagationPanel(group){
   const block=el('div'),header=el('div'),label=el('label'),toggle=el('input');
   block.className='panel';
   header.className='propagation-header';toggle.type='checkbox';
-  label.append(toggle,document.createTextNode('G'+(group+1)+' 空間伝搬'));
+  label.append(toggle,document.createTextNode('G'+(group+1)+' 統合伝搬計算'));
   header.append(label);
   const panel=el('div'),controls=el('div'),inputs={};
   panel.className='propagation-settings';
   block.append(header,panel);
   controls.className='rates';
   for(const [key,title] of propagationFlags){
-    if(key==='enabled'||indoorKeys.some(([id])=>id===key)||tissueModeKeys.some(([id])=>id===key))continue;
+    if(key==='enabled')continue;
     const label=el('label'),input=el('input');
     input.type='checkbox';inputs[key]=input;
     label.append(input,document.createTextNode(title));controls.append(label);
@@ -566,137 +519,15 @@ function propagationPanel(group){
   const plot=el('details');
   plot.className='propagation-plot';plot.open=window.matchMedia('(min-width:1000px)').matches;
   plot.append(el('summary','伝搬図・計算結果'));
-  const indoor=el('details'),indoorOutput=el('div');
-  indoor.append(el('summary','閉鎖空間伝搬：9モードの独立試算'));
-  indoor.append(el('small','学習用の無次元エネルギー配分。各モードに均等配分し、各段で半分保持・1/4移行・1/4消散を3段反復します。係数は全モード共通の仮定であり、実測値・建物内の到達率・周波数別の作用ではありません。既存の伝搬計算とは独立です。'));
-  for(const [kind,title] of indoorKinds){
-    const section=el('fieldset');section.append(el('legend',title+'：個別モード（初期ON）'));
-    for(const [id,label] of indoorModes){
-      const key='indoor_'+kind+'_'+id,wrap=el('label'),input=el('input');
-      input.type='checkbox';inputs[key]=input;
-      wrap.style.display='block';wrap.append(input,document.createTextNode(label));
-      input.onchange=()=>change(key,input.checked);section.append(wrap);
-    }
-    indoor.append(section);
-  }
-  indoor.append(indoorOutput);
-  function renderIndoor(p){
-    if(!indoor.open)return;
-    indoorOutput.replaceChildren();
-    const fmt=v=>(v*100).toFixed(2)+'%';
-    for(const [kind,title] of indoorKinds){
-      const rows=indoorBudget(p,kind);
-      indoorOutput.append(el('h4',title+'（'+(p['indoor_'+kind]?'ON':'OFF')+'）'));
-      const table=el('table'),head=el('tr');
-      for(const title of ['モード','仮想移行','仮想消散','保持'])head.append(el('th',title));
-      table.append(head);
-      for(const r of rows){const tr=el('tr');for(const value of [r.label,...(r.on?[fmt(r.transferred),fmt(r.absorbed),fmt(r.stored)]:['OFF','—','—'])])tr.append(el('td',value));table.append(tr);}
-      const sum=k=>rows.reduce((n,r)=>n+r[k],0);
-      indoorOutput.append(table,el('p','移行 '+fmt(sum('transferred'))+'／消散 '+fmt(sum('absorbed'))+'／保持 '+fmt(sum('stored'))+'／未配分 '+fmt(sum('unassigned'))+'（合計100%）'));
-    }
-  }
-  indoor.addEventListener('toggle',()=>renderIndoor(waveDetails[group].propagation));
-  const tissue=el('details'),tissueOutput=el('div');
-  tissue.append(el('summary','人体組織の伝搬現象（学習用）'),el('p',"人体組織の伝搬現象を学ぶ定性的な参照モデルです。組織別の周波数・透過率・深度・照射条件・生体反応は計算しません。G設定、波源、既存の伝搬計算、再生・出力とは独立しています。"),tissueOutput);
-  function renderTissue(p){
-    if(!tissue.open)return;
-    tissueOutput.replaceChildren();
-    const sound=p.tissue_sound_reference,light=p.tissue_light_reference;
-    if(!sound&&!light){tissueOutput.append(el('p','学習表示 OFF'));return;}
-    const table=el('table'),head=el('tr');
-    for(const title of ['組織',...(sound?['音波']:[]),...(light?['電磁波']:[])])head.append(el('th',title));
-    table.append(head);
-    for(const [name,s,e] of tissueReference){
-      const tr=el('tr');
-      for(const value of [name,...(sound?[s]:[]),...(light?[e]:[])])tr.append(el('td',value));
-      table.append(tr);
-    }
-    tissueOutput.append(table,el('p','共通する現象：反射・屈折・散乱・吸収・減衰。吸収に伴う発熱や組織損傷の可能性にも注意。'));
-  }
-  tissue.addEventListener('toggle',()=>renderTissue(waveDetails[group].propagation));
-  const tissueModePanel=el('details'),tissueModeOutput=el('div');
-  tissueModePanel.append(el('summary','人体組織：関連する仮想媒質の伝搬試算'),el('p',"架空の媒質A・B・Cを使う無次元の伝搬学習モデル。人体の材質・寸法・周波数・照射条件は使用しません。係数は説明用の固定値です。実際の人体内の到達率・出力・生体作用とは無関係で、既存の出力やG設定には連動しません。"),el('small','各段の入射量を基準に、ONの反射・散乱・吸収・その他の減衰へ各10%を配分。残りを直進・屈折・変換に分類し、合計を次段の入力とします。屈折・変換は損失として二重計上しません。'));
-  for(const [kind,title] of indoorKinds){
-    const section=el('fieldset');section.append(el('legend',title+'：個別モード（初期ON）'));
-    for(const [id,label] of tissueModes){
-      const key='tissue_'+kind+'_mode_'+id,wrap=el('label'),input=el('input');
-      input.type='checkbox';inputs[key]=input;wrap.style.display='block';
-      wrap.append(input,document.createTextNode(label));input.onchange=()=>change(key,input.checked);
-      section.append(wrap);
-    }
-    tissueModePanel.append(section);
-  }
-  tissueModePanel.append(tissueModeOutput);
-  function renderTissueModes(p){
-    if(!tissueModePanel.open)return;
-    tissueModeOutput.replaceChildren();
-    for(const [kind,title] of indoorKinds){
-      const on=p['tissue_'+kind+'_mode']===true;
-      const selected=tissueModes.filter(([id])=>on&&p['tissue_'+kind+'_mode_'+id]===true);
-      tissueModeOutput.append(el('h4',title+'：'+selected.length+'/'+tissueModes.length+'項目'));
-      const rows=abstractLayerBudget(p,kind);
-      if(!rows.length){tissueModeOutput.append(el('p','試算 OFF'));continue;}
-      const fmt=v=>(100*v).toFixed(2)+'%';
-      const table=el('table'),head=el('tr');
-      for(const name of ['架空媒質','入射','反射','散乱','吸収','他の減衰','直進','屈折','変換','次段入力'])head.append(el('th',name));
-      table.append(head);
-      rows.forEach((r,i)=>{
-        const tr=el('tr');
-        for(const value of [String.fromCharCode(65+i),...[r.incoming,r.reflected,r.scattered,r.absorbed,r.otherLoss,r.direct,r.refracted,r.converted,r.remaining].map(fmt)])tr.append(el('td',value));
-        table.append(tr);
-      });
-      const wrap=el('div');wrap.style.overflowX='auto';wrap.append(table);tissueModeOutput.append(wrap);
-      const loss=rows.reduce((s,r)=>s+r.reflected+r.scattered+r.absorbed+r.otherLoss,0);
-      tissueModeOutput.append(el('p','仮想収支：次段へ '+fmt(rows.at(-1).remaining)+'／反射・散乱・吸収・その他の減衰 '+fmt(loss)+'（合計100%）'));
-      for(const [,label,description] of selected)tissueModeOutput.append(el('p',label+'：'+description));
-    }
-  }
-  tissueModePanel.addEventListener('toggle',()=>renderTissueModes(waveDetails[group].propagation));
-  panel.append(controls,waveDetailPanel(group),indoor,tissue,tissueModePanel,plot);
-  plot.append(el('small','全帯域・全距離。2D仮想受信円・10°刻み。線の長さは方向別の相対上限値。距離指定なし。保存済みの波の詳細とグループの透過率・反射率を使用。'));
+  panel.append(controls,waveDetailPanel(group),plot);
+  plot.append(el('small',"全物質共通の仮想伝搬計算。入力した係数を使う方向別の数値モデルです。実物の表面・内部への到達、全物質の透過、機器の出力性能は保証しません。"+' 2D・10°刻み・相対強度表示。遠距離モデルは電磁波帯域のみ。'));
   const canvas=el('canvas'),summary=el('output'),saveStatus=el('small');
   canvas.width=320;canvas.height=230;canvas.style.maxWidth='100%';
   canvas.setAttribute('aria-label','方向別の仮想到達率上限');
   summary.style.display='block';summary.setAttribute('aria-live','polite');
   saveStatus.setAttribute('aria-live','polite');
   plot.append(canvas,summary);
-  const surfaceNote=el('small'),surfaceCanvas=el('canvas');
-  surfaceCanvas.width=320;surfaceCanvas.height=108;surfaceCanvas.style.maxWidth='100%';
-  surfaceCanvas.setAttribute('aria-label','表面・境界面の模式経路（非予測）');
-  plot.append(surfaceNote,surfaceCanvas);
-  function renderSurface(p){
-    const ctx=surfaceCanvas.getContext('2d');if(!ctx)return;
-    surfaceNote.textContent='表面・境界面追従（初期ON・自動保存）：曲面、角部回折、導波路、散乱、再放射の概念。実際の材質・形状・伝搬率は未計算。';
-    ctx.clearRect(0,0,320,108);ctx.fillStyle='#f3f6f9';ctx.fillRect(0,0,320,108);
-    ctx.strokeStyle='#8b9098';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(12,84);ctx.lineTo(12,34);ctx.lineTo(245,34);ctx.quadraticCurveTo(298,34,298,84);ctx.stroke();
-    for(const [active,color,y,title] of [[p.surface_sound,'#087780',44,'音波'],[p.surface_light,'#7c3aed',56,'光・電磁波']]){
-      ctx.fillStyle=color;ctx.font='11px sans-serif';ctx.fillText(title+(active?'：模式経路':'：OFF'),26,y+40);
-      if(!active)continue;
-      ctx.strokeStyle=color;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(22+(y-44),72);ctx.lineTo(22+(y-44),y);ctx.lineTo(245,y);ctx.quadraticCurveTo(288-(y-44),y,288-(y-44),72);ctx.stroke();
-    }
-  }
-  const building=el('details'),buildingCanvas=el('canvas'),buildingNote=el('small');
-  building.append(el('summary','建物内部・閉鎖空間（学習用）'));
-  buildingCanvas.width=320;buildingCanvas.height=196;buildingCanvas.style.maxWidth='100%';
-  buildingCanvas.setAttribute('aria-label','建物断面と各空間の参照図。到達経路・強度は未計算');
-  buildingNote.textContent='空洞、閉鎖空間、隙間、構造体、側路、多層境界、反射、共鳴、固体・空気間結合、分岐、三次元伝搬の学習用。実際の到達・経路・強度は計算しません。';
-  building.append(buildingCanvas,buildingNote);plot.append(building);
-  function renderBuilding(p){
-    if(!building.open)return;
-    const ctx=buildingCanvas.getContext('2d');if(!ctx)return;
-    ctx.fillStyle='#f3f6f9';ctx.fillRect(0,0,320,196);
-    ctx.strokeStyle='#64748b';ctx.lineWidth=2;
-    ctx.beginPath();ctx.moveTo(10,38);ctx.lineTo(160,9);ctx.lineTo(310,38);ctx.closePath();ctx.stroke();
-    ctx.strokeRect(20,38,280,130);ctx.strokeRect(20,38,280,24);ctx.strokeRect(20,142,280,26);
-    ctx.strokeRect(161,62,15,80);ctx.strokeRect(229,78,71,64);
-    ctx.beginPath();ctx.moveTo(229,110);ctx.lineTo(300,110);ctx.stroke();
-    ctx.fillStyle='#334155';ctx.font='11px sans-serif';ctx.textAlign='center';
-    for(const [label,x,y] of [['天井裏',160,54],['室内',85,100],['壁内',168,74],['押し入れ',264,97],['床下',160,159]])ctx.fillText(label,x,y);
-    ctx.textAlign='left';
-    ctx.fillStyle=p.building_sound?'#087780':'#64748b';ctx.fillText('音波：'+(p.building_sound?'表示ON':'OFF'),20,185);
-    ctx.fillStyle=p.building_light?'#7c3aed':'#64748b';ctx.fillText('電磁波：'+(p.building_light?'表示ON':'OFF'),160,185);
-  }
-  building.addEventListener('toggle',()=>renderBuilding(waveDetails[group].propagation));
+  // Only the common numerical model is rendered.
   header.append(saveStatus);
   let frame;
   function schedule(){
@@ -713,17 +544,13 @@ function propagationPanel(group){
   }
   function render(){
     const p=waveDetails[group].propagation,ctx=canvas.getContext('2d');
-    renderSurface(p);
-    renderBuilding(p);
-    renderIndoor(p);
-    renderTissue(p);
-    renderTissueModes(p);
+    // No separate building or tissue teaching calculations.
     if(!ctx)return;
     const cx=160,cy=115,radius=92;
     ctx.fillStyle='#f3f6f9';ctx.fillRect(0,0,320,230);
     ctx.beginPath();ctx.arc(cx,cy,radius,0,2*Math.PI);ctx.strokeStyle='#9aa8b7';ctx.stroke();
     ctx.fillStyle='#233044';ctx.fillText('0°',cx+radius+5,cy+3);
-    if(!p.enabled){summary.textContent='空間伝搬 OFF';return;}
+    if(!p.enabled){summary.textContent='統合伝搬計算 OFF';return;}
     const {transmission,reflection}=linkedMaterialRates()[group];
     const loss=longRangeLoss(p,fstate);
     const power=propagationBins(p,waveDetails[group],transmission/100,reflection/100,fstate,loss);
@@ -740,7 +567,7 @@ function propagationPanel(group){
     const maximum=power.indexOf(scale),peak=total?'｜最大 '+maximum*angleStep+'°・'+(scale*100).toFixed(2)+'%':'';
     const remote=['ionosphere','duct','ground','troposcatter'].some(k=>p[k]);
     const label=Number.isFinite(loss)?loss.toFixed(1)+(remote?'～∞ dB':' dB'):'対象なし／極限';
-    summary.textContent='仮想時間平均到達率上限 '+(total*100).toExponential(3)+'%'+peak+'｜非干渉・数値近似・全距離損失 '+label+(fstate.bands.includes(staticBand)?'｜0Hz 静的（別処理）':'');
+    summary.textContent='仮想モデルの時間平均相対強度 '+(total*100).toExponential(3)+'%'+peak+'｜非干渉・数値近似・遠距離モデル損失 '+label+(fstate.bands.includes(staticBand)?'｜0Hz 静的（別処理）':'');
   }
   function refresh(){
     const settings=waveDetails[group].propagation;

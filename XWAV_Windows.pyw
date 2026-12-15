@@ -11,7 +11,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 274
+APP_VERSION = 275
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'
@@ -1070,44 +1070,8 @@ def add_adjust_buttons(parent, adjust):
         ttk.Button(parent, text=caption, width=2, command=lambda d=direction: adjust(d)).pack(side='left', padx=1)
 
 
-INDOOR_MODES = (
-    ('cavity', '空洞モード'),
-    ('guide', '導波路モード'),
-    ('flanking', '側路伝搬'),
-    ('structure', '構造伝搬'),
-    ('diffuse', '拡散伝搬'),
-    ('multipath', '多経路伝搬'),
-    ('boundary', '境界結合'),
-    ('conversion', 'モード変換'),
-    ('evanescent', 'エバネッセント結合'),
-)
-INDOOR_KINDS = (('sound','音波'),('light','電磁波'))
-INDOOR_KEYS = tuple((f'indoor_{kind}_{key}', f'{title}：{label}')
-                    for kind,title in INDOOR_KINDS for key,label in INDOOR_MODES)
-TISSUE_REFERENCE = (
-    ("皮膚", "境界での反射・散乱", "表面での反射・吸収"),
-    ("皮下脂肪", "音響特性の違いによる境界反射", "誘電特性の違い"),
-    ("筋肉", "線維構造と不均一性", "水分・イオンと誘電特性"),
-    ("骨", "固体振動・境界反射", "組成と誘電特性の違い"),
-    ("血液・体液", "流体中の波と流動", "水分・イオンと電気伝導"),
-    ("空気を含む組織", "気体と組織の境界", "組織と気体の境界"),
-    ("腱・靭帯・筋膜", "線維性組織の異方性", "不均一な組織の電気的性質"),
-)
-TISSUE_REFERENCE_NOTE = "人体組織の伝搬現象を学ぶ定性的な参照モデルです。組織別の周波数・透過率・深度・照射条件・生体反応は計算しません。G設定、波源、既存の伝搬計算、再生・出力とは独立しています。"
-TISSUE_MODES = (
-    ("reflection", "境界反射", "境界で波の一部が戻る"),
-    ("refraction", "屈折", "媒質の変化で進行方向が変わる"),
-    ("scattering", "散乱", "不均一性によって波が分散する"),
-    ("absorption", "吸収", "波のエネルギーが媒質に移る"),
-    ("attenuation", "減衰", "吸収・散乱などで伝搬中の強度が低下する"),
-    ("boundary", "境界結合・モード変換", "異なる媒質や波の形態が結合する"),
-    ("multilayer", "多層境界", "複数の境界で現象が繰り返される"),
-)
-TISSUE_MODE_NOTE = "架空の媒質A・B・Cを使う無次元の伝搬学習モデル。人体の材質・寸法・周波数・照射条件は使用しません。係数は説明用の固定値です。実際の人体内の到達率・出力・生体作用とは無関係で、既存の出力やG設定には連動しません。"
-TISSUE_MODE_KEYS = tuple((f'tissue_{kind}_mode_{key}',f'{title}：{label}')
-                         for kind,title in INDOOR_KINDS for key,label,_ in TISSUE_MODES)
 PROPAGATION_FLAGS = (
-    ('enabled', '空間伝搬モード'),
+    ('enabled', '統合伝搬計算'),
     ('omni', '全方向伝搬'),
     ('diffraction', '自動回折'),
     ('reflection', '多重反射'),
@@ -1118,23 +1082,13 @@ PROPAGATION_FLAGS = (
     ('duct', 'ダクト伝搬'),
     ('ground', '地表波伝搬'),
     ('troposcatter', '対流圏散乱伝搬'),
-    ('surface_sound', '音波：表面追従（模式図）'),
-    ('surface_light', '光・電磁波：表面追従（模式図）'),
-    ('building_sound', '音波：建物断面（模式図）'),
-    ('building_light', '電磁波：建物断面（模式図）'),
-    ('indoor_sound', '音波：閉鎖空間モード（仮想試算）'),
-    ('indoor_light', '電磁波：閉鎖空間モード（仮想試算）'),
- ) + INDOOR_KEYS + (
-    ('tissue_sound_reference', '音波：人体組織の学習表示'),
-    ('tissue_light_reference', '電磁波：人体組織の学習表示'),
-    ('tissue_sound_mode', '音波：人体組織モード（学習用）'),
-    ('tissue_light_mode', '電磁波：人体組織モード（学習用）'),
-) + TISSUE_MODE_KEYS
+)
+
 
 
 def normalize_propagation(raw):
     raw = raw if isinstance(raw, dict) else {}
-    result = {name: raw.get(name, name.startswith(('indoor_','tissue_')) or name in ('omni','surface_sound','surface_light','building_sound','building_light')) is True for name, _ in PROPAGATION_FLAGS}
+    result = {name: raw.get(name, name == 'omni') is True for name, _ in PROPAGATION_FLAGS}
     for key, maximum in (('layers', 10), ('bounces', MAX_PROPAGATION_BOUNCES)):
         default = 10 if key == "bounces" else 2
         value = raw.get(key, default)
@@ -1142,42 +1096,7 @@ def normalize_propagation(raw):
     return result
 
 
-def indoor_budget(settings, kind):
-    """Dimensionless teaching budget; no geometry or physical material coefficients."""
-    rows = []
-    share = 1 / len(INDOOR_MODES)
-    for key, label in INDOOR_MODES:
-        on = settings.get(f'indoor_{kind}') is True and settings.get(f'indoor_{kind}_{key}') is True
-        stored = share if on else 0.0
-        transferred = absorbed = 0.0
-        for _ in range(3):
-            transferred += stored / 4
-            absorbed += stored / 4
-            stored /= 2
-        rows.append((label,on,transferred,absorbed,stored,0.0 if on else share))
-    return rows
-
-
-def abstract_layer_budget(settings, kind):
-    """Fictional dimensionless media, not tissue properties or exposure predictions."""
-    if settings.get(f'tissue_{kind}_mode') is not True:
-        return []
-    def on(key):
-        return settings.get(f'tissue_{kind}_mode_{key}') is True
-    rows = []
-    remaining = 1.0
-    for i in range(3 if on('multilayer') else 1):
-        incoming = remaining
-        reflected = incoming / 10 if on('reflection') else 0.0
-        scattered = incoming / 10 if on('scattering') else 0.0
-        absorbed = incoming / 10 if on('absorption') else 0.0
-        other_loss = incoming / 10 if on('attenuation') else 0.0
-        remaining = incoming - reflected - scattered - absorbed - other_loss
-        converted = remaining / 4 if on('boundary') else 0.0
-        refracted = (remaining - converted) / 4 if on('refraction') else 0.0
-        direct = remaining - converted - refracted
-        rows.append((incoming,reflected,scattered,absorbed,other_loss,direct,refracted,converted,remaining))
-    return rows
+# Retired display-only and fictional teaching settings are ignored on import.
 
 
 def log_operand(value):
@@ -1755,10 +1674,10 @@ class MaterialGroupPanel(ttk.Frame):
         parent.bind('<Configure>', fit_columns, add='+')
         settings = self.wave_details['propagation']
         flags = {key: tk.BooleanVar(value=settings[key]) for key, _ in PROPAGATION_FLAGS}
-        visible_flags = tuple(pair for pair in PROPAGATION_FLAGS if pair not in INDOOR_KEYS and pair not in TISSUE_MODE_KEYS)
+        visible_flags = PROPAGATION_FLAGS
         for i, (key, label) in enumerate(visible_flags):
             row, col = divmod(i+1, 2)
-            ttk.Checkbutton(controls, text='空間伝搬を有効' if key == 'enabled' else label,
+            ttk.Checkbutton(controls, text='統合伝搬計算を有効' if key == 'enabled' else label,
                             variable=flags[key]).grid(row=row, column=col if i else 0, columnspan=1 if i else 2, sticky='w')
         counts = {}
         start = len(visible_flags)//2 + 1
@@ -1770,168 +1689,25 @@ class MaterialGroupPanel(ttk.Frame):
             add_adjust_buttons(line, lambda d, k=key, choices=values: step_count(counts[k], choices, d))
             ttk.Combobox(line, textvariable=counts[key], values=values,
                          state='readonly', width=14).pack(side='left')
-        ttk.Label(controls, text='全帯域・全距離（指定なし）').grid(row=start+2,column=0,columnspan=2,sticky='w')
+        ttk.Label(controls, text='全物質共通の仮想モデル',wraplength=220).grid(row=start+2,column=0,columnspan=2,sticky='w')
+        ttk.Label(controls, text="全物質共通の仮想伝搬計算。入力した係数を使う方向別の数値モデルです。実物の表面・内部への到達、全物質の透過、機器の出力性能は保証しません。"+' 遠距離モデルは電磁波帯域のみ。',wraplength=220).grid(row=start+3,column=0,columnspan=2,sticky='w')
         self.build_wave_details(detail)
         canvas = tk.Canvas(plot, width=122, height=106, background='#f3f6f9', highlightthickness=0)
         canvas.pack(pady=(3, 0))
         summary = tk.StringVar()
         ttk.Label(plot, textvariable=summary, wraplength=146).pack(fill='x', pady=2)
-        surface_canvas = tk.Canvas(plot, width=146, height=72, background='#f3f6f9', highlightthickness=0)
-        surface_canvas.pack()
-        def show_building():
-            dialog = tk.Toplevel(parent)
-            dialog.title('建物内部・閉鎖空間（学習用）')
-            ttk.Label(dialog,text='空洞・閉鎖空間・隙間・構造体・側路・多層境界・反射・共鳴・固体と空気の結合・分岐・三次元伝搬の参照図。',wraplength=340).pack(padx=8,pady=4)
-            cv = tk.Canvas(dialog,width=320,height=196,background='#f3f6f9',highlightthickness=0)
-            cv.pack(padx=8,pady=4)
-            cv.create_polygon(10,38,160,9,310,38,fill='',outline='#64748b',width=2)
-            for rect in ((20,38,300,168),(20,38,300,62),(20,142,300,168),(161,62,176,142),(229,78,300,142)):
-                cv.create_rectangle(*rect,outline='#64748b',width=2)
-            cv.create_line(229,110,300,110,fill='#64748b')
-            for label,x,y in (('天井裏',160,51),('室内',85,96),('壁内',168,73),('押し入れ',264,95),('床下',160,155)):
-                cv.create_text(x,y,text=label,fill='#334155')
-            for key,label,x,color in (('building_sound','音波',20,'#087780'),('building_light','電磁波',160,'#7c3aed')):
-                active = self.wave_details['propagation'][key]
-                cv.create_text(x,184,anchor='w',text=label+('：表示ON' if active else '：OFF'),fill=color if active else '#64748b')
-            ttk.Label(dialog,text='実際の到達・経路・強度は未計算。',wraplength=340).pack(pady=4)
-        ttk.Button(plot,text='建物断面（学習用）',command=show_building).pack(pady=2)
-        def show_indoor():
-            dialog = tk.Toplevel(parent)
-            dialog.title('閉鎖空間伝搬：9モードの独立試算')
-            ttk.Label(dialog,text='学習用の無次元配分。均等配分、各段で半分保持・1/4移行・1/4消散を3段反復。全モード共通の仮定です。実際の建物・周波数別の伝搬率や作用は計算しません。既存の伝搬計算とは独立です。',wraplength=560).pack(padx=8,pady=5)
-            tabs = ttk.Notebook(dialog)
-            tabs.pack(fill='both',expand=True,padx=8,pady=4)
-            reports = {}
-            for kind,title in INDOOR_KINDS:
-                tab = ttk.Frame(tabs,padding=5)
-                tabs.add(tab,text=title)
-                ttk.Checkbutton(tab,text=title+'：仮想試算を有効',variable=flags[f'indoor_{kind}']).pack(anchor='w')
-                checks = ttk.Frame(tab)
-                checks.pack(fill='x')
-                for i,(key,label) in enumerate(INDOOR_MODES):
-                    ttk.Checkbutton(checks,text=label,variable=flags[f'indoor_{kind}_{key}']).grid(row=i//2,column=i%2,sticky='w')
-                report = ttk.Treeview(tab,columns=('mode','transfer','loss','stored'),show='headings',height=9)
-                for col,label,width in (('mode','モード',170),('transfer','仮想移行',85),('loss','仮想消散',85),('stored','保持',85)):
-                    report.heading(col,text=label)
-                    report.column(col,width=width,anchor='center')
-                report.pack(fill='both',expand=True,pady=3)
-                total = tk.StringVar(master=dialog)
-                ttk.Label(tab,textvariable=total,wraplength=550).pack(anchor='w')
-                reports[kind] = (report,total)
-            def refresh_indoor(*_):
-                config = {key: var.get() for key,var in flags.items()}
-                for kind,(report,total) in reports.items():
-                    rows = indoor_budget(config,kind)
-                    report.delete(*report.get_children())
-                    for label,on,transfer,loss,stored,unused in rows:
-                        report.insert('','end',values=(label,f'{transfer:.2%}' if on else 'OFF',f'{loss:.2%}' if on else '—',f'{stored:.2%}' if on else '—'))
-                    t,l,s,u = (sum(row[i] for row in rows) for i in range(2,6))
-                    total.set(f'移行 {t:.2%}／消散 {l:.2%}／保持 {s:.2%}／未配分 {u:.2%}（合計100%）')
-            keys = [f'indoor_{kind}' for kind,_ in INDOOR_KINDS] + [key for key,_ in INDOOR_KEYS]
-            traces = [(flags[key],flags[key].trace_add('write',refresh_indoor)) for key in keys]
-            def cleanup(event):
-                if event.widget is dialog:
-                    for var,trace in traces:
-                        var.trace_remove('write',trace)
-            dialog.bind('<Destroy>',cleanup,add='+')
-            refresh_indoor()
-        ttk.Button(plot,text='閉鎖空間モード試算',command=show_indoor).pack(pady=2)
-        def show_tissue_reference():
-            dialog = tk.Toplevel(parent)
-            dialog.title('人体組織の伝搬現象（学習用）')
-            ttk.Label(dialog,text=TISSUE_REFERENCE_NOTE,wraplength=550).pack(padx=8,pady=5)
-            tabs = ttk.Notebook(dialog)
-            tabs.pack(fill='both',expand=True,padx=8,pady=4)
-            for kind,title,index in (('sound','音波',1),('light','電磁波',2)):
-                tab = ttk.Frame(tabs,padding=6)
-                tabs.add(tab,text=title)
-                var = flags[f'tissue_{kind}_reference']
-                ttk.Checkbutton(tab,text=title+'：学習表示',variable=var).pack(anchor='w')
-                table = ttk.Treeview(tab,columns=('tissue','phenomenon'),show='headings',height=7)
-                table.heading('tissue',text='組織')
-                table.heading('phenomenon',text='関連する物理現象')
-                table.column('tissue',width=140)
-                table.column('phenomenon',width=370)
-                table.pack(fill='both',expand=True,pady=4)
-                def refresh(*_, v=var, t=table, i=index):
-                    t.delete(*t.get_children())
-                    if v.get():
-                        for row in TISSUE_REFERENCE:
-                            t.insert('','end',values=(row[0],row[i]))
-                trace = var.trace_add('write',refresh)
-                def cleanup(event,v=var,tr=trace):
-                    if event.widget is dialog:
-                        v.trace_remove('write',tr)
-                dialog.bind('<Destroy>',cleanup,add='+')
-                refresh()
-            ttk.Label(dialog,text='共通する現象：反射・屈折・散乱・吸収・減衰。吸収に伴う発熱や組織損傷の可能性にも注意。',wraplength=550).pack(padx=8,pady=4)
-        ttk.Button(plot,text='人体組織（学習用）',command=show_tissue_reference).pack(pady=2)
-        def show_tissue_modes():
-            dialog = tk.Toplevel(parent)
-            dialog.title('人体組織：関連する仮想媒質の伝搬試算')
-            ttk.Label(dialog,text=TISSUE_MODE_NOTE,wraplength=570).pack(padx=8,pady=5)
-            ttk.Label(dialog,text='反射・散乱・吸収・その他の減衰は各段の入射量の各10%（ONの場合）。残りを直進・屈折・変換に分類し、合計を次段に渡す。',wraplength=570).pack(padx=8,pady=2)
-            tabs = ttk.Notebook(dialog)
-            tabs.pack(fill='both',expand=True,padx=8,pady=4)
-            reports = {}
-            for kind,title in INDOOR_KINDS:
-                tab = ttk.Frame(tabs,padding=5)
-                tabs.add(tab,text=title)
-                ttk.Checkbutton(tab,text=title+'：学習モード有効',variable=flags[f'tissue_{kind}_mode']).pack(anchor='w')
-                checks = ttk.Frame(tab)
-                checks.pack(fill='x')
-                for i,(key,label,description) in enumerate(TISSUE_MODES):
-                    ttk.Checkbutton(checks,text=label,variable=flags[f'tissue_{kind}_mode_{key}']).grid(row=i//2,column=i%2,sticky='w')
-                output = tk.StringVar(master=dialog)
-                ttk.Label(tab,textvariable=output,wraplength=550,justify='left').pack(fill='x',pady=5)
-                reports[kind] = output
-            def refresh_modes(*_):
-                for kind,output in reports.items():
-                    active = flags[f'tissue_{kind}_mode'].get()
-                    rows = [(label,description) for key,label,description in TISSUE_MODES if active and flags[f'tissue_{kind}_mode_{key}'].get()]
-                    config = {key: var.get() for key,var in flags.items()}
-                    budget = abstract_layer_budget(config,kind)
-                    lines = [str(len(rows))+'/'+str(len(TISSUE_MODES))+'項目']
-                    if not budget:
-                        lines.append('試算 OFF')
-                    for i,r in enumerate(budget):
-                        incoming,reflected,scattered,absorbed,loss,direct,refracted,converted,remaining = r
-                        lines.append(f'架空媒質 {chr(65+i)}：入射 {incoming:.2%}／次段 {remaining:.2%}')
-                        lines.append(f' 反射 {reflected:.2%}／散乱 {scattered:.2%}／吸収 {absorbed:.2%}／その他の減衰 {loss:.2%}')
-                        lines.append(f' 直進 {direct:.2%}／屈折 {refracted:.2%}／変換 {converted:.2%}')
-                    if budget:
-                        loss = sum(sum(r[1:5]) for r in budget)
-                        lines.append(f'仮想収支：次段へ {budget[-1][-1]:.2%}／反射等 {loss:.2%}（合計100%）')
-                    output.set('\n'.join(lines))
-            keys = [f'tissue_{kind}_mode' for kind,_ in INDOOR_KINDS] + [key for key,_ in TISSUE_MODE_KEYS]
-            traces = [(flags[key],flags[key].trace_add('write',refresh_modes)) for key in keys]
-            def cleanup_modes(event):
-                if event.widget is dialog:
-                    for var,trace in traces:
-                        var.trace_remove('write',trace)
-            dialog.bind('<Destroy>',cleanup_modes,add='+')
-            refresh_modes()
-        ttk.Button(plot,text='人体組織モード設定',command=show_tissue_modes).pack(pady=2)
-        ttk.Label(plot, text='表面・境界面・曲面・角部・導波路・散乱・再放射の模式図。伝搬率は未計算。', wraplength=146).pack(fill='x')
-        def render_surface(settings):
-            surface_canvas.delete('all')
-            surface_canvas.create_line(8,51,8,14,110,14,134,51,fill='#8b9098',width=4,smooth=False)
-            for key,color,y,label in (('surface_sound','#087780',22,'音波'),('surface_light','#7c3aed',30,'光・電磁波')):
-                active = settings[key]
-                surface_canvas.create_text(13,y+32,text=label+('：模式' if active else '：OFF'),anchor='w',fill=color,font=('TkDefaultFont',8))
-                if active:
-                    surface_canvas.create_line(17+y-22,49,17+y-22,y,110,y,126-y+22,49,fill=color,width=2)
+        # Only the common numerical model is rendered.
         pending = None
         updating = False
         def render():
             settings = self.wave_details['propagation']
-            render_surface(settings)
+            # No separate building or tissue teaching calculations.
             canvas.delete('all')
             cx, cy, radius = 58, 53, 43
             canvas.create_oval(cx-radius, cy-radius, cx+radius, cy+radius, outline='#9aa8b7')
             canvas.create_text(cx+radius+9, cy, text='0°', fill='#233044')
             if not settings['enabled']:
-                summary.set('空間伝搬 OFF')
+                summary.set('統合伝搬計算 OFF')
                 return
             t = float(self.common_rates['transmission']) / 100
             r = float(self.common_rates['reflection']) / 100
@@ -1952,7 +1728,7 @@ class MaterialGroupPanel(ttk.Frame):
             static = '｜0Hz 静的（別処理）' if group and STATIC_BAND in group.active else ''
             remote = any(settings[key] for key in ('ionosphere','duct','ground','troposcatter'))
             label = (f'{loss:.1f}～∞ dB' if remote else f'{loss:.1f} dB') if math.isfinite(loss) else '対象なし／極限'
-            summary.set(f'仮想時間平均到達率上限 {total*100:.3e}%{peak}｜非干渉・数値近似・全距離損失 {label}{static}')
+            summary.set(f'仮想モデルの時間平均相対強度 {total*100:.3e}%{peak}｜非干渉・数値近似・遠距離モデル損失 {label}{static}')
 
         def flush():
             nonlocal pending
@@ -2679,7 +2455,7 @@ class DualApp(tk.Tk):
         self.material_panels=[]
         panes = ttk.Panedwindow(parent, orient='vertical')
         panes.pack(fill='both', expand=True)
-        settings = ttk.LabelFrame(panes, text='空間伝搬・波の詳細設定', padding=3)
+        settings = ttk.LabelFrame(panes, text='全物質共通の伝搬計算・波の詳細設定', padding=3)
         panes.add(settings, weight=3)
         view = tk.Canvas(settings, height=335, highlightthickness=0, background=self.cget('background'))
         scrollbar = ttk.Scrollbar(settings, orient='vertical', command=view.yview)
