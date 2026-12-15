@@ -11,7 +11,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 270
+APP_VERSION = 271
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'
@@ -1070,6 +1070,20 @@ def add_adjust_buttons(parent, adjust):
         ttk.Button(parent, text=caption, width=2, command=lambda d=direction: adjust(d)).pack(side='left', padx=1)
 
 
+INDOOR_MODES = (
+    ('cavity', '空洞モード'),
+    ('guide', '導波路モード'),
+    ('flanking', '側路伝搬'),
+    ('structure', '構造伝搬'),
+    ('diffuse', '拡散伝搬'),
+    ('multipath', '多経路伝搬'),
+    ('boundary', '境界結合'),
+    ('conversion', 'モード変換'),
+    ('evanescent', 'エバネッセント結合'),
+)
+INDOOR_KINDS = (('sound','音波'),('light','電磁波'))
+INDOOR_KEYS = tuple((f'indoor_{kind}_{key}', f'{title}：{label}')
+                    for kind,title in INDOOR_KINDS for key,label in INDOOR_MODES)
 PROPAGATION_FLAGS = (
     ('enabled', '空間伝搬モード'),
     ('omni', '全方向伝搬'),
@@ -1086,17 +1100,35 @@ PROPAGATION_FLAGS = (
     ('surface_light', '光・電磁波：表面追従（模式図）'),
     ('building_sound', '音波：建物断面（模式図）'),
     ('building_light', '電磁波：建物断面（模式図）'),
-)
+    ('indoor_sound', '音波：閉鎖空間モード（仮想試算）'),
+    ('indoor_light', '電磁波：閉鎖空間モード（仮想試算）'),
+) + INDOOR_KEYS
 
 
 def normalize_propagation(raw):
     raw = raw if isinstance(raw, dict) else {}
-    result = {name: raw.get(name, name in ('omni','surface_sound','surface_light','building_sound','building_light')) is True for name, _ in PROPAGATION_FLAGS}
+    result = {name: raw.get(name, name.startswith('indoor_') or name in ('omni','surface_sound','surface_light','building_sound','building_light')) is True for name, _ in PROPAGATION_FLAGS}
     for key, maximum in (('layers', 10), ('bounces', MAX_PROPAGATION_BOUNCES)):
         default = 10 if key == "bounces" else 2
         value = raw.get(key, default)
         result[key] = '∞' if value == '∞' else value if type(value) is int and 1 <= value <= maximum else default
     return result
+
+
+def indoor_budget(settings, kind):
+    """Dimensionless teaching budget; no geometry or physical material coefficients."""
+    rows = []
+    share = 1 / len(INDOOR_MODES)
+    for key, label in INDOOR_MODES:
+        on = settings.get(f'indoor_{kind}') is True and settings.get(f'indoor_{kind}_{key}') is True
+        stored = share if on else 0.0
+        transferred = absorbed = 0.0
+        for _ in range(3):
+            transferred += stored / 4
+            absorbed += stored / 4
+            stored /= 2
+        rows.append((label,on,transferred,absorbed,stored,0.0 if on else share))
+    return rows
 
 
 def log_operand(value):
@@ -1674,12 +1706,13 @@ class MaterialGroupPanel(ttk.Frame):
         parent.bind('<Configure>', fit_columns, add='+')
         settings = self.wave_details['propagation']
         flags = {key: tk.BooleanVar(value=settings[key]) for key, _ in PROPAGATION_FLAGS}
-        for i, (key, label) in enumerate(PROPAGATION_FLAGS):
+        visible_flags = tuple(pair for pair in PROPAGATION_FLAGS if pair not in INDOOR_KEYS)
+        for i, (key, label) in enumerate(visible_flags):
             row, col = divmod(i+1, 2)
             ttk.Checkbutton(controls, text='空間伝搬を有効' if key == 'enabled' else label,
                             variable=flags[key]).grid(row=row, column=col if i else 0, columnspan=1 if i else 2, sticky='w')
         counts = {}
-        start = len(PROPAGATION_FLAGS)//2 + 1
+        start = len(visible_flags)//2 + 1
         for row, (key, label, values) in enumerate((('layers','層数',(*range(1,11), '∞')),('bounces','最大反射回数',BOUNCE_PRESETS)), start):
             line = ttk.Frame(controls)
             line.grid(row=row,column=0,columnspan=2,sticky='ew',pady=2)
@@ -1713,6 +1746,47 @@ class MaterialGroupPanel(ttk.Frame):
                 cv.create_text(x,184,anchor='w',text=label+('：表示ON' if active else '：OFF'),fill=color if active else '#64748b')
             ttk.Label(dialog,text='実際の到達・経路・強度は未計算。',wraplength=340).pack(pady=4)
         ttk.Button(plot,text='建物断面（学習用）',command=show_building).pack(pady=2)
+        def show_indoor():
+            dialog = tk.Toplevel(parent)
+            dialog.title('閉鎖空間伝搬：9モードの独立試算')
+            ttk.Label(dialog,text='学習用の無次元配分。均等配分、各段で半分保持・1/4移行・1/4消散を3段反復。全モード共通の仮定です。実際の建物・周波数別の伝搬率や作用は計算しません。既存の伝搬計算とは独立です。',wraplength=560).pack(padx=8,pady=5)
+            tabs = ttk.Notebook(dialog)
+            tabs.pack(fill='both',expand=True,padx=8,pady=4)
+            reports = {}
+            for kind,title in INDOOR_KINDS:
+                tab = ttk.Frame(tabs,padding=5)
+                tabs.add(tab,text=title)
+                ttk.Checkbutton(tab,text=title+'：仮想試算を有効',variable=flags[f'indoor_{kind}']).pack(anchor='w')
+                checks = ttk.Frame(tab)
+                checks.pack(fill='x')
+                for i,(key,label) in enumerate(INDOOR_MODES):
+                    ttk.Checkbutton(checks,text=label,variable=flags[f'indoor_{kind}_{key}']).grid(row=i//2,column=i%2,sticky='w')
+                report = ttk.Treeview(tab,columns=('mode','transfer','loss','stored'),show='headings',height=9)
+                for col,label,width in (('mode','モード',170),('transfer','仮想移行',85),('loss','仮想消散',85),('stored','保持',85)):
+                    report.heading(col,text=label)
+                    report.column(col,width=width,anchor='center')
+                report.pack(fill='both',expand=True,pady=3)
+                total = tk.StringVar(master=dialog)
+                ttk.Label(tab,textvariable=total,wraplength=550).pack(anchor='w')
+                reports[kind] = (report,total)
+            def refresh_indoor(*_):
+                config = {key: var.get() for key,var in flags.items()}
+                for kind,(report,total) in reports.items():
+                    rows = indoor_budget(config,kind)
+                    report.delete(*report.get_children())
+                    for label,on,transfer,loss,stored,unused in rows:
+                        report.insert('','end',values=(label,f'{transfer:.2%}' if on else 'OFF',f'{loss:.2%}' if on else '—',f'{stored:.2%}' if on else '—'))
+                    t,l,s,u = (sum(row[i] for row in rows) for i in range(2,6))
+                    total.set(f'移行 {t:.2%}／消散 {l:.2%}／保持 {s:.2%}／未配分 {u:.2%}（合計100%）')
+            keys = [f'indoor_{kind}' for kind,_ in INDOOR_KINDS] + [key for key,_ in INDOOR_KEYS]
+            traces = [(flags[key],flags[key].trace_add('write',refresh_indoor)) for key in keys]
+            def cleanup(event):
+                if event.widget is dialog:
+                    for var,trace in traces:
+                        var.trace_remove('write',trace)
+            dialog.bind('<Destroy>',cleanup,add='+')
+            refresh_indoor()
+        ttk.Button(plot,text='閉鎖空間モード試算',command=show_indoor).pack(pady=2)
         ttk.Label(plot, text='表面・境界面・曲面・角部・導波路・散乱・再放射の模式図。伝搬率は未計算。', wraplength=146).pack(fill='x')
         def render_surface(settings):
             surface_canvas.delete('all')
