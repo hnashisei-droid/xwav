@@ -28,7 +28,7 @@ main{max-width:1300px;margin:auto}
  #liveMix .line label{max-width:100%}
  #liveMix input[type=range]{min-width:0;flex:1}
 }
-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="286">v286</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
+</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="287">v287</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期">
   <div id="cloudPanel">
     <small id="cloudReceived" role="status"></small>
@@ -71,6 +71,7 @@ main{max-width:1300px;margin:auto}
 </section>
 <section id="freq" class="panel"><h2>周波数・波形設定</h2>
 <div id="commonCoverage"></div>
+<p><small>仮想モデルの固定条件：移動による周波数変化なし（0 Hz）・距離減衰なし（強度倍率 1）</small></p>
 <p>BIT指数：0（固定） <label><input id="resonanceEnabled" type="checkbox"> 仮想共鳴</label> <span id="resonanceSummary" aria-live="polite"></span></p>
 <div id="freqLists" class="groups"></div>
 </section></main><script>
@@ -335,28 +336,11 @@ function registrationCount(state){
 const oldUltrasound=["音波：超音波（20kHz超〜1MHz未満）","音波：高周波超音波（1MHz〜1GHz未満）","音波：極超音波（1GHz〜1THz未満）","音波：テラヘルツ音響波（1〜10THz）","音波：高周波フォノン（THz帯・仮想）","音波：極超音波（1GHz以上）"];
 const bandMode=(plus,minus)=>plus&&minus?'両方':plus?'正のみ':'負のみ';
 const sineWave=['正弦波'];
-function normalizeMovingReceiver(raw){
-  raw=raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{};
-  if(!('sound' in raw)&&!('light' in raw)){
-    const kind=['sound','light'].includes(raw.kind)?raw.kind:'sound';
-    raw={[kind]:raw};
-  }
-  return Object.fromEntries(['sound','light'].map(kind=>{
-    const row=raw[kind];
-    return [kind,{enabled:kind in raw&&row?.enabled!==false,speed:Number.isInteger(row?.speed)&&Math.abs(row.speed)<=3?row.speed:-2}];
-  }));
-}
-function movingReceiverDemo(kind,speed){
-  if(!['sound','light'].includes(kind)||!Number.isInteger(speed)||Math.abs(speed)>3)throw Error('invalid demo setting');
-  const [f,c]=kind==='sound'?[1000,343]:[5e14,299792458],beta=speed/c;
-  const ratio=kind==='sound'?1-beta:Math.sqrt((1-beta)/(1+beta));
-  return Array.from({length:9},(_,i)=>{const t=i/2,r=20+speed*t;return [t,r,f*ratio,(20/r)**2];});
-}
 function normalizeDuty(value){return Number.isInteger(value)&&value>=0&&value<=100?value:100;}
 function normalizeFrequency(f){
   const old=f.harmonics;
   const harmonics={enabled:old?.enabled===true,count:String(old?.count??'1'),step:String(old?.step??'1')};
-  const out={bit:'0',continuous:f.continuous!==false,duty_percent:normalizeDuty(f.duty_percent),interference_model:'incoherent',moving_receiver:normalizeMovingReceiver(f.moving_receiver),bands:[],band_signs:{},basic_waves:sineWave,waves:sineWave,composite:[],
+  const out={bit:'0',continuous:f.continuous!==false,duty_percent:normalizeDuty(f.duty_percent),interference_model:'incoherent',virtual_propagation:{doppler_shift_hz:0,distance_gain:1},bands:[],band_signs:{},basic_waves:sineWave,waves:sineWave,composite:[],
     modes:[],harmonics,resonance:{enabled:!(f.resonance?.mode==='registered'&&f.resonance.enabled===false),mode:'registered'}};
   const active=new Map(),valid=new Set(bands);
   for(const name of Array.isArray(f.bands)?f.bands:[]){
@@ -414,41 +398,6 @@ function saveFreq(){
   duty.value=String(fstate.duty_percent);
   duty.onchange=()=>{fstate.duty_percent=normalizeDuty(Number(duty.value));saveFreq();};
   timing.append(duty);p.append(timing,el('p','非干渉モデル（強度加算・固定）／位相・時間波形は未計算'));
-  const moving=el('details'),movingNote=el('p','静止点源・半径方向の等速移動。開始20m、4秒。実際の発信・追跡・生体反応なし。');
-  moving.append(el('summary','移動受信点の設定（仮想モデル）'),movingNote);
-  const controls={};
-  for(const [kind,title] of [['sound','音波（1000Hz）'],['light','光（5×10^14Hz）']]){
-    const section=el('fieldset'),active=el('input'),speed=el('select'),activeLabel=el('label'),speedLabel=el('label','速度 m/s（負＝接近） ');
-    section.append(el('legend',title));active.type='checkbox';active.checked=fstate.moving_receiver[kind].enabled;
-    activeLabel.append(active,document.createTextNode(' 有効'));
-    for(let i=-3;i<=3;i++){const o=el('option',String(i));o.value=i;speed.append(o);}
-    speed.value=String(fstate.moving_receiver[kind].speed);speedLabel.append(speed);section.append(activeLabel,speedLabel);
-    const report=el('pre');report.style.whiteSpace='pre-wrap';report.style.overflowWrap='anywhere';section.append(report);
-    moving.append(section);controls[kind]={active,speed,report};
-  }
-  moving.append(el('small','強度は自由空間の点源を仮定した距離二乗則のみ。反射・吸収・既存G設定は適用しません。'));
-  const movingStatus=el('small','変更時に自動保存');moving.append(movingStatus);
-  function renderMoving(){
-    for(const [kind,{active,speed,report}] of Object.entries(controls)){
-      report.textContent=active.checked?'時間(s) / 距離(m) / 受信周波数(Hz) / 相対強度(初期=1)\n'+movingReceiverDemo(kind,Number(speed.value)).map(([t,r,f,g])=>[t.toFixed(1),r.toFixed(1),f.toPrecision(12),g.toFixed(6)].join(' / ')).join('\n'):'OFF';
-    }
-  }
-  function movingChanged(){
-    renderMoving();
-    const next=normalizeMovingReceiver(Object.fromEntries(Object.entries(controls).map(([kind,{active,speed}])=>[kind,{enabled:active.checked,speed:Number(speed.value)}])));
-    const old=fstate.moving_receiver;fstate.moving_receiver=next;
-    try{localStorage.setItem('xwav-frequency',JSON.stringify(fstate));movingStatus.textContent='保存済み（仮想モデル設定）';}
-    catch{fstate.moving_receiver=old;movingStatus.textContent='自動保存できません';}
-  }
-  for(const {active,speed} of Object.values(controls)){active.onchange=movingChanged;speed.onchange=movingChanged;}
-  cloudFrequencyRefresh.push(()=>{
-    for(const [kind,{active,speed}] of Object.entries(controls)){
-      active.checked=fstate.moving_receiver[kind].enabled;
-      speed.value=String(fstate.moving_receiver[kind].speed);
-    }
-    renderMoving();
-  });
-  renderMoving();p.append(moving);
   p.append(el('h2','高調波（仮想）'));
   const harmonic=el('label'),enabled=el('input');
   enabled.type='checkbox';enabled.checked=fstate.harmonics.enabled;
@@ -691,7 +640,7 @@ refreshCommonCoverage();
    const rates=linkedMaterialRates().map(r=>[r.transmission,r.absorption,r.reflection])
    const settings={...fstate,material_layout:'g1-g10-water',food_group:7,life_groups:true,hazard_group:10,
      additional_groups:{rates,propagation:waveDetails.map(g=>g.propagation)},wave_details:waveDetails}
-   return JSON.stringify({schema:'xwav.obs-settings.v1',version:286,simulation_only:true,settings,group_enabled:enabled,
+   return JSON.stringify({schema:'xwav.obs-settings.v1',version:287,simulation_only:true,settings,group_enabled:enabled,
      audio:{kind:'live 4FSK data',sample_rate:ctx.sampleRate,contains_simulation_frequencies:false}})
  }
  // 48 kHz, 40 frames per symbol, high pair first. Gzip includes CRC32.
