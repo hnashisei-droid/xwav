@@ -11,7 +11,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 277
+APP_VERSION = 278
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'
@@ -1732,7 +1732,8 @@ class MaterialGroupPanel(ttk.Frame):
         parent.bind('<Configure>', fit_columns, add='+')
         settings = self.wave_details['propagation']
         flags = {key: tk.BooleanVar(value=settings[key]) for key, _ in PROPAGATION_FLAGS}
-        visible_flags = PROPAGATION_FLAGS
+        self._common_coverage_var = flags['virtual_em_coverage']
+        visible_flags = tuple(pair for pair in PROPAGATION_FLAGS if pair[0] != 'virtual_em_coverage')
         for i, (key, label) in enumerate(visible_flags):
             row, col = divmod(i+1, 2)
             ttk.Checkbutton(controls, text='統合伝搬計算を有効' if key == 'enabled' else label,
@@ -1758,20 +1759,7 @@ class MaterialGroupPanel(ttk.Frame):
         region_note = ttk.Label(controls,text=REGION_BUDGET_NOTE,wraplength=250)
         region_note.grid(row=start+4,column=0,columnspan=2,sticky='w',pady=(4,0))
         ttk.Label(controls,textvariable=region_summary,wraplength=250,justify='left').grid(row=start+5,column=0,columnspan=2,sticky='w')
-        coverage_summary = tk.StringVar()
-        ttk.Label(controls,text=COVERAGE_NOTE,wraplength=250).grid(row=start+6,column=0,columnspan=2,sticky='w',pady=(4,0))
-        ttk.Label(controls,textvariable=coverage_summary,wraplength=250,justify='left').grid(row=start+7,column=0,columnspan=2,sticky='w')
-        def render_coverage(on):
-            if not on:
-                coverage_summary.set('全領域仮想走査 OFF')
-                return
-            steps = virtual_coverage()
-            targets = len(COVERAGE_NAMES)-2
-            reached = sum(step >= 0 for step in steps[1:-1])
-            lines = [f'抽象対象の訪問率：{reached/targets:.0%}（{reached}/{targets}）']
-            for name,step in zip(COVERAGE_NAMES[1:],steps[1:]):
-                lines.append(name+'：'+(str(step)+'段' if step >= 0 else '未到達'))
-            coverage_summary.set('\n'.join(lines))
+        # Shared coverage is displayed once outside the group tabs.
         def render_regions(on):
             if not on:
                 region_summary.set('抽象領域の数値例：OFF')
@@ -1785,7 +1773,7 @@ class MaterialGroupPanel(ttk.Frame):
         def render():
             settings = self.wave_details['propagation']
             render_regions(settings['enabled'] and self.body_enabled.get())
-            render_coverage(settings['virtual_em_coverage'])
+            # Shared coverage is independent of the group calculation.
             canvas.delete('all')
             cx, cy, radius = 58, 53, 43
             canvas.create_oval(cx-radius, cy-radius, cx+radius, cy+radius, outline='#9aa8b7')
@@ -2571,8 +2559,16 @@ class DualApp(tk.Tk):
         self.material_search.trace_add('write', self.material_search_changed)
         grid = ttk.Notebook(materials)
         grid.pack(fill='both', expand=True)
+        common = ttk.LabelFrame(forms,text='全物質統合伝搬（仮想）',padding=5)
+        common.pack(fill='x',pady=3)
+        detail_toggle = tk.BooleanVar(value=False)
         detail_tabs=ttk.Notebook(forms)
-        detail_tabs.pack(fill='both', expand=True)
+        def show_details():
+            if detail_toggle.get():
+                detail_tabs.pack(fill='both',expand=True)
+            else:
+                detail_tabs.pack_forget()
+        ttk.Checkbutton(forms,text='詳細設定（従来のグループ別数値計算）',variable=detail_toggle,command=show_details).pack(anchor='w')
         for i, label in enumerate(MATERIAL_GROUP_LABELS):
             box = ttk.Frame(grid, padding=3)
             grid.add(box, text=f'G{i+1}')
@@ -2586,6 +2582,23 @@ class DualApp(tk.Tk):
             index=source.index(source.select())
             if peer.index(peer.select()) != index:
                 peer.select(index)
+        common_var = self.material_panels[0]._common_coverage_var
+        ttk.Checkbutton(common,text='全物質統合伝搬（抽象領域走査）',variable=common_var).pack(anchor='w')
+        ttk.Label(common,text="共通の抽象領域を自動走査します。グループ別の物質データ・数値計算条件は詳細設定に保持します。抽象領域の訪問率は電磁場の強度・実物の透過率・到達率ではありません。出力制御は変更しません。",wraplength=420).pack(anchor='w')
+        common_report = tk.StringVar()
+        ttk.Label(common,textvariable=common_report,wraplength=420,justify='left').pack(anchor='w')
+        def refresh_common(*_):
+            if not common_var.get():
+                common_report.set('OFF')
+                return
+            steps = virtual_coverage()
+            reached = [name for name,step in zip(COVERAGE_NAMES[1:-1],steps[1:-1]) if step >= 0]
+            missing = [name for name,step in zip(COVERAGE_NAMES,steps) if step < 0]
+            total = len(COVERAGE_NAMES)-2
+            common_report.set(f'抽象対象の訪問率：{len(reached)/total:.0%}（{len(reached)}/{total}）\n訪問：'+'・'.join(reached)+'\n未接続：'+'・'.join(missing))
+        common_var.trace_add('write',refresh_common)
+        refresh_common()
+        show_details()
         grid.bind('<<NotebookTabChanged>>', lambda event: select_peer(grid, detail_tabs))
         detail_tabs.bind('<<NotebookTabChanged>>', lambda event: select_peer(detail_tabs, grid))
 
