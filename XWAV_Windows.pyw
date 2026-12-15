@@ -11,7 +11,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-APP_VERSION = 273
+APP_VERSION = 274
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xwav_binary_entries'
 STORE = DATA / 'em_all_3hz_waiting.json'
@@ -1103,7 +1103,7 @@ TISSUE_MODES = (
     ("boundary", "境界結合・モード変換", "異なる媒質や波の形態が結合する"),
     ("multilayer", "多層境界", "複数の境界で現象が繰り返される"),
 )
-TISSUE_MODE_NOTE = "人体組織に関連する物理現象を選択する独立学習モード。ON/OFFは学習項目の選択のみです。人体内の到達、強度、周波数、深度、照射条件、出力・作用の計算や制御には使用しません。"
+TISSUE_MODE_NOTE = "架空の媒質A・B・Cを使う無次元の伝搬学習モデル。人体の材質・寸法・周波数・照射条件は使用しません。係数は説明用の固定値です。実際の人体内の到達率・出力・生体作用とは無関係で、既存の出力やG設定には連動しません。"
 TISSUE_MODE_KEYS = tuple((f'tissue_{kind}_mode_{key}',f'{title}：{label}')
                          for kind,title in INDOOR_KINDS for key,label,_ in TISSUE_MODES)
 PROPAGATION_FLAGS = (
@@ -1155,6 +1155,28 @@ def indoor_budget(settings, kind):
             absorbed += stored / 4
             stored /= 2
         rows.append((label,on,transferred,absorbed,stored,0.0 if on else share))
+    return rows
+
+
+def abstract_layer_budget(settings, kind):
+    """Fictional dimensionless media, not tissue properties or exposure predictions."""
+    if settings.get(f'tissue_{kind}_mode') is not True:
+        return []
+    def on(key):
+        return settings.get(f'tissue_{kind}_mode_{key}') is True
+    rows = []
+    remaining = 1.0
+    for i in range(3 if on('multilayer') else 1):
+        incoming = remaining
+        reflected = incoming / 10 if on('reflection') else 0.0
+        scattered = incoming / 10 if on('scattering') else 0.0
+        absorbed = incoming / 10 if on('absorption') else 0.0
+        other_loss = incoming / 10 if on('attenuation') else 0.0
+        remaining = incoming - reflected - scattered - absorbed - other_loss
+        converted = remaining / 4 if on('boundary') else 0.0
+        refracted = (remaining - converted) / 4 if on('refraction') else 0.0
+        direct = remaining - converted - refracted
+        rows.append((incoming,reflected,scattered,absorbed,other_loss,direct,refracted,converted,remaining))
     return rows
 
 
@@ -1846,8 +1868,9 @@ class MaterialGroupPanel(ttk.Frame):
         ttk.Button(plot,text='人体組織（学習用）',command=show_tissue_reference).pack(pady=2)
         def show_tissue_modes():
             dialog = tk.Toplevel(parent)
-            dialog.title('人体組織：モード設定（学習用）')
+            dialog.title('人体組織：関連する仮想媒質の伝搬試算')
             ttk.Label(dialog,text=TISSUE_MODE_NOTE,wraplength=570).pack(padx=8,pady=5)
+            ttk.Label(dialog,text='反射・散乱・吸収・その他の減衰は各段の入射量の各10%（ONの場合）。残りを直進・屈折・変換に分類し、合計を次段に渡す。',wraplength=570).pack(padx=8,pady=2)
             tabs = ttk.Notebook(dialog)
             tabs.pack(fill='both',expand=True,padx=8,pady=4)
             reports = {}
@@ -1866,7 +1889,20 @@ class MaterialGroupPanel(ttk.Frame):
                 for kind,output in reports.items():
                     active = flags[f'tissue_{kind}_mode'].get()
                     rows = [(label,description) for key,label,description in TISSUE_MODES if active and flags[f'tissue_{kind}_mode_{key}'].get()]
-                    output.set(str(len(rows))+'/'+str(len(TISSUE_MODES))+'項目\n'+'\n'.join(label+'：'+description for label,description in rows))
+                    config = {key: var.get() for key,var in flags.items()}
+                    budget = abstract_layer_budget(config,kind)
+                    lines = [str(len(rows))+'/'+str(len(TISSUE_MODES))+'項目']
+                    if not budget:
+                        lines.append('試算 OFF')
+                    for i,r in enumerate(budget):
+                        incoming,reflected,scattered,absorbed,loss,direct,refracted,converted,remaining = r
+                        lines.append(f'架空媒質 {chr(65+i)}：入射 {incoming:.2%}／次段 {remaining:.2%}')
+                        lines.append(f' 反射 {reflected:.2%}／散乱 {scattered:.2%}／吸収 {absorbed:.2%}／その他の減衰 {loss:.2%}')
+                        lines.append(f' 直進 {direct:.2%}／屈折 {refracted:.2%}／変換 {converted:.2%}')
+                    if budget:
+                        loss = sum(sum(r[1:5]) for r in budget)
+                        lines.append(f'仮想収支：次段へ {budget[-1][-1]:.2%}／反射等 {loss:.2%}（合計100%）')
+                    output.set('\n'.join(lines))
             keys = [f'tissue_{kind}_mode' for kind,_ in INDOOR_KINDS] + [key for key,_ in TISSUE_MODE_KEYS]
             traces = [(flags[key],flags[key].trace_add('write',refresh_modes)) for key in keys]
             def cleanup_modes(event):
