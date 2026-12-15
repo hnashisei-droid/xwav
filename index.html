@@ -28,7 +28,7 @@ main{max-width:1300px;margin:auto}
  #liveMix .line label{max-width:100%}
  #liveMix input[type=range]{min-width:0;flex:1}
 }
-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="291">v291</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
+</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="292">v292</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期">
   <div id="cloudPanel">
     <small id="cloudReceived" role="status"></small>
@@ -174,33 +174,14 @@ try{
   saveGroups('xwav-rates',rates);
   saveGroups('xwav-wave-details',waveDetails);
 }catch{}
-// Abstract adjacency only. These paths do not predict field strength.
-const regionPaths=[
-  '起点 表面 境界面 内部 中心部','表面 多層領域 内部',
-  '起点 側面 裏面 障害物背後 空洞 隙間 側面',
-  '内部 固体領域','境界面 液体領域','空洞 気体領域',
-  '表面 外装内部 内部空間 基板 配線 電子部品内部',
-  '隙間 内部空間 電池室 電池内部',
-  '内部空間 金属部の裏側','基板 基板内層 多層構造の最深部'
-].map(path=>path.split(' '));
-const coverageNames=[...new Set(regionPaths.flat()),'遮断領域（比較用）'];
-const coverageEdges=regionPaths.flatMap(path=>path.slice(1).map((name,i)=>
-  [coverageNames.indexOf(path[i]),coverageNames.indexOf(name)]));
-const regionSteps=virtualCoverage();
+// A universal domain is a modeling assumption, not a measured propagation result.
 function coverageModel(){
   if(!waveDetails[0].propagation.virtual_em_coverage)return {enabled:false};
-  return {enabled:true,model:'abstract_regions_v2',simulation_only:true,
-    regions:coverageNames,edges:coverageEdges,steps:regionSteps};
-}
-function virtualCoverage(){
- const adj=Array.from({length:coverageNames.length},()=>[]);
- for(const [a,b] of coverageEdges){adj[a].push(b);adj[b].push(a);}
- const steps=Array(coverageNames.length).fill(-1),queue=[0];steps[0]=0;
- for(let i=0;i<queue.length;i++){
-  const at=queue[i];
-  for(const next of adj[at])if(steps[next]<0){steps[next]=steps[at]+1;queue.push(next);}
- }
- return steps;
+  return {
+    enabled:true,simulation_only:true,model:'universal_domain_v1',
+    scope:'all_virtual_space',materials:'all',surfaces:'all',interiors:'all',
+    max_depth:null,requires_registration:false
+  };
 }
 const cloudFrequencyRefresh=[];
 const bands=["静的 0Hz","0Hz超〜3Hz未満","ELF","SLF","ULF","VLF","LF","MF","HF","VHF","UHF","SHF","EHF","遠赤外線 FIR","中赤外線 MIR","近赤外線 NIR","赤色","橙色","黄色","緑色","青色","藍色","紫色","UVA","UVB","UVC","EUV","軟X線","硬X線","γ線","超高周波γ線 3×10^20〜10^30Hz","超高周波γ線 10^30〜10^100Hz","超高周波γ線 10^100〜10^1000Hz","超高周波γ線 10^1000Hz以上（上限なし）","音波：超低周波音（20Hz未満）","音波：可聴音（20Hz〜20kHz）","音波：超音波（20kHz超・上限なし）","力学波：弾性波","力学波：地震波","力学波：水面波","力学波：内部波","力学波：衝撃波","重力波：時空の変動","物質波：電子波","物質波：中性子波","物質波：原子波","プラズマ波：電子波","プラズマ波：イオン波","スピン波：磁性体","熱波：温度変動","反応・興奮波：化学波","反応・興奮波：神経興奮波","力学波：縦波","力学波：横波","力学波：ねじり波","力学波：曲げ波","力学波：レイリー波","力学波：ラブ波","力学波：ラム波","流体波：毛細管波","流体波：重力表面波","流体波：ロスビー波","物質波：陽子波","物質波：分子波","物質波：イオン物質波","プラズマ波：アルヴェーン波","プラズマ波：磁気音波","結晶格子波：音響フォノン","結晶格子波：光学フォノン","量子集団波：第二音波","物質波：陽電子波","物質波：反陽子波","物質波：ミューオン波","物質波：ニュートリノ波","物質波：原子核の物質波","量子波：ディラック波（方程式による分類）","量子波：クライン・ゴルドン波（方程式による分類）","量子集団波：ゼロ音波（零音波）","量子集団波：第三音波","量子集団波：第四音波","量子集団波：ボゴリューボフ励起","プラズマ波：ラングミュア波","プラズマ波：イオン音波","プラズマ波：ホイッスラー波","プラズマ波：電子サイクロトロン波","プラズマ波：イオンサイクロトロン波","プラズマ波：バーンスタイン波","プラズマ波：ダスト音波","プラズマ波：下部混成波","プラズマ波：上部混成波","固体内の波：電荷密度波","固体内の波：スピン密度波","固体内の波：プラズモン","固体内の波：励起子波","固体内の波：磁気弾性波","結合波：フォノンポラリトン","結合波：励起子ポラリトン","結合波：マグノンポラリトン","結合波：表面プラズモンポラリトン","流体波：ケルビン波","流体波：慣性波","流体波：音響重力波","流体波：大気重力波","力学波：圧縮波","力学波：せん断波","力学波：ストーンリー波","力学波：ショルテ波","力学波：ブレースタイン・グリャーエフ波","非線形波：ソリトン","非線形波：ローグ波","非線形波：変調波"];
@@ -510,19 +491,13 @@ function saveFreq(){
 const commonCoverage=$('commonCoverage'),commonToggle=el('input'),commonLabel=el('label'),commonReport=el('output');
 commonToggle.type='checkbox';
 commonLabel.append(commonToggle,document.createTextNode(' 全物質モード'));
-commonCoverage.append(commonLabel,el('p','外装から基板・配線・電子部品や電池の内部まで、仮想的な接続をたどります。実物の透過率や電波の到達は予測しません。'),commonReport);
+commonCoverage.append(commonLabel,commonReport,el('p','仮想モデルの対象範囲です。実際の電波の到達や物質への作用は計算しません。'));
 function refreshCommonCoverage(){
-  commonToggle.checked=waveDetails[0].propagation.virtual_em_coverage;
-  if(!commonToggle.checked){commonReport.textContent='OFF';return;}
-  const {steps}=coverageModel(),targets=coverageNames.slice(1,-1);
-  const reached=targets.filter((_,i)=>steps[i+1]>=0);
-  const detail=el('details');
-  detail.append(el('summary','仮想経路の詳細'));
-  for(let n=1;n<=Math.max(...steps);n++){
-    detail.append(el('p',n+'段目　'+coverageNames.filter((_,i)=>steps[i]===n).join('・')));
-  }
-  detail.append(el('p','未接続：'+coverageNames.filter((_,i)=>steps[i]<0).join('・')));
-  commonReport.replaceChildren(el('p','仮想モデルで接続した領域　'+reached.length+' / '+targets.length),detail);
+  const model=coverageModel();
+  commonToggle.checked=model.enabled;
+  commonReport.textContent=model.enabled
+    ? ' ON ・ 仮想空間全体（すべての材質・表面・内部を含む）。個別登録不要、深さの制限なし。'
+    : ' OFF';
 }
 commonToggle.onchange=()=>{
   const next=waveDetails.map((g,i)=>i===0?{...g,propagation:{...g.propagation,virtual_em_coverage:commonToggle.checked}}:g);
@@ -634,7 +609,7 @@ refreshCommonCoverage();
    const rates=linkedMaterialRates().map(r=>[r.transmission,r.absorption,r.reflection])
    const settings={...fstate,virtual_coverage:coverageModel(),material_layout:'g1-g10-water',food_group:7,life_groups:true,hazard_group:10,
      additional_groups:{rates,propagation:waveDetails.map(g=>g.propagation)},wave_details:waveDetails}
-   return JSON.stringify({schema:'xwav.obs-settings.v1',version:291,simulation_only:true,settings,group_enabled:enabled,
+   return JSON.stringify({schema:'xwav.obs-settings.v1',version:292,simulation_only:true,settings,group_enabled:enabled,
      audio:{kind:'live 4FSK data',sample_rate:ctx.sampleRate,contains_simulation_frequencies:false}})
  }
  // 48 kHz, 40 frames per symbol, high pair first. Gzip includes CRC32.
@@ -867,7 +842,7 @@ onAuthStateChanged(auth,u=>{
       }
       initialSync=false;
       const v=s.val(),current=snapshot(),frequency=JSON.parse(v.frequency);
-      needsCompatibleFormat=(frequency.phase_difference?.enabled!==false&&frequency.phase_difference?.scope!=="each_frequency")||frequency.material_layout!=='g1-g10-water'||frequency.food_group!==7||frequency.life_groups!==true||frequency.hazard_group!==10||(frequency.additional_groups?.rates?.length??0)>names.length;
+      needsCompatibleFormat=frequency.virtual_coverage?.model==="abstract_regions_v2"||(frequency.phase_difference?.enabled!==false&&frequency.phase_difference?.scope!=="each_frequency")||frequency.material_layout!=='g1-g10-water'||frequency.food_group!==7||frequency.life_groups!==true||frequency.hazard_group!==10||(frequency.additional_groups?.rates?.length??0)>names.length;
       remoteKey=key(v);
       if(remoteKey!==sendingKey&&remoteKey!==key(current)){
         clearTimeout(timer);
