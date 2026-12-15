@@ -1,0 +1,163 @@
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -166,1 +166,1 @@
+-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="279">v279</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
++</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="280">v280</span></h1><p><a style="color:white" id="windowsDownload" href="XWAV_Windows.pyw" download>Windows版ダウンロード（配信版を確認中）</a></p></header><main>
+@@ -181,1 +181,1 @@
+-<section class="panel"><h2>OBS用シミュレーション音源</h2><p><small>OBS用の通常音声（48kHz、短い確認音）。周波数・伝搬条件はWAV内の独自データとJSONに記録します。設定周波数を音声として合成・放射しません。YouTube配信では独自データの保持は保証されないため、JSONは別途共有してください。</small></p><button type="button" id="obsWav">OBS用WAV保存</button> <button type="button" id="obsJson" disabled>同じ設定のJSON保存</button><p id="obsStatus" role="status"></p></section>
++<section class="panel"><h2>OBS用シミュレーション音源</h2><p><small>OBS用の通常音声（48kHz、短い確認音）。周波数・伝搬条件はWAV内の独自データとJSONに記録します。設定周波数を音声として合成・放射しません。YouTube配信では独自データの保持は保証されないため、JSONは別途共有してください。</small></p><p><small>用意したWAVの音声データは変更せず、XWAVの設定を独自メタデータとJSONに保存します。OBSでは通常の音声として再生され、YouTube配信にメタデータが引き継がれる保証はありません。</small></p><label>元のWAV音源 <input type="file" id="obsSource" accept=".wav,audio/wav"></label> <button type="button" id="obsTag">選択した音源に設定を記録</button> <button type="button" id="obsWav">確認音WAV保存</button> <button type="button" id="obsJson" disabled>同じ設定のJSON保存</button><p id="obsStatus" role="status"></p></section>
+@@ -1405,1 +1405,1 @@
+-  return {schema:'xwav.obs-settings.v1',version:279,simulation_only:true,settings:f,group_enabled:[...enabled],audio:{sample_rate:48000,channels:1,encoding:'PCM16',kind:'fixed audible test marker',contains_simulation_frequencies:false}};
++  return {schema:'xwav.obs-settings.v1',version:280,simulation_only:true,settings:f,group_enabled:[...enabled],audio:{sample_rate:48000,channels:1,encoding:'PCM16',kind:'fixed audible test marker',contains_simulation_frequencies:false}};
+@@ -1418,1 +1418,33 @@
+-let obsExportJson='';
++const OBS_WAV_LIMIT=128*1024*1024;
++function inspectObsWav(bytes){
++  if(bytes.length<12||bytes.length>OBS_WAV_LIMIT)throw Error('WAVは128MiB以下にしてください。');
++  const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
++  const tag=at=>String.fromCharCode(...bytes.subarray(at,at+4));
++  if(tag(0)!=='RIFF'||tag(8)!=='WAVE'||v.getUint32(4,true)+8!==bytes.length)throw Error('標準RIFF/WAVEのみ対応します。');
++  const chunks=[];let format=null,hasData=false;
++  for(let pos=12;pos<bytes.length;){
++    if(pos+8>bytes.length)throw Error('WAVチャンクが不正です。');
++    const id=tag(pos),n=v.getUint32(pos+4,true),end=pos+8+n+(n%2);
++    if(end>bytes.length)throw Error('WAVチャンクが不正です。');
++    if(id==='fmt '){
++      if(format||n<16)throw Error('WAV形式情報が不正です。');
++      format={format_tag:v.getUint16(pos+8,true),channels:v.getUint16(pos+10,true),sample_rate:v.getUint32(pos+12,true),bits_per_sample:v.getUint16(pos+22,true)};
++    }
++    if(id==='data'&&n>0)hasData=true;
++    if(id!=='xwav')chunks.push(bytes.subarray(pos,end));
++    pos=end;
++  }
++  if(!format||!hasData)throw Error('音声データまたは形式情報がありません。');
++  return {format,chunks};
++}
++function tagObsWav(parsed,meta){
++  const size=12+parsed.chunks.reduce((sum,c)=>sum+c.length,0)+8+meta.length+(meta.length%2);
++  if(size-8>0xffffffff)throw Error('WAVサイズ上限を超えています。');
++  const b=new Uint8Array(size),v=new DataView(b.buffer);
++  b.set([82,73,70,70],0);v.setUint32(4,size-8,true);b.set([87,65,86,69],8);
++  let pos=12;for(const c of parsed.chunks){b.set(c,pos);pos+=c.length;}
++  b.set([120,119,97,118],pos);v.setUint32(pos+4,meta.length,true);b.set(meta,pos+8);
++  return b;
++}
++let obsExportJson='';
++let obsExportName='XWAV_OBS';
+@@ -1424,1 +1456,2 @@
+-    obsDownload('XWAV_OBS.wav',new Blob([obsWav(obsExportJson)],{type:'audio/wav'}));
++    obsExportName='XWAV_OBS';
++    obsDownload('XWAV_OBS.wav',new Blob([obsWav(obsExportJson)],{type:'audio/wav'}));
+@@ -1429,1 +1462,18 @@
+-document.getElementById('obsJson').onclick=()=>{if(obsExportJson)obsDownload('XWAV_OBS.json',new Blob([obsExportJson],{type:'application/json'}));};
++document.getElementById('obsTag').onclick=async()=>{
++  const button=document.getElementById('obsTag'),status=document.getElementById('obsStatus'),file=document.getElementById('obsSource').files[0];
++  if(!file){status.textContent='元のWAV音源を選択してください。';return;}
++  button.disabled=true;
++  try{
++    if(file.size>OBS_WAV_LIMIT)throw Error('WAVは128MiB以下にしてください。');
++    const parsed=inspectObsWav(new Uint8Array(await file.arrayBuffer()));
++    const settings=obsSettings();
++    settings.audio={...parsed.format,kind:'user supplied audio, unchanged',simulation_metadata_only:true};
++    const json=JSON.stringify(settings,null,2),wav=tagObsWav(parsed,new TextEncoder().encode(json));
++    obsExportName=file.name.replace(/\.wav$/i,'')+'_XWAV';
++    obsDownload(obsExportName+'.wav',new Blob([wav],{type:'audio/wav'}));
++    obsExportJson=json;document.getElementById('obsJson').disabled=false;
++    status.textContent='元の音声を変更せず保存しました。同じ設定のJSONも保存できます。';
++  }catch(err){status.textContent='書き出し失敗：'+err.message;}
++  finally{button.disabled=false;}
++};
++document.getElementById('obsJson').onclick=()=>{if(obsExportJson)obsDownload(obsExportName+'.json',new Blob([obsExportJson],{type:'application/json'}));};
+diff --git a/XWAV_Windows.pyw b/XWAV_Windows.pyw
+--- a/XWAV_Windows.pyw
++++ b/XWAV_Windows.pyw
+@@ -14,1 +14,1 @@
+-APP_VERSION = 279
++APP_VERSION = 280
+@@ -33,1 +33,46 @@
+-def symbolic_tiny_step(raw):
++OBS_WAV_LIMIT = 128*1024*1024
++
++
++def inspect_obs_wav(raw):
++    import struct
++    if len(raw) < 12 or len(raw) > OBS_WAV_LIMIT:
++        raise ValueError('WAVは128MiB以下にしてください。')
++    if raw[:4] != b'RIFF' or raw[8:12] != b'WAVE' or struct.unpack_from('<I',raw,4)[0]+8 != len(raw):
++        raise ValueError('標準RIFF/WAVEのみ対応します。')
++    chunks = []
++    fmt = None
++    has_data = False
++    pos = 12
++    view = memoryview(raw)
++    while pos < len(raw):
++        if pos+8 > len(raw):
++            raise ValueError('WAVチャンクが不正です。')
++        name = raw[pos:pos+4]
++        n = struct.unpack_from('<I',raw,pos+4)[0]
++        end = pos+8+n+n%2
++        if end > len(raw):
++            raise ValueError('WAVチャンクが不正です。')
++        if name == b'fmt ':
++            if fmt is not None or n < 16:
++                raise ValueError('WAV形式情報が不正です。')
++            tag,channels,rate,_,_,bits = struct.unpack_from('<HHIIHH',raw,pos+8)
++            fmt = dict(format_tag=tag,channels=channels,sample_rate=rate,bits_per_sample=bits)
++        if name == b'data' and n > 0:
++            has_data = True
++        if name != b'xwav':
++            chunks.append(view[pos:end])
++        pos = end
++    if fmt is None or not has_data:
++        raise ValueError('音声データまたは形式情報がありません。')
++    return fmt,chunks
++
++
++def tag_obs_wav(chunks,metadata):
++    import struct
++    size = 4+sum(len(c) for c in chunks)+8+len(metadata)+len(metadata)%2
++    if size > 0xffffffff:
++        raise ValueError('WAVサイズ上限を超えています。')
++    return b''.join([b'RIFF',struct.pack('<I',size),b'WAVE',*chunks,b'xwav',struct.pack('<I',len(metadata)),metadata,b'\x00' if len(metadata)%2 else b''])
++
++
++def symbolic_tiny_step(raw):
+@@ -2984,1 +3029,2 @@
+-        ttk.Button(footer, text='OBS用WAV保存', command=self.export_obs_wav).pack(side='left', padx=(0,4))
++        ttk.Button(footer, text='音源に設定を記録', command=lambda: self.export_obs_wav(True)).pack(side='left', padx=(0,4))
++        ttk.Button(footer, text='確認音WAV保存', command=self.export_obs_wav).pack(side='left', padx=(0,4))
+@@ -3369,3 +3415,9 @@
+-    def export_obs_wav(self):
+-        from tkinter import filedialog
+-        target = filedialog.asksaveasfilename(parent=self, title='OBS用確認音と設定を保存', defaultextension='.wav', initialfile='XWAV_OBS.wav', filetypes=[('WAV音源','*.wav')])
++    def export_obs_wav(self, use_source=False):
++        from tkinter import filedialog
++        source = None
++        if use_source:
++            selected = filedialog.askopenfilename(parent=self,title='元のWAV音源を選択',filetypes=[('WAV音源','*.wav')])
++            if not selected:
++                return
++            source = Path(selected)
++        target = filedialog.asksaveasfilename(parent=self, title='OBS用音源と設定を保存', defaultextension='.wav', initialfile=source.stem+'_XWAV.wav' if source else 'XWAV_OBS.wav', filetypes=[('WAV音源','*.wav')])
+@@ -3378,1 +3430,4 @@
+-        json_path = wav_path.with_suffix('.json')
++        if source is not None and wav_path.resolve() == source.resolve():
++            messagebox.showerror('保存先','元の音源とは別のファイルに保存してください。',parent=self)
++            return
++        json_path = wav_path.with_suffix('.json')
+@@ -3387,2 +3442,9 @@
+-            metadata = json.dumps(data,ensure_ascii=False,indent=2).encode('utf-8')
+-            wav_path.write_bytes(obs_wav_bytes(metadata))
++            if source is not None:
++                if source.stat().st_size > OBS_WAV_LIMIT:
++                    raise ValueError('WAVは128MiB以下にしてください。')
++                with source.open('rb') as stream:
++                    raw = stream.read(OBS_WAV_LIMIT+1)
++                fmt,chunks = inspect_obs_wav(raw)
++                data['audio'] = dict(fmt,kind='user supplied audio, unchanged',simulation_metadata_only=True)
++            metadata = json.dumps(data,ensure_ascii=False,indent=2).encode('utf-8')
++            wav_path.write_bytes(tag_obs_wav(chunks,metadata) if source is not None else obs_wav_bytes(metadata))
+@@ -3393,1 +3455,1 @@
+-        messagebox.showinfo('OBS用ファイルを保存',str(wav_path)+'\n'+str(json_path)+'\n\n'+"OBS用の通常音声（48kHz、短い確認音）。周波数・伝搬条件はWAV内の独自データとJSONに記録します。設定周波数を音声として合成・放射しません。YouTube配信では独自データの保持は保証されないため、JSONは別途共有してください。",parent=self)
++        messagebox.showinfo('OBS用ファイルを保存',str(wav_path)+'\n'+str(json_path)+'\n\n'+"用意したWAVの音声データは変更せず、XWAVの設定を独自メタデータとJSONに保存します。OBSでは通常の音声として再生され、YouTube配信にメタデータが引き継がれる保証はありません。" if source is not None else str(wav_path)+'\n'+str(json_path)+'\n確認音を保存しました。',parent=self)
