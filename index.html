@@ -28,7 +28,7 @@ main{max-width:1300px;margin:auto}
  #liveMix .line label{max-width:100%}
  #liveMix input[type=range]{min-width:0;flex:1}
 }
-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="290">v290</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
+</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="291">v291</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期">
   <div id="cloudPanel">
     <small id="cloudReceived" role="status"></small>
@@ -174,7 +174,24 @@ try{
   saveGroups('xwav-rates',rates);
   saveGroups('xwav-wave-details',waveDetails);
 }catch{}
-const coverageNames=["起点","表面","側面","裏面","内部","中心部","境界面","多層領域","隙間","空洞","障害物背後","固体領域","液体領域","気体領域","遮断領域（比較用）"],coverageEdges=[[0,1],[0,2],[1,6],[1,7],[2,3],[2,8],[3,10],[6,4],[7,4],[4,5],[8,9],[9,10],[4,11],[6,12],[9,13]];
+// Abstract adjacency only. These paths do not predict field strength.
+const regionPaths=[
+  '起点 表面 境界面 内部 中心部','表面 多層領域 内部',
+  '起点 側面 裏面 障害物背後 空洞 隙間 側面',
+  '内部 固体領域','境界面 液体領域','空洞 気体領域',
+  '表面 外装内部 内部空間 基板 配線 電子部品内部',
+  '隙間 内部空間 電池室 電池内部',
+  '内部空間 金属部の裏側','基板 基板内層 多層構造の最深部'
+].map(path=>path.split(' '));
+const coverageNames=[...new Set(regionPaths.flat()),'遮断領域（比較用）'];
+const coverageEdges=regionPaths.flatMap(path=>path.slice(1).map((name,i)=>
+  [coverageNames.indexOf(path[i]),coverageNames.indexOf(name)]));
+const regionSteps=virtualCoverage();
+function coverageModel(){
+  if(!waveDetails[0].propagation.virtual_em_coverage)return {enabled:false};
+  return {enabled:true,model:'abstract_regions_v2',simulation_only:true,
+    regions:coverageNames,edges:coverageEdges,steps:regionSteps};
+}
 function virtualCoverage(){
  const adj=Array.from({length:coverageNames.length},()=>[]);
  for(const [a,b] of coverageEdges){adj[a].push(b);adj[b].push(a);}
@@ -493,12 +510,19 @@ function saveFreq(){
 const commonCoverage=$('commonCoverage'),commonToggle=el('input'),commonLabel=el('label'),commonReport=el('output');
 commonToggle.type='checkbox';
 commonLabel.append(commonToggle,document.createTextNode(' 全物質モード'));
-commonCoverage.append(commonLabel,el('p','仮想領域を走査します。訪問率は実際の透過率や到達率を示すものではありません。'),commonReport);
+commonCoverage.append(commonLabel,el('p','外装から基板・配線・電子部品や電池の内部まで、仮想的な接続をたどります。実物の透過率や電波の到達は予測しません。'),commonReport);
 function refreshCommonCoverage(){
   commonToggle.checked=waveDetails[0].propagation.virtual_em_coverage;
   if(!commonToggle.checked){commonReport.textContent='OFF';return;}
-  const steps=virtualCoverage(),targets=coverageNames.slice(1,-1),reached=targets.filter((_,i)=>steps[i+1]>=0);
-  commonReport.replaceChildren(el('p','抽象対象の訪問率：'+(100*reached.length/targets.length).toFixed(0)+'%（'+reached.length+'/'+targets.length+'）'),el('p','訪問：'+reached.join('・')),el('p','未接続：'+coverageNames.filter((_,i)=>steps[i]<0).join('・')));
+  const {steps}=coverageModel(),targets=coverageNames.slice(1,-1);
+  const reached=targets.filter((_,i)=>steps[i+1]>=0);
+  const detail=el('details');
+  detail.append(el('summary','仮想経路の詳細'));
+  for(let n=1;n<=Math.max(...steps);n++){
+    detail.append(el('p',n+'段目　'+coverageNames.filter((_,i)=>steps[i]===n).join('・')));
+  }
+  detail.append(el('p','未接続：'+coverageNames.filter((_,i)=>steps[i]<0).join('・')));
+  commonReport.replaceChildren(el('p','仮想モデルで接続した領域　'+reached.length+' / '+targets.length),detail);
 }
 commonToggle.onchange=()=>{
   const next=waveDetails.map((g,i)=>i===0?{...g,propagation:{...g.propagation,virtual_em_coverage:commonToggle.checked}}:g);
@@ -608,9 +632,9 @@ refreshCommonCoverage();
  levels()
  function snapshotLive(){
    const rates=linkedMaterialRates().map(r=>[r.transmission,r.absorption,r.reflection])
-   const settings={...fstate,material_layout:'g1-g10-water',food_group:7,life_groups:true,hazard_group:10,
+   const settings={...fstate,virtual_coverage:coverageModel(),material_layout:'g1-g10-water',food_group:7,life_groups:true,hazard_group:10,
      additional_groups:{rates,propagation:waveDetails.map(g=>g.propagation)},wave_details:waveDetails}
-   return JSON.stringify({schema:'xwav.obs-settings.v1',version:290,simulation_only:true,settings,group_enabled:enabled,
+   return JSON.stringify({schema:'xwav.obs-settings.v1',version:291,simulation_only:true,settings,group_enabled:enabled,
      audio:{kind:'live 4FSK data',sample_rate:ctx.sampleRate,contains_simulation_frequencies:false}})
  }
  // 48 kHz, 40 frames per symbol, high pair first. Gzip includes CRC32.
@@ -752,7 +776,7 @@ function snapshot(){
   const rates=linkedMaterialRates().map(r=>[r.transmission,r.absorption,r.reflection]);
   // Four empty slots keep the existing cloud protocol compatible.
   const additional_groups={rates,propagation};
-  return {frequency:JSON.stringify({...fstate,material_layout:'g1-g10-water',food_group:7,life_groups:true,hazard_group:10,additional_groups,wave_details}),rates:'[[0,0,0],[0,0,0],[0,0,0],[0,0,0]]'};
+  return {frequency:JSON.stringify({...fstate,virtual_coverage:coverageModel(),material_layout:'g1-g10-water',food_group:7,life_groups:true,hazard_group:10,additional_groups,wave_details}),rates:'[[0,0,0],[0,0,0],[0,0,0],[0,0,0]]'};
 }
 function extraRows(f,key){
   const extra=f.additional_groups;
