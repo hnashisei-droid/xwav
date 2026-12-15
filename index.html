@@ -28,7 +28,7 @@ main{max-width:1300px;margin:auto}
  #liveMix .line label{max-width:100%}
  #liveMix input[type=range]{min-width:0;flex:1}
 }
-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="284">v284</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
+</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="285">v285</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期">
   <div id="cloudPanel">
     <small id="cloudReceived" role="status"></small>
@@ -73,7 +73,6 @@ main{max-width:1300px;margin:auto}
 <div id="commonCoverage"></div>
 <p>BIT指数：0（固定） <label><input id="resonanceEnabled" type="checkbox"> 仮想共鳴</label> <span id="resonanceSummary" aria-live="polite"></span></p>
 <div id="freqLists" class="groups"></div>
-<button id="export">設定JSON保存</button>
 </section></main><script>
 const $=id=>document.getElementById(id);
 const names=["水分子","水分子","水分子","金属・鉱物・土・建材","プラスチック","色材・着色剤","食材","植物","人体・動物","有害生物・有害物質"].map((name,i)=>`G${i+1}：${name}`);
@@ -336,9 +335,6 @@ function registrationCount(state){
 const oldUltrasound=["音波：超音波（20kHz超〜1MHz未満）","音波：高周波超音波（1MHz〜1GHz未満）","音波：極超音波（1GHz〜1THz未満）","音波：テラヘルツ音響波（1〜10THz）","音波：高周波フォノン（THz帯・仮想）","音波：極超音波（1GHz以上）"];
 const bandMode=(plus,minus)=>plus&&minus?'両方':plus?'正のみ':'負のみ';
 const sineWave=['正弦波'];
-function resonanceDemo(){
-  return Array.from({length:21},(_,i)=>{const x=(i-10)/20;return [x,...[2,5,10].map(q=>1/(1+(2*q*x)**2))];});
-}
 function normalizeMovingReceiver(raw){
   raw=raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{};
   if(!('sound' in raw)&&!('light' in raw)){
@@ -453,22 +449,6 @@ function saveFreq(){
     renderMoving();
   });
   renderMoving();p.append(moving);
-  const resonanceLesson=el('details');
-  resonanceLesson.append(el('summary','共鳴応答曲線（学習用）'),el('p','規格化ローレンツ型の模式曲線。横軸：無次元離調、縦軸：相対応答（中心=1）。'));
-  const plot=el('canvas');plot.width=560;plot.height=260;plot.style.maxWidth='100%';plot.style.height='auto';resonanceLesson.append(plot);
-  const ctx=plot.getContext('2d');
-  if(ctx){
-    ctx.fillStyle='white';ctx.fillRect(0,0,560,260);
-    ctx.strokeStyle='#64748b';ctx.beginPath();ctx.moveTo(45,15);ctx.lineTo(45,215);ctx.lineTo(545,215);ctx.stroke();
-    ctx.font='12px sans-serif';ctx.fillStyle='#334155';ctx.textAlign='center';
-    for(const [x,label] of [[45,'−0.5'],[295,'0'],[545,'0.5']])ctx.fillText(label,x,232);
-    for(const [y,label] of [[15,'1'],[115,'0.5'],[215,'0']])ctx.fillText(label,25,y+4);
-    const rows=resonanceDemo();
-    [[2,'#2563eb'],[5,'#059669'],[10,'#9333ea']].forEach(([q,color],i)=>{
-      ctx.strokeStyle=color;ctx.lineWidth=2;ctx.beginPath();rows.forEach((row,j)=>{const x=295+500*row[0],y=215-200*row[i+1];if(j)ctx.lineTo(x,y);else ctx.moveTo(x,y);});ctx.stroke();ctx.fillStyle=color;ctx.fillText('Q='+q,110+155*i,250);
-    });
-  }
-  resonanceLesson.append(el('small','架空の応答を比較する独立教材です。物質固有周波数、G設定、共振倍率、発信・生体作用とは連動しません。'));p.append(resonanceLesson);
   p.append(el('h2','高調波（仮想）'));
   const harmonic=el('label'),enabled=el('input');
   enabled.type='checkbox';enabled.checked=fstate.harmonics.enabled;
@@ -607,17 +587,6 @@ commonToggle.onchange=()=>{
   catch{refreshCommonCoverage();commonReport.append(el('p','自動保存できませんでした。'));}
 };
 refreshCommonCoverage();
-$('export').onclick=()=>{
-  const settings={frequency:fstate,groups:names,enabled,waveDetails,
-    rates:rates.map(([transmission,absorption])=>({
-      transmission,absorption,reflection:remaining(transmission,absorption)
-    }))};
-  const link=el('a');
-  link.href=URL.createObjectURL(new Blob([JSON.stringify(settings,null,2)],{type:'application/json'}));
-  link.download='xwav-web-settings.json';
-  link.click();
-  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
-};
 ;(()=>{
  const ui=id=>document.getElementById('lm'+id)
  const phone=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)
@@ -719,7 +688,7 @@ $('export').onclick=()=>{
    const rates=linkedMaterialRates().map(r=>[r.transmission,r.absorption,r.reflection])
    const settings={...fstate,material_layout:'g1-g10-water',food_group:7,life_groups:true,hazard_group:10,
      additional_groups:{rates,propagation:waveDetails.map(g=>g.propagation)},wave_details:waveDetails}
-   return JSON.stringify({schema:'xwav.obs-settings.v1',version:284,simulation_only:true,settings,group_enabled:enabled,
+   return JSON.stringify({schema:'xwav.obs-settings.v1',version:285,simulation_only:true,settings,group_enabled:enabled,
      audio:{kind:'live 4FSK data',sample_rate:ctx.sampleRate,contains_simulation_frequencies:false}})
  }
  // 48 kHz, 40 frames per symbol, high pair first. Gzip includes CRC32.
