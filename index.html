@@ -28,7 +28,7 @@ main{max-width:1300px;margin:auto}
  #liveMix .line label{max-width:100%}
  #liveMix input[type=range]{min-width:0;flex:1}
 }
-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="297">v297</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
+</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="298">v298</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期">
   <div id="cloudPanel">
     <small id="cloudReceived" role="status"></small>
@@ -359,9 +359,33 @@ function fullPhase(state){
     relative_intensity:{formula:'2+2*cos(delta_deg*pi/180)',min:0,max:4,uniform_mean:2}
   };
 }
+function normalizeAmplitude(value){return typeof value==='number'&&Number.isFinite(value)&&value>=0&&value<=1000000?value:1}
+function canonicalVirtualHz(raw){
+  if(typeof raw!=='string'||raw.length>128)return null;
+  const m=raw.trim().match(/^([+-]?)(?:(\d+)(?:\.(\d*))?|\.(\d+))(?:[eE]([+-]?\d{1,7}))?$/);
+  if(!m)return null;
+  const whole=m[2]??'',fraction=m[3]??m[4]??'',exp=Number(m[5]??0);
+  const digits=whole+fraction,first=digits.search(/[1-9]/);
+  if(first<0)return '0';
+  const power=exp+whole.length-first-1;
+  if(Math.abs(power)>1000000)return null;
+  const significant=digits.slice(first).replace(/0+$/,'');
+  return (m[1]==='-'?'-':'')+significant[0]+(significant.length>1?'.'+significant.slice(1):'')+'e'+power;
+}
+function normalizeVirtualAmplitude(raw){
+  const map=new Map();
+  for(const row of Array.isArray(raw?.overrides)?raw.overrides.slice(0,256):[]){
+    const hz=canonicalVirtualHz(row?.hz),a=row?.multiplier;
+    if(hz!==null&&typeof a==='number'&&Number.isFinite(a)&&a>=0&&a<=1000000&&a!==1)map.set(hz,a);
+  }
+  return {schema:'symbolic_amplitude_v1',global_multiplier:normalizeAmplitude(raw?.global_multiplier),
+    overrides:[...map].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([hz,multiplier])=>({hz,multiplier})),
+    scope:'registered_frequencies_only',combination:'global_times_exact_frequency_multiplier',
+    relative_squared_amplitude:'effective_amplitude_multiplier_squared',simulation_only:true,physical_power_calculated:false};
+}
 function normalizeFrequency(f){
   const out={bit:'0',continuous:f.continuous!==false,duty_percent:normalizeDuty(f.duty_percent),interference_model:f.phase_difference?.enabled===false?'incoherent':'coherent_equal_pair',virtual_propagation:{doppler_shift_hz:0,distance_gain:1},bands:[],band_signs:{},basic_waves:sineWave,waves:sineWave,composite:[],
-    modes:[]};
+    modes:[],virtual_amplitude:normalizeVirtualAmplitude(f.virtual_amplitude)};
   const active=new Map(),valid=new Set(bands);
   for(const name of Array.isArray(f.bands)?f.bands:[]){
     const base=name.replace(/ \[\d+\/\d+\]$/,'').split(' / ')[0];
@@ -432,6 +456,54 @@ function saveFreq(){
   duty.onchange=()=>{fstate.duty_percent=normalizeDuty(Number(duty.value));saveFreq();refreshCommonCoverage();};
   timing.append(duty);p.append(timing);
   p.append(el("hr"),phaseLabel,phaseStatus);
+  const ampPanel=el('details');ampPanel.open=true;
+  ampPanel.append(el('summary','仮想周波数の振幅・出力倍率'));
+  ampPanel.append(el('p','音源の音量・設定信号の音量とは独立した、無次元の数学モデル設定です。実際の波の発生や電力は変化しません。'));
+  const globalLabel=el('label','全登録周波数 共通振幅倍率 × '),globalAmp=el('input'),globalStatus=el('p');
+  function amplitudeInput(input){input.type='number';input.min='0';input.max='1000000';input.step='any';input.style.width='120px';}
+  amplitudeInput(globalAmp);globalAmp.setAttribute('aria-label','全登録周波数 共通振幅倍率');
+  globalLabel.append(globalAmp);ampPanel.append(globalLabel,globalStatus);
+  const exact=el('details');exact.append(el('summary','個別周波数の追加倍率'));
+  const hzLabel=el('label','周波数 (Hz) '),hz=el('input'),extraLabel=el('label',' 個別振幅倍率 × '),extra=el('input');
+  hz.type='text';hz.maxLength=128;hz.placeholder='例: -1000, 1e1000, 0';hz.setAttribute('aria-label','個別周波数 Hz');
+  amplitudeInput(extra);extra.value='1';extra.setAttribute('aria-label','個別振幅倍率');
+  hzLabel.append(hz);extraLabel.append(extra);
+  const add=el('button','登録・変更'),clear=el('button','個別倍率を全解除'),status=el('p'),rows=el('div');
+  add.type=clear.type='button';
+  exact.append(el('p','共通倍率 × 個別倍率を、登録済みの一致する周波数に適用します。未登録の周波数を追加する機能ではありません。1倍は個別設定解除。最大256件。'),hzLabel,extraLabel,add,clear,status,rows);
+  ampPanel.append(exact);p.append(ampPanel);
+  function refreshAmplitude(){
+    const model=fstate.virtual_amplitude;
+    globalAmp.value=String(model.global_multiplier);
+    globalStatus.textContent='共通振幅 × '+model.global_multiplier+' ／ 振幅二乗比 × '+model.global_multiplier**2+'（仮想指標）';
+    rows.replaceChildren();
+    for(const item of model.overrides){
+      const row=el('div'),remove=el('button','解除'),effective=model.global_multiplier*item.multiplier;
+      remove.type='button';remove.onclick=()=>{
+        model.overrides=model.overrides.filter(x=>x.hz!==item.hz);commitAmplitude();
+      };
+      row.append(el('span',item.hz+' Hz：個別 × '+item.multiplier+' ／ 合成振幅 × '+effective+' ／ 二乗比 × '+effective**2+' '),remove);rows.append(row);
+    }
+    if(!model.overrides.length)rows.append(el('small','個別設定なし'));
+  }
+  function commitAmplitude(){
+    fstate.virtual_amplitude=normalizeVirtualAmplitude(fstate.virtual_amplitude);
+    saveFreq();refreshAmplitude();
+  }
+  globalAmp.onchange=()=>{
+    if(globalAmp.value===''||!globalAmp.validity.valid){refreshAmplitude();status.textContent='倍率は0〜1000000の範囲で入力してください。';return;}
+    fstate.virtual_amplitude.global_multiplier=Number(globalAmp.value);status.textContent='';commitAmplitude();
+  };
+  add.onclick=()=>{
+    const key=canonicalVirtualHz(hz.value),value=Number(extra.value),model=fstate.virtual_amplitude;
+    if(key===null||extra.value===''||!extra.validity.valid){status.textContent='周波数または倍率の入力が不正です。';return;}
+    const next=model.overrides.filter(x=>x.hz!==key);
+    if(value!==1&&next.length>=256){status.textContent='個別設定は最大256件です。';return;}
+    if(value!==1)next.push({hz:key,multiplier:value});
+    model.overrides=next;commitAmplitude();status.textContent='設定を更新しました。';
+  };
+  clear.onclick=()=>{if(!fstate.virtual_amplitude.overrides.length)return;fstate.virtual_amplitude.overrides=[];commitAmplitude();status.textContent='個別設定を解除しました。';};
+  cloudFrequencyRefresh.push(refreshAmplitude);refreshAmplitude();
   $('freqLists').append(p);
 }
 {
@@ -632,7 +704,7 @@ refreshCommonCoverage();
    const rates=linkedMaterialRates().map(r=>[r.transmission,r.absorption,r.reflection])
    const settings={...fstate,virtual_coverage:coverageModel(),material_layout:'g1-g10-water',food_group:7,life_groups:true,hazard_group:10,
      additional_groups:{rates,propagation:waveDetails.map(g=>g.propagation)},wave_details:waveDetails}
-   return JSON.stringify({schema:'xwav.obs-settings.v1',version:297,simulation_only:true,settings,group_enabled:enabled,
+   return JSON.stringify({schema:'xwav.obs-settings.v1',version:298,simulation_only:true,settings,group_enabled:enabled,
      audio:{kind:'live 4FSK data',sample_rate:ctx.sampleRate,contains_simulation_frequencies:false}})
  }
  // 48 kHz, 40 frames per symbol, high pair first. Gzip includes CRC32.
@@ -865,7 +937,7 @@ onAuthStateChanged(auth,u=>{
       }
       initialSync=false;
       const v=s.val(),current=snapshot(),frequency=JSON.parse(v.frequency);
-      needsCompatibleFormat=["abstract_regions_v2","universal_domain_v1","universal_domain_v2","universal_domain_v3","universal_domain_v4","virtual_space_fill_v1"].includes(frequency.virtual_coverage?.model)||(frequency.phase_difference?.enabled!==false&&frequency.phase_difference?.scope!=="each_frequency")||frequency.material_layout!=='g1-g10-water'||frequency.food_group!==7||frequency.life_groups!==true||frequency.hazard_group!==10||(frequency.additional_groups?.rates?.length??0)>names.length;
+      needsCompatibleFormat=frequency.virtual_amplitude?.schema!=="symbolic_amplitude_v1"||["abstract_regions_v2","universal_domain_v1","universal_domain_v2","universal_domain_v3","universal_domain_v4","virtual_space_fill_v1"].includes(frequency.virtual_coverage?.model)||(frequency.phase_difference?.enabled!==false&&frequency.phase_difference?.scope!=="each_frequency")||frequency.material_layout!=='g1-g10-water'||frequency.food_group!==7||frequency.life_groups!==true||frequency.hazard_group!==10||(frequency.additional_groups?.rates?.length??0)>names.length;
       remoteKey=key(v);
       if(remoteKey!==sendingKey&&remoteKey!==key(current)){
         clearTimeout(timer);
