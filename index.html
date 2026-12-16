@@ -28,7 +28,7 @@ main{max-width:1300px;margin:auto}
  #liveMix .line label{max-width:100%}
  #liveMix input[type=range]{min-width:0;flex:1}
 }
-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="296">v296</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
+</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="297">v297</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期">
   <div id="cloudPanel">
     <small id="cloudReceived" role="status"></small>
@@ -179,10 +179,16 @@ try{
 // This is not a physical field, intensity, exposure, or material interaction.
 function coverageModel(){
   if(!waveDetails[0].propagation.virtual_em_coverage)return {enabled:false};
+  const duty=normalizeDuty(fstate.duty_percent);
+  const timeContinuous=duty===100;
   return {
-    enabled:true,simulation_only:true,model:'virtual_space_fill_v1',
+    enabled:true,simulation_only:true,model:'virtual_space_fill_v2',
     scope:'all_virtual_space',domain:'R3',coordinate_membership:'all_points_by_definition',
     frequency_scope:'all_registered_frequencies',frequency_signs:'as_registered',
+    temporal:{domain:'abstract_model_time',scope:timeContinuous?'all_model_times':duty===0?'no_active_times':'time_average_only',
+      duty_percent:duty,continuous:timeContinuous,average_membership:duty/100,
+      time_discretization:'none',specific_schedule_defined:false},
+    spacetime_membership:timeContinuous?'all_points_at_all_model_times':duty===0?'empty':'all_points_when_active',
     materials:'independent',surfaces:'all',interiors:'all',
     sealed_regions:'included_by_definition',occlusion:'not_applicable',
     requires_registration:false,requires_path:false,max_depth:null,max_distance:null,
@@ -423,7 +429,7 @@ function saveFreq(){
     refreshMode();
   });
   duty.value=String(fstate.duty_percent);
-  duty.onchange=()=>{fstate.duty_percent=normalizeDuty(Number(duty.value));saveFreq();};
+  duty.onchange=()=>{fstate.duty_percent=normalizeDuty(Number(duty.value));saveFreq();refreshCommonCoverage();};
   timing.append(duty);p.append(timing);
   p.append(el("hr"),phaseLabel,phaseStatus);
   $('freqLists').append(p);
@@ -498,20 +504,22 @@ function saveFreq(){
 const commonCoverage=$('commonCoverage'),commonToggle=el('input'),commonLabel=el('label'),commonReport=el('output');
 commonToggle.type='checkbox';
 commonLabel.append(commonToggle,document.createTextNode(' 全空間充填モード（仮想）'));
-commonCoverage.append(commonLabel,commonReport,el('p','三次元の抽象空間に、登録済み周波数が存在すると仮定する数学モデルです。実際の電波の到達・強度・物質への作用は計算しません。'));
+commonCoverage.append(commonLabel,commonReport,el('p','三次元の抽象空間と仮想時間を組み合わせ、登録済み周波数の存在範囲を定義する数学モデルです。実際の電波の到達・強度・物質への作用は計算しません。'));
 const fillDetails=el('details');
 commonCoverage.append(fillDetails);
 function refreshCommonCoverage(){
   const model=coverageModel();
   commonToggle.checked=model.enabled;
-  commonReport.textContent=model.enabled?' ON ・ 仮想全座標を定義上の到達済みとします。':' OFF';
+  commonReport.textContent=!model.enabled?' OFF':model.temporal.continuous?' ON ・ 全座標 × 全仮想時刻（時間100%）':model.temporal.duty_percent===0?' ON ・ 時間0%（仮想的に非活動）':' ON ・ 全座標 × 時間平均 '+model.temporal.duty_percent+'%';
   fillDetails.hidden=!model.enabled;
   if(!model.enabled)return;
-  fillDetails.replaceChildren(el('summary','全空間充填の定義'),
+  fillDetails.replaceChildren(el('summary','全空間充填 × 時間連続性の定義'),
     el('p','座標：三次元の抽象空間 R³ の全点。座標の列挙や経路探索は行いません。'),
     el('p','表面・内部・閉じた空洞・遮蔽の背後を区別しません。材質・登録素材の有無は条件にしません。'),
     el('p','登録済み周波数の集合全体（選択した正負の符号と0 Hzを含む）に同じ定義を適用します。未登録周波数を追加する機能ではありません。'),
-    el('p','距離・深度で到達集合を制限しません。抽象的な到達指標は常に1です。強度・エネルギー・位相の物理的な値を意味しません。'),
+    el('p','距離・深度で空間の集合を制限しません。空間の抽象的な指標は1です。強度・エネルギー・位相の物理的な値を意味しません。'),
+    el('p',model.temporal.continuous?'時間100%：モデル内の全時刻を含み、時間刻みや休止区間は定義しません。全座標と全時刻の組を一括定義します。':model.temporal.duty_percent===0?'時間0%：仮想時間内で非活動と定義します。':'時間'+model.temporal.duty_percent+'%：時間平均の活動割合のみを定義します。個々の活動時刻やパルス間隔は未定義です。'),
+    el('small','時間設定は上部の「時間連続性（仮想）」と共通です。音声再生時間や物理的な波の連続性を変更する設定ではありません。'),
     el('small','この仮想定義は既存の音声出力や他の伝搬設定とは独立しています。現実の空間への伝搬を保証するものではありません。'));
 }
 commonToggle.onchange=()=>{
@@ -624,7 +632,7 @@ refreshCommonCoverage();
    const rates=linkedMaterialRates().map(r=>[r.transmission,r.absorption,r.reflection])
    const settings={...fstate,virtual_coverage:coverageModel(),material_layout:'g1-g10-water',food_group:7,life_groups:true,hazard_group:10,
      additional_groups:{rates,propagation:waveDetails.map(g=>g.propagation)},wave_details:waveDetails}
-   return JSON.stringify({schema:'xwav.obs-settings.v1',version:296,simulation_only:true,settings,group_enabled:enabled,
+   return JSON.stringify({schema:'xwav.obs-settings.v1',version:297,simulation_only:true,settings,group_enabled:enabled,
      audio:{kind:'live 4FSK data',sample_rate:ctx.sampleRate,contains_simulation_frequencies:false}})
  }
  // 48 kHz, 40 frames per symbol, high pair first. Gzip includes CRC32.
@@ -857,7 +865,7 @@ onAuthStateChanged(auth,u=>{
       }
       initialSync=false;
       const v=s.val(),current=snapshot(),frequency=JSON.parse(v.frequency);
-      needsCompatibleFormat=["abstract_regions_v2","universal_domain_v1","universal_domain_v2","universal_domain_v3","universal_domain_v4"].includes(frequency.virtual_coverage?.model)||(frequency.phase_difference?.enabled!==false&&frequency.phase_difference?.scope!=="each_frequency")||frequency.material_layout!=='g1-g10-water'||frequency.food_group!==7||frequency.life_groups!==true||frequency.hazard_group!==10||(frequency.additional_groups?.rates?.length??0)>names.length;
+      needsCompatibleFormat=["abstract_regions_v2","universal_domain_v1","universal_domain_v2","universal_domain_v3","universal_domain_v4","virtual_space_fill_v1"].includes(frequency.virtual_coverage?.model)||(frequency.phase_difference?.enabled!==false&&frequency.phase_difference?.scope!=="each_frequency")||frequency.material_layout!=='g1-g10-water'||frequency.food_group!==7||frequency.life_groups!==true||frequency.hazard_group!==10||(frequency.additional_groups?.rates?.length??0)>names.length;
       remoteKey=key(v);
       if(remoteKey!==sendingKey&&remoteKey!==key(current)){
         clearTimeout(timer);
