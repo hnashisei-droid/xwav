@@ -7,6 +7,12 @@ main{max-width:1300px;margin:auto}
 #freqLists{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:10px}
 #freqLists>.panel{max-height:none;overflow:visible;min-width:0}
 #freq,#liveMix{overflow-wrap:anywhere}
+#achromaticColors{margin-top:12px;padding-top:10px;border-top:1px solid #d6dce4}
+#achromaticColors .color-option{display:flex;align-items:center;gap:7px;margin:7px 0;cursor:pointer}
+#achromaticColors .color-swatch{display:inline-block;width:20px;height:20px;border:1px solid #929ca8;border-radius:3px;flex:none}
+#achromaticColors .gray-control{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:7px 0}
+#achromaticColors input[type=range]{min-width:70px;flex:1;max-width:240px}
+#achromaticColors output{min-width:42px;font-variant-numeric:tabular-nums}
 @media(max-width:720px){
  #freqLists{grid-template-columns:minmax(0,1fr)}
  .cloud-top button,#liveMix button{min-height:44px}
@@ -25,7 +31,7 @@ main{max-width:1300px;margin:auto}
  #liveMix .line label{max-width:100%}
  #liveMix input[type=range]{min-width:0;flex:1}
 }
-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="304">v304</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
+</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="305">v305</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期">
   <div id="cloudPanel">
     <small id="cloudReceived" role="status"></small>
@@ -244,8 +250,16 @@ function frequencyCoverage(state){
 const oldUltrasound=["音波：超音波（20kHz超〜1MHz未満）","音波：高周波超音波（1MHz〜1GHz未満）","音波：極超音波（1GHz〜1THz未満）","音波：テラヘルツ音響波（1〜10THz）","音波：高周波フォノン（THz帯・仮想）","音波：極超音波（1GHz以上）"];
 const bandMode=(plus,minus)=>plus&&minus?'両方':plus?'正のみ':'負のみ';
 const sineWave=['正弦波'];
+// Independent appearance conditions, not frequency bands or output controls.
+function normalizeAchromatic(raw){
+  const level=raw?.gray_lightness_percent;
+  return {
+    white:raw?.white===true,black:raw?.black===true,gray:raw?.gray===true,
+    gray_lightness_percent:Number.isInteger(level)&&level>=0&&level<=100?level:50
+  };
+}
 function normalizeFrequency(f){
-  const out={bit:'0',continuous:true,virtual_propagation:{doppler_shift_hz:0,distance_gain:1},bands:[],band_signs:{},basic_waves:sineWave,waves:sineWave};
+  const out={bit:'0',continuous:true,virtual_propagation:{doppler_shift_hz:0,distance_gain:1},bands:[],band_signs:{},basic_waves:sineWave,waves:sineWave,achromatic_colors:normalizeAchromatic(f.achromatic_colors)};
   const active=new Map(),valid=new Set(bands);
   for(const name of Array.isArray(f.bands)?f.bands:[]){
     const base=name.replace(/ \[\d+\/\d+\]$/,'').split(' / ')[0];
@@ -287,6 +301,49 @@ function saveFreq(){
   frequencyModeRefresh=refreshMode;
   cloudFrequencyRefresh.push(refreshMode);
   refreshMode();
+  // Multiple independent symbolic color conditions can coexist.
+  const achromatic=el('section');achromatic.id='achromaticColors';
+  achromatic.append(el('h2','無彩色（仮想条件）'));
+  const colorRows=[];
+  for(const [key,name,color] of [['white','白','#ffffff'],['black','黒','#000000'],['gray','グレー','#808080']]){
+    const row=el('label');row.className='color-option';
+    const checkbox=el('input');checkbox.type='checkbox';checkbox.id='achromatic-'+key;
+    const swatch=el('span');swatch.className='color-swatch';swatch.style.backgroundColor=color;
+    swatch.setAttribute('aria-hidden','true');
+    row.append(checkbox,swatch,document.createTextNode(name));
+    achromatic.append(row);
+    colorRows.push({key,checkbox,swatch});
+  }
+  const grayControl=el('label');grayControl.className='gray-control';
+  const grayLevel=el('input');grayLevel.type='range';grayLevel.id='achromatic-gray-level';
+  grayLevel.min='0';grayLevel.max='100';grayLevel.step='1';
+  grayLevel.setAttribute('aria-label','グレーの明るさ（白を100%とする）');
+  const grayOutput=el('output');grayOutput.htmlFor=grayLevel.id;
+  grayControl.append(document.createTextNode('グレーの明るさ'),grayLevel,grayOutput);
+  achromatic.append(grayControl,el('small','白は無彩色光、黒は可視光なし、グレーは白を100%とした相対的な明るさです。0%は黒、100%は白の表示になります。周波数帯域とは独立した参照条件で、実際の発光・光の強度・音量を変更しません。'));
+  function refreshAchromatic(){
+    const colors=fstate.achromatic_colors;
+    for(const {key,checkbox,swatch} of colorRows){
+      checkbox.checked=colors[key];
+      if(key==='gray'){
+        const c=Math.round(colors.gray_lightness_percent*255/100);
+        swatch.style.backgroundColor='rgb('+c+','+c+','+c+')';
+      }
+    }
+    grayLevel.value=String(colors.gray_lightness_percent);
+    grayLevel.disabled=!colors.gray;
+    grayOutput.value=colors.gray_lightness_percent+'%';
+  }
+  for(const {key,checkbox} of colorRows)checkbox.onchange=()=>{
+    fstate.achromatic_colors[key]=checkbox.checked;
+    saveFreq();refreshAchromatic();
+  };
+  grayLevel.oninput=()=>{
+    fstate.achromatic_colors.gray_lightness_percent=grayLevel.valueAsNumber;
+    saveFreq();refreshAchromatic();
+  };
+  cloudFrequencyRefresh.push(refreshAchromatic);
+  refreshAchromatic();p.append(achromatic);
   $('freqLists').append(p);
 }
 {
@@ -458,7 +515,7 @@ function saveFreq(){
    const rates=linkedMaterialRates().map(r=>[r.transmission,r.absorption,r.reflection])
    const settings={...fstate,material_layout:'g1-g10-water',food_group:7,life_groups:true,hazard_group:10,
      additional_groups:{rates,propagation:waveDetails.map(g=>g.propagation)},wave_details:waveDetails}
-   return JSON.stringify({schema:'xwav.obs-settings.v1',version:304,simulation_only:true,settings,group_enabled:enabled,
+   return JSON.stringify({schema:'xwav.obs-settings.v1',version:305,simulation_only:true,settings,group_enabled:enabled,
      audio:{kind:'live 4FSK data',sample_rate:ctx.sampleRate,contains_simulation_frequencies:false}})
  }
  // 48 kHz, 40 frames per symbol, high pair first. Gzip includes CRC32.
@@ -598,6 +655,7 @@ function snapshot(){
   const wave_details=waveDetails.map(group=>group.wave_saved?waveRow(group):null);
   const propagation=waveDetails.map(group=>group.propagation);
   const rates=linkedMaterialRates().map(r=>[r.transmission,r.absorption,r.reflection]);
+  // Optional appearance conditions use the existing v304 cloud protocol.
   // Four empty slots keep the existing cloud protocol compatible.
   const additional_groups={rates,propagation};
   return {frequency:JSON.stringify({...fstate,frequency_schema:304,material_layout:'g1-g10-water',food_group:7,life_groups:true,hazard_group:10,additional_groups,wave_details}),rates:'[[0,0,0],[0,0,0],[0,0,0],[0,0,0]]'};
@@ -627,8 +685,15 @@ function decodeRates(raw,f){
     out.push([transmission,absorption,reflection]);
   return out;
 }
+function hasAchromaticColors(f){return Object.prototype.hasOwnProperty.call(f,'achromatic_colors')}
+function normalizeCloudFrequency(f){
+  const next=normalizeFrequency(f);
+  // An older client omits this optional field, which is not an explicit clear.
+  if(!hasAchromaticColors(f))next.achromatic_colors=normalizeAchromatic(fstate.achromatic_colors);
+  return next;
+}
 function baseKey(v){
-  const source=JSON.parse(v.frequency),f=normalizeFrequency(source);
+  const source=JSON.parse(v.frequency),f=normalizeCloudFrequency(source);
   return JSON.stringify(f)+'|'+JSON.stringify(decodeRates(v.rates,source));
 }
 function decodePropagation(f){
@@ -666,7 +731,7 @@ function apply(v){
   applyWaveSettings(f);
   if(baseKey(v)===baseKey(snapshot()))return;
   const flags=r.map(x=>x.some(n=>n!==0));
-  const next=normalizeFrequency(f);
+  const next=normalizeCloudFrequency(f);
   const nextRates=r.map((x,i)=>flags[i]?x.slice(0,2):rates[i]);
   localStorage.setItem('xwav-frequency',JSON.stringify(next));
   saveGroups('xwav-enabled',flags);
@@ -691,7 +756,7 @@ onAuthStateChanged(auth,u=>{
       }
       initialSync=false;
       const v=s.val(),current=snapshot(),frequency=JSON.parse(v.frequency);
-      needsCompatibleFormat=frequency.frequency_schema!==304||frequency.continuous!==true||frequency.bit!=='0'||frequency.material_layout!=='g1-g10-water'||frequency.food_group!==7||frequency.life_groups!==true||frequency.hazard_group!==10||(frequency.additional_groups?.rates?.length??0)>names.length;
+      needsCompatibleFormat=!hasAchromaticColors(frequency)||frequency.frequency_schema!==304||frequency.continuous!==true||frequency.bit!=='0'||frequency.material_layout!=='g1-g10-water'||frequency.food_group!==7||frequency.life_groups!==true||frequency.hazard_group!==10||(frequency.additional_groups?.rates?.length??0)>names.length;
       remoteKey=key(v);
       if(remoteKey!==sendingKey&&remoteKey!==key(current)){
         clearTimeout(timer);
