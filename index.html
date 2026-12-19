@@ -8,6 +8,14 @@ main{max-width:1300px;margin:auto}
 #freqLists>.panel{max-height:none;overflow:visible;min-width:0}
 #freq,#liveMix{overflow-wrap:anywhere}
 #achromaticColors,#appearanceColors{margin-top:12px;padding-top:10px;border-top:1px solid #d6dce4}
+#bitWaveSettings{display:grid;gap:8px;margin:8px 0 10px;min-width:0}
+#bitWaveSettings textarea{display:block;width:100%;min-width:0;resize:vertical;min-height:48px;font:inherit;padding:6px;border:1px solid #bac5d2;border-radius:6px}
+#bitWaveSettings fieldset{min-width:0;margin:0;border:1px solid #d6dce4;border-radius:6px;padding:7px}
+#bitWaveSettings legend{font-weight:600}
+#bitWaveSettings .wave-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:3px 8px}
+#bitWaveSettings .wave-grid label{display:flex;align-items:center;gap:3px;min-height:30px}
+#bitWaveSettings .wave-actions{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}
+#bitWaveSettings small{display:block}
 #achromaticColors .color-option,#appearanceColors .color-option{display:flex;align-items:center;gap:7px;margin:7px 0;cursor:pointer}
 #achromaticColors .color-swatch,#appearanceColors .color-swatch{display:inline-block;width:20px;height:20px;border:1px solid #929ca8;border-radius:3px;flex:none}
 #appearanceColors .color-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));column-gap:8px}
@@ -33,7 +41,7 @@ main{max-width:1300px;margin:auto}
  #liveMix .line label{max-width:100%}
  #liveMix input[type=range]{min-width:0;flex:1}
 }
-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="315">v315</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
+</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="316">v316</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期">
   <div id="cloudPanel">
     <small id="cloudReceived" role="status"></small>
@@ -253,7 +261,30 @@ function frequencyCoverage(state){
 }
 const oldUltrasound=["音波：超音波（20kHz超〜1MHz未満）","音波：高周波超音波（1MHz〜1GHz未満）","音波：極超音波（1GHz〜1THz未満）","音波：テラヘルツ音響波（1〜10THz）","音波：高周波フォノン（THz帯・仮想）","音波：極超音波（1GHz以上）"];
 const bandMode=(plus,minus)=>plus&&minus?'両方':plus?'正のみ':'負のみ';
-const sineWave=['正弦波'];
+// Restored symbolic settings: no evaluation, exponentiation, physical output, or playback changes.
+const maxBitSymbolLength=4096;
+const basicWaveChoices=['正弦波','矩形波','三角波','余弦波','上昇のこぎり波','下降のこぎり波','パルス波','インパルス波（近似）'];
+const noWaveChoice='波形なし';
+function normalizeBit(raw){
+  const value=typeof raw==='string'?raw.trim():Number.isSafeInteger(raw)?String(raw):'';
+  return value&&value.length<=maxBitSymbolLength?value:'0';
+}
+function normalizeWaveChoices(f){
+  const raw=Array.isArray(f?.basic_waves)?f.basic_waves:Array.isArray(f?.waves)?f.waves:null;
+  if(raw===null)return ['正弦波'];
+  const selected=basicWaveChoices.filter(name=>raw.includes(name));
+  // With zero selected shapes, preserve frequency registration without a shape.
+  return selected.length?selected:[noWaveChoice];
+}
+function editableWaveFields(f){
+  const basic_waves=normalizeWaveChoices(f);
+  return {wave_settings_schema:1,bit:normalizeBit(f?.bit),basic_waves,waves:basic_waves.filter(name=>name!==noWaveChoice)};
+}
+function hasEditableWaveSettings(f){
+  const expected=editableWaveFields(f);
+  return f?.wave_settings_schema===1&&f?.bit===expected.bit&&
+    JSON.stringify(f.basic_waves)===JSON.stringify(expected.basic_waves)&&JSON.stringify(f.waves)===JSON.stringify(expected.waves);
+}
 // Independent appearance conditions, not frequency bands or output controls.
 function normalizeAchromatic(raw){
   const level=raw?.gray_lightness_percent;
@@ -292,7 +323,7 @@ function hasFixedVirtualPropagation(f){
   return Object.entries(fixedVirtualPropagation()).every(([key,expected])=>value?.[key]===expected);
 }
 function normalizeFrequency(f){
-  const out={bit:'0',continuous:true,virtual_propagation:fixedVirtualPropagation(),bands:[],band_signs:{},basic_waves:sineWave,waves:sineWave,achromatic_colors:normalizeAchromatic(f.achromatic_colors),appearance_colors:normalizeAppearance(f.appearance_colors)};
+  const out={...editableWaveFields(f),continuous:true,virtual_propagation:fixedVirtualPropagation(),bands:[],band_signs:{},achromatic_colors:normalizeAchromatic(f.achromatic_colors),appearance_colors:normalizeAppearance(f.appearance_colors)};
   const active=new Map(),valid=new Set(bands);
   for(const name of Array.isArray(f.bands)?f.bands:[]){
     const base=name.replace(/ \[\d+\/\d+\]$/,'').split(' / ')[0];
@@ -322,7 +353,47 @@ function saveFreq(){
 {
   const p=el('div');p.className='panel';
   const summary=el('p');
-  p.append(el('h2','周波数設定'),el('p','BIT指数 0 ・ 正弦波 ・ 完全連続（Δf→0）固定'),summary);
+  p.append(el('h2','周波数設定'),el('p','完全連続（Δf→0）固定'));
+  const controls=el('section');controls.id='bitWaveSettings';
+  const bitLabel=el('label','BIT指数（記号入力）'),bitInput=el('textarea');
+  bitLabel.htmlFor='bit';bitInput.id='bit';bitInput.rows=2;bitInput.maxLength=maxBitSymbolLength;
+  bitInput.placeholder='0、1、10^100 など';bitInput.setAttribute('aria-label','BIT指数（記号入力）');
+  const choices=el('fieldset');choices.append(el('legend','波形（複数選択可）'));
+  const actions=el('div');actions.className='wave-actions';
+  const all=el('button','全波形を選択'),none=el('button','波形なしにする');
+  all.type='button';none.type='button';actions.append(all,none);choices.append(actions);
+  const waveGrid=el('div');waveGrid.className='wave-grid';
+  const waveformBoxes=[...basicWaveChoices,noWaveChoice].map((name,i)=>{
+    const label=el('label'),checkbox=el('input');
+    checkbox.type='checkbox';checkbox.id='basic-wave-'+i;checkbox.setAttribute('aria-label',name);
+    label.append(checkbox,document.createTextNode(name));waveGrid.append(label);
+    return {name,checkbox};
+  });
+  choices.append(waveGrid);
+  controls.append(bitLabel,bitInput,choices,el('small','BIT指数と波形は仮想登録専用（指数は最大4096文字の記号列）。計算や展開はせず、OBS設定信号に含めます。波形なしは周波数だけの登録です。実際の周波数の生成や音楽の波形・音量の変更は行いません。旧版との同期による固定値への戻りを避けるため、PC・スマホともにv316以降をご利用ください。'));
+  p.append(controls,summary);
+  function refreshEditableWaveSettings(){
+    bitInput.value=fstate.bit;
+    const current=new Set(fstate.basic_waves);
+    for(const {name,checkbox} of waveformBoxes)checkbox.checked=current.has(name);
+  }
+  function saveWaveChoices(selected){
+    Object.assign(fstate,editableWaveFields({bit:fstate.bit,basic_waves:selected}));
+    saveFreq();refreshEditableWaveSettings();
+  }
+  bitInput.oninput=()=>{
+    fstate.bit=normalizeBit(bitInput.value);
+    saveFreq();
+  };
+  bitInput.onchange=()=>{bitInput.value=fstate.bit;};
+  for(const {name,checkbox} of waveformBoxes)checkbox.onchange=()=>{
+    if(name===noWaveChoice&&checkbox.checked){saveWaveChoices([noWaveChoice]);return;}
+    saveWaveChoices(waveformBoxes.filter(row=>row.name!==noWaveChoice&&row.checkbox.checked).map(row=>row.name));
+  };
+  all.onclick=()=>saveWaveChoices(basicWaveChoices);
+  none.onclick=()=>saveWaveChoices([noWaveChoice]);
+  cloudFrequencyRefresh.push(refreshEditableWaveSettings);
+  refreshEditableWaveSettings();
   const coverage=el('details'),coverageText=el('div');
   coverageText.style.whiteSpace='pre-wrap';coverageText.style.overflowWrap='anywhere';
   coverage.append(el('summary','周波数連続性・欠落チェック'),coverageText);p.append(coverage);
@@ -584,7 +655,7 @@ function saveFreq(){
    const rates=linkedMaterialRates().map(r=>[r.transmission,r.absorption,r.reflection])
    const settings={...fstate,material_layout:'g1-g10-water',food_group:7,life_groups:true,hazard_group:10,
      additional_groups:{rates,propagation:waveDetails.map(g=>g.propagation)},wave_details:waveDetails}
-   return JSON.stringify({schema:'xwav.obs-settings.v1',version:315,simulation_only:true,settings,group_enabled:enabled,
+   return JSON.stringify({schema:'xwav.obs-settings.v1',version:316,simulation_only:true,settings,group_enabled:enabled,
      audio:{kind:'live 4FSK data',sample_rate:ctx.sampleRate,contains_simulation_frequencies:false}})
  }
  // 48 kHz, 40 frames per symbol, high pair first. Gzip includes CRC32.
@@ -761,6 +832,18 @@ function normalizeCloudFrequency(f){
   // An older client omits this optional field, which is not an explicit clear.
   if(!hasAchromaticColors(f))next.achromatic_colors=normalizeAchromatic(fstate.achromatic_colors);
   if(!hasAppearanceColors(f))next.appearance_colors=normalizeAppearance(fstate.appearance_colors);
+  // v304–315 always rewrote BIT=0 and sine, so their payloads cannot
+  // distinguish a deliberate reset from an edit to some unrelated setting.
+  // Preserve v316+ local choices when receiving such a legacy payload.
+  if(f.wave_settings_schema!==1){
+    const fixedLegacy=f.frequency_schema===304;
+    if(f.bit===undefined||(fixedLegacy&&normalizeBit(f.bit)==='0'))next.bit=fstate.bit;
+    const missing=!Array.isArray(f.basic_waves)&&!Array.isArray(f.waves);
+    const fixed=fixedLegacy&&JSON.stringify(normalizeWaveChoices(f))===JSON.stringify(['正弦波']);
+    if(missing||fixed){
+      next.basic_waves=[...fstate.basic_waves];next.waves=[...fstate.waves];
+    }
+  }
   return next;
 }
 function baseKey(v){
@@ -827,7 +910,7 @@ onAuthStateChanged(auth,u=>{
       }
       initialSync=false;
       const v=s.val(),current=snapshot(),frequency=JSON.parse(v.frequency);
-      needsCompatibleFormat=!hasFixedVirtualPropagation(frequency)||!hasAchromaticColors(frequency)||!hasAppearanceColors(frequency)||frequency.frequency_schema!==304||frequency.continuous!==true||frequency.bit!=='0'||frequency.material_layout!=='g1-g10-water'||frequency.food_group!==7||frequency.life_groups!==true||frequency.hazard_group!==10||(frequency.additional_groups?.rates?.length??0)>names.length;
+      needsCompatibleFormat=!hasFixedVirtualPropagation(frequency)||!hasAchromaticColors(frequency)||!hasAppearanceColors(frequency)||frequency.frequency_schema!==304||frequency.continuous!==true||!hasEditableWaveSettings(frequency)||frequency.material_layout!=='g1-g10-water'||frequency.food_group!==7||frequency.life_groups!==true||frequency.hazard_group!==10||(frequency.additional_groups?.rates?.length??0)>names.length;
       remoteKey=key(v);
       if(remoteKey!==sendingKey&&remoteKey!==key(current)){
         clearTimeout(timer);
