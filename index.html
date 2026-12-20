@@ -18,6 +18,9 @@ main{max-width:1300px;margin:auto}
 #bitWaveSettings .wave-group legend{font-size:13px;color:#526278}
 #bitWaveSettings .wave-none{padding-top:4px;border-top:1px solid #dce2e9}
 #bitWaveSettings .wave-actions{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}
+#bitWaveSettings .wave-category-actions{margin:2px 0;gap:4px}
+#bitWaveSettings .wave-category-actions button{font-size:12px;padding:3px 7px}
+#waveSelectionCount{font-variant-numeric:tabular-nums;color:#40546a;margin:4px 0}
 #bitWaveSettings small{display:block}
 #achromaticColors .color-option,#appearanceColors .color-option{display:flex;align-items:center;gap:7px;margin:7px 0;cursor:pointer}
 #achromaticColors .color-swatch,#appearanceColors .color-swatch{display:inline-block;width:20px;height:20px;border:1px solid #929ca8;border-radius:3px;flex:none}
@@ -44,7 +47,7 @@ main{max-width:1300px;margin:auto}
  #liveMix .line label{max-width:100%}
  #liveMix input[type=range]{min-width:0;flex:1}
 }
-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="326">v326</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
+</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="327">v327</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期">
   <div id="cloudPanel">
     <small id="cloudReceived" role="status"></small>
@@ -269,15 +272,22 @@ const maxBitSymbolLength=4096;
 const legacyBasicWaveChoices=['正弦波','矩形波','三角波','余弦波','上昇のこぎり波','下降のこぎり波','パルス波','インパルス波（近似）'];
 // Waveform and signal-type identifiers for virtual registration only.
 // These names are metadata; no oscillator, modulation or noise is generated.
-const waveChoiceGroups=[
+const v326WaveChoiceGroups=[
   ['基本波形',legacyBasicWaveChoices],
   ['拡張周期波形',['台形波','半波整流正弦波','全波整流正弦波','非対称三角波','非対称矩形波','階段波','クリップ正弦波']],
   ['過渡・減衰波形',['ガウスパルス波','ガウス包絡正弦波','指数減衰波','減衰正弦波','ステップ波','sinc波','ランプ波']],
   ['変調・複合信号',['AM波（振幅変調）','FM波（周波数変調）','PM波（位相変調）','PWM波（パルス幅変調）','上昇チャープ波','下降チャープ波','バースト波','多周波合成波']],
   ['ノイズ信号',['ホワイトノイズ','ピンクノイズ','ブラウンノイズ','ブルーノイズ','バイオレットノイズ','グレーノイズ']]
 ];
+const v326WaveChoices=v326WaveChoiceGroups.flatMap(([,choices])=>choices);
+const waveChoiceGroups=[
+  ...v326WaveChoiceGroups,
+  ['特殊パルス・ウェーブレット',['ローレンツパルス波','レイズドコサインパルス波','二重指数パルス波','Ricker波（メキシカンハット）','モルレーウェーブレット','ハールウェーブレット']],
+  ['掃引・デジタル変調',['対数チャープ波','双曲線チャープ波','周波数ホッピング信号','ASK波（振幅偏移変調）','FSK波（周波数偏移変調）','PSK波（位相偏移変調）']],
+  ['倍音・複合信号',['二音合成波（うなり）','高調波合成波','分数調波合成波','非調和倍音合成波','櫛形スペクトル信号','疑似ランダム二値系列（PRBS）']]
+];
 const basicWaveChoices=waveChoiceGroups.flatMap(([,choices])=>choices);
-const waveSettingsSchema=2;
+const waveSettingsSchema=3;
 const noWaveChoice='波形なし';
 function normalizeBit(raw){
   const value=typeof raw==='string'?raw.trim():Number.isSafeInteger(raw)?String(raw):'';
@@ -375,7 +385,9 @@ function saveFreq(){
   const choices=el('fieldset');choices.append(el('legend','波形・信号形状（'+basicWaveChoices.length+'種類・複数選択可）'));
   const actions=el('div');actions.className='wave-actions';
   const all=el('button','全波形を選択'),none=el('button','波形なしにする');
-  all.type='button';none.type='button';actions.append(all,none);choices.append(actions);
+  all.type='button';none.type='button';actions.append(all,none);
+  const selectedCount=el('small');selectedCount.id='waveSelectionCount';selectedCount.setAttribute('role','status');
+  choices.append(actions,selectedCount);
   const waveformBoxes=[];
   function addWaveCheckbox(grid,name){
     const label=el('label'),checkbox=el('input');
@@ -386,18 +398,26 @@ function saveFreq(){
   for(const [title,names] of waveChoiceGroups){
     const group=el('fieldset');group.className='wave-group';
     group.append(el('legend',title+'（'+names.length+'）'));
+    const categoryActions=el('div');categoryActions.className='wave-actions wave-category-actions';
+    const selectCategory=el('button','全選択'),clearCategory=el('button','解除');
+    selectCategory.type='button';clearCategory.type='button';
+    selectCategory.setAttribute('aria-label',title+'を全選択');clearCategory.setAttribute('aria-label',title+'を解除');
+    selectCategory.onclick=()=>saveWaveChoices([...fstate.waves,...names]);
+    clearCategory.onclick=()=>saveWaveChoices(fstate.waves.filter(name=>!names.includes(name)));
+    categoryActions.append(selectCategory,clearCategory);group.append(categoryActions);
     const grid=el('div');grid.className='wave-grid';
     for(const name of names)addWaveCheckbox(grid,name);
     group.append(grid);choices.append(group);
   }
   const noneGrid=el('div');noneGrid.className='wave-grid wave-none';
   addWaveCheckbox(noneGrid,noWaveChoice);choices.append(noneGrid);
-  controls.append(bitLabel,bitInput,choices,el('small','BIT指数と波形は仮想登録専用（指数は最大4096文字の記号列）。計算や展開はせず、OBS設定信号に含めます。波形なしは周波数だけの登録です。実際の周波数の生成や音楽の波形・音量の変更は行いません。追加波形を同期するため、PC・スマホともにv326以降をご利用ください。旧版からの受信時は追加波形のローカル選択を保持します。'));
+  controls.append(bitLabel,bitInput,choices,el('small','BIT指数と波形は仮想登録専用（指数は最大4096文字の記号列）。計算や展開はせず、OBS設定信号に含めます。波形なしは周波数だけの登録です。実際の周波数の生成や音楽の波形・音量の変更は行いません。追加波形を同期するため、PC・スマホともにv327以降をご利用ください。旧版からの受信時は追加波形のローカル選択を保持します。'));
   p.append(controls,summary);
   function refreshEditableWaveSettings(){
     bitInput.value=fstate.bit;
     const current=new Set(fstate.basic_waves);
     for(const {name,checkbox} of waveformBoxes)checkbox.checked=current.has(name);
+    selectedCount.textContent='選択中：'+fstate.waves.length+' / '+basicWaveChoices.length+'種類';
   }
   function saveWaveChoices(selected){
     Object.assign(fstate,editableWaveFields({bit:fstate.bit,basic_waves:selected}));
@@ -588,7 +608,7 @@ function saveFreq(){
  }
  const player=new Audio()
  const key='xwav-obs-live'
- const track='./Koharu.wav?v=326'
+ const track='./Koharu.wav?v=327'
  let target=''
  function save(){
    localStorage.setItem(key,JSON.stringify({Music:ui('Music').value,Level:ui('Level').value,Enable:ui('Enable').checked}))
@@ -677,7 +697,7 @@ function saveFreq(){
    const rates=linkedMaterialRates().map(r=>[r.transmission,r.absorption,r.reflection])
    const settings={...fstate,material_layout:'g1-g10-water',food_group:7,life_groups:true,hazard_group:10,
      additional_groups:{rates,propagation:waveDetails.map(g=>g.propagation)},wave_details:waveDetails}
-   return JSON.stringify({schema:'xwav.obs-settings.v1',version:326,simulation_only:true,settings,group_enabled:enabled,
+   return JSON.stringify({schema:'xwav.obs-settings.v1',version:327,simulation_only:true,settings,group_enabled:enabled,
      audio:{kind:'live 4FSK data',sample_rate:ctx.sampleRate,contains_simulation_frequencies:false}})
  }
  // 48 kHz, 40 frames per symbol, high pair first. Gzip includes CRC32.
@@ -854,15 +874,16 @@ function normalizeCloudFrequency(f){
   // An older client omits this optional field, which is not an explicit clear.
   if(!hasAchromaticColors(f))next.achromatic_colors=normalizeAchromatic(fstate.achromatic_colors);
   if(!hasAppearanceColors(f))next.appearance_colors=normalizeAppearance(fstate.appearance_colors);
-  // v304–315 always rewrote BIT=0 and sine. v316–325 could edit
-  // only the first eight shapes. Older clients cannot clear a selection
-  // they do not support, so keep local extended choices on legacy sync.
+  // v304–315 always rewrote BIT=0 and sine; schema 1 supports eight
+  // choices, schema 2 supports 36. Preserve local selections not
+  // supported by a legacy client, while respecting its supported edits.
   if(f.wave_settings_schema!==waveSettingsSchema){
-    const oldFixed=f.wave_settings_schema!==1&&f.frequency_schema===304;
+    const oldFixed=![1,2].includes(f.wave_settings_schema)&&f.frequency_schema===304;
     if(f.bit===undefined||(oldFixed&&normalizeBit(f.bit)==='0'))next.bit=fstate.bit;
     const missing=!Array.isArray(f.basic_waves)&&!Array.isArray(f.waves);
     const fixed=oldFixed&&JSON.stringify(normalizeWaveChoices(f))===JSON.stringify(['正弦波']);
-    const localExtended=fstate.waves.filter(name=>!legacyBasicWaveChoices.includes(name));
+    const understood=f.wave_settings_schema===2?v326WaveChoices:legacyBasicWaveChoices;
+    const localExtended=fstate.waves.filter(name=>!understood.includes(name));
     const merged=missing||fixed?[...fstate.waves]:[...next.waves,...localExtended];
     Object.assign(next,editableWaveFields({bit:next.bit,basic_waves:merged}));
   }
