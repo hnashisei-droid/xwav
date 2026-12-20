@@ -41,7 +41,7 @@ main{max-width:1300px;margin:auto}
  #liveMix .line label{max-width:100%}
  #liveMix input[type=range]{min-width:0;flex:1}
 }
-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="320">v320</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
+</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="321">v321</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期">
   <div id="cloudPanel">
     <small id="cloudReceived" role="status"></small>
@@ -71,7 +71,7 @@ main{max-width:1300px;margin:auto}
 <h2 id="lmTitle">OBS ライブ出力</h2>
 <div id="lmLink" role="status">遠隔操作には同じアカウントでログインしてください。</div>
 <select id="lmPeer" aria-label="操作するPC" hidden></select>
-<p>小春びより（鳴き砂強化版） ・ ループ再生 ・ 自動更新 ON</p>
+<p>小春びより（三成分共鳴強化版） ・ ループ再生 ・ 自動更新 ON</p>
 <div id="lmDevices"><div class="line"><select disabled id="lmSink" aria-label="出力先"><option value="">CABLE Input 固定</option></select><button id="lmList">出力先を更新</button><button id="lmAllow">機器名を許可</button></div>
 <small>OBSの音声入力キャプチャは CABLE Output に設定してください。機器名の取得時だけマイクの許可を使います。</small></div>
 <div class="line"><button id="lmStart" disabled>出力開始</button><button id="lmStop" disabled>停止</button>
@@ -566,7 +566,7 @@ function saveFreq(){
  }
  const player=new Audio()
  const key='xwav-obs-live'
- const track='./Koharu.wav?v=320'
+ const track='./Koharu.wav?v=321'
  let target=''
  function save(){
    localStorage.setItem(key,JSON.stringify({Music:ui('Music').value,Level:ui('Level').value,Enable:ui('Enable').checked}))
@@ -655,7 +655,7 @@ function saveFreq(){
    const rates=linkedMaterialRates().map(r=>[r.transmission,r.absorption,r.reflection])
    const settings={...fstate,material_layout:'g1-g10-water',food_group:7,life_groups:true,hazard_group:10,
      additional_groups:{rates,propagation:waveDetails.map(g=>g.propagation)},wave_details:waveDetails}
-   return JSON.stringify({schema:'xwav.obs-settings.v1',version:320,simulation_only:true,settings,group_enabled:enabled,
+   return JSON.stringify({schema:'xwav.obs-settings.v1',version:321,simulation_only:true,settings,group_enabled:enabled,
      audio:{kind:'live 4FSK data',sample_rate:ctx.sampleRate,contains_simulation_frequencies:false}})
  }
  // 48 kHz, 40 frames per symbol, high pair first. Gzip includes CRC32.
