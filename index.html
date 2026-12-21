@@ -47,7 +47,7 @@ main{max-width:1300px;margin:auto}
  #liveMix .line label{max-width:100%}
  #liveMix input[type=range]{min-width:0;flex:1}
 }
-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="331">v331</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
+</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="332">v332</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期">
   <div id="cloudPanel">
     <small id="cloudReceived" role="status"></small>
@@ -91,35 +91,39 @@ main{max-width:1300px;margin:auto}
 <h2 id="lmTitle">OBS ライブ出力</h2>
 <div id="lmLink" role="status">遠隔操作には同じアカウントでログインしてください。</div>
 <select id="lmPeer" aria-label="操作するPC" hidden></select>
-<p>小春びより（色彩共鳴アレンジ版） ・ ループ再生 ・ 自動更新 ON</p>
+<p>小春びより（ウィスパー・エッジコーラス／ディエッサー版） ・ ループ再生 ・ 自動更新 ON</p>
 <!-- 音源差し替え時は、Koharu.wavと同じコミットで、この現在の処理一覧・音源版・検証値を更新する。復元した処理だけを記載し、撤回した試作は含めない。 -->
-<details id="koharuArrangement" data-audio-version="330" data-audio-blob="60863457dc5b8354c45cc3dda3febc06e85aa7ef">
-  <summary>小春びより｜特殊アレンジ一覧（音源 v330）</summary>
-  <h3>現在の音色に施した処理</h3>
+<details id="koharuArrangement" data-audio-version="332" data-audio-blob="13e72f5a12bfbf378696d3791f2c520c225c81dd">
+  <summary>小春びより｜特殊アレンジ一覧（音源 v332）</summary>
+  <h3>現在の曲と音色</h3>
   <dl id="koharuArrangementBase">
-    <dt>オルゴール</dt><dd>元の旋律・柔らかな音色を基準に、既存音に連動する共鳴を重ねる。</dd>
-    <dt>鐘の共鳴</dt><dd>鐘の合成参照音から抽出した22の共鳴モードを用い、打音は別に追加せず、低音の深みと余韻を補強（音源 v325）。</dd>
-    <dt>鳴き砂</dt><dd>合成鳴き砂のスペクトルと粒状振動を参考に、旋律の共鳴・振幅変化へ融合。単独の砂音は加えない。</dd>
-    <dt>エッジボイス</dt><dd>合成音声のフォルマント・倍音を参考にした音色の補強。独立した歌唱トラックは加えない。</dd>
-    <dt>スペクトラルモーフィング</dt><dd>各参照音の周波数分布・倍音・共鳴を元の音色へ連動させる。</dd>
+    <dt>曲構成</dt><dd>60秒のオリジナル曲。独立した主旋律、ピアノ、オルゴールは使用せず、12の和音の移り変わりと余韻で、静けさ・切なさを表現。</dd>
+    <dt>梵鐘</dt><dd>基音D2（約73.42 Hz）を一定にした合成梵鐘。60秒に4回、緩やかなうなりと長い金属的な余韻を形成。実録音ではない。</dd>
+    <dt>鳴き砂</dt><dd>合成鳴き砂を粒状に重ね、各和音の共鳴帯域と梵鐘・コーラスの強弱に連動させ、背景へ融合。</dd>
+    <dt>エッジ／ウィスパー風コーラス</dt><dd>TimGM6mb の Choir Aahs サンプル音源を基に、合成したエッジ倍音と母音のフォルマントに沿う息の成分を重ねる。長いレガートの和声で、独立した主旋律なし。</dd>
+    <dt>ディエッサー</dt><dd>コーラスの2,600〜5,100 Hzのみを動的に抑制。アタック12 ms／リリース105 ms／最大抑制設定3.8 dB（実測約3.4 dB）。鐘と鳴き砂には直接適用しない。</dd>
+    <dt>フォルマントモーフィング</dt><dd>3音の共鳴帯域を滑らかに変化する母音の響きに近づける。</dd>
+    <dt>リズム同期・共通レゾネーター</dt><dd>ゆっくり変わる和音と梵鐘のタイミングに鳴き砂・コーラスの強弱を連動させ、和音に対応する共通の共鳴器に通す。</dd>
+    <dt>スペクトラルモーフィング</dt><dd>全体の周波数分布を鳴き砂のスペクトルと色彩共鳴モードの特性へ穏やかに寄せる。</dd>
+    <dt>ステレオ・残響</dt><dd>3音に共通の短い初期反射と緩やかな左右の広がり。ループ境界を滑らかに処理。</dd>
   </dl>
-  <h3>三波形アレンジ（音源 v329から継承）</h3>
+  <h3>三波形アレンジ</h3>
   <dl id="koharuArrangementWave">
-    <dt>二重指数パルス波</dt><dd>立ち上がりの速い成分と緩やかな減衰成分で鐘の共鳴を形成。20の共鳴モードに適用。</dd>
-    <dt>sinc波</dt><dd>有限長の窓付きsincフィルターで鳴き砂とエッジ成分が重なる帯域を共鳴に融合。</dd>
-    <dt>指数増加波</dt><dd>旋律の発音区間に連動し、後半に共鳴が増える包絡線を適用。区間の終わりで滑らかに戻す。</dd>
+    <dt>二重指数パルス波</dt><dd>指数関数の差による立ち上がり・減衰で梵鐘の各共鳴モードを生成。</dd>
+    <dt>sinc波</dt><dd>601タップの窓付きsincフィルターで音源を駆動する共鳴帯域を形成。</dd>
+    <dt>指数増加波</dt><dd>各音・共鳴の包絡線の後半で成分を穏やかに増加させ、滑らかに戻す。</dd>
   </dl>
-  <h3>色彩共鳴（音源 v330・最新）</h3>
-  <p>7色の代表光周波数を40オクターブ下げた可聴周波数を基準に、第6倍音まで計42の共鳴モードを設定。モード中心の範囲は約409〜3,984 Hz。共鳴は既存の旋律に連動。</p>
+  <h3>色彩共鳴</h3>
+  <p>7色の代表光周波数を40オクターブ下げた可聴周波数を基準に、第6倍音まで計42の共鳴モードを設定。モード中心の範囲は約409〜3,984 Hz。実際の3音を入力として共鳴を形成。</p>
   <ul class="color-frequency-list" aria-label="代表色の変換周波数">
     <li>赤 409.27 Hz</li><li>橙 445.65 Hz</li><li>黄 472.94 Hz</li><li>緑 509.32 Hz</li><li>青 600.27 Hz</li><li>藍 636.65 Hz</li><li>紫 663.93 Hz</li>
   </ul>
   <h3>音源仕様・検査値</h3>
   <dl id="koharuArrangementAudio">
     <dt>形式</dt><dd>WAV / 48,000 Hz / 16 bit / ステレオ / 60秒</dd>
-    <dt>音量・品質</dt><dd>平均RMS 約 −20.81 dBFS、サンプルピーク 約 −1.54 dBFS、クリッピング0サンプル。</dd>
+    <dt>音量・品質</dt><dd>平均RMS 約 −29.50 dBFS、サンプルピーク 約 −12.70 dBFS、クリッピング0サンプル、ループ始点と終点のサンプル差0。</dd>
   </dl>
-  <small class="arrangement-note">この一覧は現在のWAVに実施した音響処理の記録です。光そのものを発生させるものではなく、XWAVの周波数・波形の仮想登録やOBS設定信号とは別です。</small>
+  <small class="arrangement-note">この一覧は現在のWAVに実施した実際の音響処理の記録です。光そのものを発生させるものではなく、XWAVの周波数・波形の仮想登録やOBS設定信号とは別です。</small>
 </details>
 <div id="lmDevices"><div class="line"><select disabled id="lmSink" aria-label="出力先"><option value="">CABLE Input 固定</option></select><button id="lmList">出力先を更新</button><button id="lmAllow">機器名を許可</button></div>
 <small>OBSの音声入力キャプチャは CABLE Output に設定してください。機器名の取得時だけマイクの許可を使います。</small></div>
@@ -656,7 +660,7 @@ function saveFreq(){
  }
  const player=new Audio()
  const key='xwav-obs-live'
- const track='./Koharu.wav?v=331'
+ const track='./Koharu.wav?v=332'
  let target=''
  function save(){
    localStorage.setItem(key,JSON.stringify({Music:ui('Music').value,Level:ui('Level').value,Enable:ui('Enable').checked}))
@@ -745,7 +749,7 @@ function saveFreq(){
    const rates=linkedMaterialRates().map(r=>[r.transmission,r.absorption,r.reflection])
    const settings={...fstate,material_layout:'g1-g10-water',food_group:7,life_groups:true,hazard_group:10,
      additional_groups:{rates,propagation:waveDetails.map(g=>g.propagation)},wave_details:waveDetails}
-   return JSON.stringify({schema:'xwav.obs-settings.v1',version:331,simulation_only:true,settings,group_enabled:enabled,
+   return JSON.stringify({schema:'xwav.obs-settings.v1',version:332,simulation_only:true,settings,group_enabled:enabled,
      audio:{kind:'live 4FSK data',sample_rate:ctx.sampleRate,contains_simulation_frequencies:false}})
  }
  // 48 kHz, 40 frames per symbol, high pair first. Gzip includes CRC32.
