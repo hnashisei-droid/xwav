@@ -47,7 +47,7 @@ main{max-width:1300px;margin:auto}
  #liveMix .line label{max-width:100%}
  #liveMix input[type=range]{min-width:0;flex:1}
 }
-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="333">v333</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
+</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="334">v334</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期">
   <div id="cloudPanel">
     <small id="cloudReceived" role="status"></small>
@@ -88,34 +88,53 @@ main{max-width:1300px;margin:auto}
  #koharuArrangement dd{padding-top:2px}
 }
 </style>
-<h2 id="lmTitle">OBS ライブ出力</h2>
+<h2 id="lmTitle">設定音源・OBS ライブ出力</h2>
 <div id="lmLink" role="status">遠隔操作には同じアカウントでログインしてください。</div>
 <select id="lmPeer" aria-label="操作するPC" hidden></select>
-<p>58秒音源（8時間版動画の元音源） ・ ループ再生 ・ 自動更新 ON</p>
-<!-- OBS音源差し替え時は、参照する音源・版・実測仕様を同時に更新する。 -->
-<details id="koharuArrangement" data-audio-version="333" data-audio-blob="17b05d3f8df294ba1aafb21becaf6748d75f2290">
-  <summary>OBS音源｜8時間版動画の元音源（v333）</summary>
-  <dl id="koharuArrangementAudio">
-    <dt>音源内容</dt><dd>8時間版動画を作成した際の、前後の無音部分をカットした元音源。小春びよりのWAVはそのまま保存し、OBS出力の参照音源のみを変更。</dd>
-    <dt>形式</dt><dd>M4A / AAC / 48,000 Hz / ステレオ / 約58.45秒。元のAACデータを再圧縮せずに格納。</dd>
-    <dt>再生方式</dt><dd>連続ループ。OBSへの音声出力・仮想設定信号の仕組みは従来どおり。</dd>
-  </dl>
-  <small class="arrangement-note">音源の再生や仮想設定信号は、実際の電磁波や害虫駆除・治療効果を生成・保証するものではありません。</small>
-</details>
+<div id="studio">
+<style>
+#studio{border:1px solid #bdd5d4;background:#f4faf9;border-radius:12px;padding:14px;margin:14px 0;color:#183f44}
+#studio label{display:block}
+#studio .ratios{display:flex;flex-wrap:wrap;gap:12px;margin:14px 0}
+#studio input[type=number]{width:6em;padding:8px}
+#studio select,#studio audio{width:100%;max-width:480px}
+#studio button,#studio select{min-height:42px}
+#studio #make{background:#146659;color:white}
+#studio summary{cursor:pointer;padding:12px 0}
+#studio pre{white-space:pre-wrap;overflow:auto;max-height:240px}
+#studio [role=status]{overflow-wrap:anywhere}
+</style>
+<h3>設定音源の制作</h3>
+<label>音源<br><select id="track334"><option value="star">星夜のオルゴール</option><option value="koharu">小春びより</option><option value="obs">従来のOBS音源（58秒）</option></select></label>
+<div class="ratios"><label>透過率 %<br><input id="trans334" type="number" min="0" max="100" step="any" inputmode="decimal" value="100"></label>
+<label>吸収率 %<br><input id="abs334" type="number" min="0" max="100" step="any" inputmode="decimal" value="0"></label>
+<label>反射率（自動）<br><output id="ref334">0%</output></label></div>
+<small>音源全体に共通の設定です。合計は100％です。画面下部の周波数・波形・色と一緒に記録します。数値は音楽の音量や実際の音の伝わり方を変えません。</small>
+<p id="summary334" role="status"></p>
+<div class="line"><button id="make">設定音源を作る</button><button id="save334" disabled>WAVを保存</button></div>
+<audio id="preview334" controls hidden></audio>
+<p id="result334" role="status">ここで試聴できます。OBS出力は保存せずに直接開始できます。</p>
+<details><summary>録音から設定を復元</summary>
+<p>通常速度の録音を約1〜2分選択してください。先頭150秒までを解析します。旧v4・v5は周波数・波形・色のみ復元します。</p>
+<input id="record334" type="file" accept="audio/*,video/*"><button id="read334">読み取る</button>
+<pre id="found334" role="status"></pre><button id="apply334" hidden>この設定を反映</button></details>
+<small>記録方式は誤り訂正付きです。設定は第三者にも読み取れます。高音が聞こえる場合があります。YouTube経由の復元は未確認です。</small>
+</div>
+<h3>OBSへの直接出力</h3>
 <div id="lmDevices"><div class="line"><select disabled id="lmSink" aria-label="出力先"><option value="">CABLE Input 固定</option></select><button id="lmList">出力先を更新</button><button id="lmAllow">機器名を許可</button></div>
 <small>OBSの音声入力キャプチャは CABLE Output に設定してください。機器名の取得時だけマイクの許可を使います。</small></div>
 <div class="line"><button id="lmStart" disabled>出力開始</button><button id="lmStop" disabled>停止</button>
 <label>音源 <input id="lmMusic" type="range" min="0" max="90" value="70"><output id="lmM"></output></label>
 <label><input id="lmEnable" type="checkbox" checked>設定信号</label>
-<label>信号上限 <input id="lmLevel" type="range" min="-80" max="-40" value="-58"><output id="lmD"></output></label></div>
+<label>信号調整 <input id="lmLevel" type="range" min="-80" max="-40" value="-58"><output id="lmD"></output></label></div>
 <div role="status" id="lmStatus"></div>
-<p id="lmMask" aria-live="off">自動抑制 ・ 静かな区間では信号を停止します</p><p id="lmInfo"></p>
-<small>設定JSONを圧縮し、音声データ信号として繰り返し重ねます。音源の音量と高音域に合わせて信号を絞ります。抑制中は設定を復元できない場合があります。電子音が気になる場合は信号上限を下げてください。配信先にも設定が伝わる可能性があります。音楽との重なりや音声圧縮で復元できない場合があります。設定した物理現象の再現や確認音の再生は行いません。</small>
+<p id="lmMask">停止中</p><p id="lmInfo"></p>
+<small>OBS用の音量と設定信号は試聴・WAV保存には影響しません。設定を変更すると曲の先頭から再開します。録音は変更後に1分以上行ってください。害虫駆除・治療などの効果を保証するものではありません。</small>
 </section>
 <section id="freq" class="panel"><h2>周波数・波形設定</h2>
 <p><small>仮想モデルの固定条件：移動による周波数変化なし（0 Hz）・自由空間での距離減衰なし・時間減衰なし（0 dB/s）</small></p>
 <p id="virtualMediumCondition"><small>媒質減衰なし（仮想・固定）：吸収損失 0 dB/m・境界の音響インピーダンス差などによる損失 0 dB・周波数依存減衰なし・媒質による利得 1（減衰前と同じ）。</small></p>
-<p><small>既存の媒質別の透過・吸収・反射率は参照設定として保持します。この固定条件では媒質による減衰を適用しない設定情報を記録・同期します。実際の伝搬計算、音質補正、出力の増幅は行いません。</small></p>
+<p><small>音源全体の透過・吸収・反射率は参照設定として保持します。この固定条件では媒質による減衰を適用しない設定情報を記録・同期します。実際の伝搬計算、音質補正、出力の増幅は行いません。</small></p>
 <div id="freqLists" class="groups"></div>
 </section></main><script>
 const $=id=>document.getElementById(id);
@@ -622,12 +641,13 @@ function saveFreq(){
   none.onclick=()=>selectAll(false);
   $('freqLists').append(p);
 }
+</script><script src="./studio.js?v=334"></script><script>
 ;(()=>{
  const ui=id=>document.getElementById('lm'+id)
  const phone=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)
  window.obsPhone=phone
  if(phone){
-   ui('Title').textContent='OBS ライブ出力 ・ PCリモコン'
+   ui('Title').textContent='設定音源・PCリモコン'
    ui('Devices').hidden=ui('Mask').hidden=true
    ui('Start').textContent='PCで再生'
    ui('Stop').textContent='PCを停止'
@@ -635,9 +655,9 @@ function saveFreq(){
    ui('Status').textContent='PCと同じアカウントでログインしてください。'
    return
  }
- const player=new Audio()
+
  const key='xwav-obs-live'
- const track='./OBS_audio_58s.m4a?v=333'
+
  let target=''
  function save(){
    localStorage.setItem(key,JSON.stringify({Music:ui('Music').value,Level:ui('Level').value,Enable:ui('Enable').checked}))
@@ -647,7 +667,7 @@ function saveFreq(){
    if(matches.length!==1)throw Error('CABLE Input を特定できません。「機器名を許可」とVB-CABLEの接続を確認してください。')
    return matches[0]
  }
- let ctx,music,data,active,revision=0,last='',timer,running=false
+ let ctx,music,active,revision=0,last='',timer,running=false
  const status=t=>ui('Status').textContent=t
  const report=e=>status('出力エラー：'+e.message)
  const devices=navigator.mediaDevices
@@ -665,112 +685,45 @@ function saveFreq(){
      await list()
    }catch(e){report(e)}
  }
- // Sidechain only. The music path is never routed through the processor.
- async function installMask(){
-   const code=`
-   class SignalMask extends AudioWorkletProcessor {
-     constructor(){super();this.g=0;this.blocks=0;this.detected=false}
-     rms(channels){
-       if(!channels.length)return 0
-       let sum=0
-       for(const channel of channels)for(let i=0;i<channel.length;i++)sum+=channel[i]*channel[i]
-       return Math.sqrt(sum/(channels.length*channels[0].length))
-     }
-     process([music,band,signal],outputs){
-       const out=outputs[0][0],src=signal[0]
-       // Gate below -46 dBFS RMS. Cap energy relative to nearby music.
-       const level=this.rms(music),high=this.rms(band)
-       const target=Math.max(0,Math.min(1,(level-.005)*10,(high-.0005)*24))
-       const step=(target-this.g)/(target<this.g?out.length:sampleRate*.04)
-       for(let i=0;i<out.length;i++){
-         this.g+=step
-         out[i]=src?src[i]*this.g:0
-         if(Math.abs(out[i])>=1e-8)this.detected=true
-       }
-       if(target===0)this.g=0
-       if(++this.blocks>=375){
-         this.port.postMessage(this.detected);this.detected=false;this.blocks=0
-       }
-       return true
-     }
-   }
-   registerProcessor('xwav-mask',SignalMask)`
-   const uri=URL.createObjectURL(new Blob([code],{type:'text/javascript'}))
-   try{await ctx.audioWorklet.addModule(uri)}finally{URL.revokeObjectURL(uri)}
-   const mask=new AudioWorkletNode(ctx,'xwav-mask',{numberOfInputs:3,outputChannelCount:[1]})
-   const band=ctx.createBiquadFilter()
-   band.type='bandpass';band.frequency.value=7800;band.Q.value=2
-   music.connect(mask,0,0)
-   music.connect(band).connect(mask,0,1)
-   data.connect(mask,0,2)
-   mask.connect(ctx.createGain()).connect(ctx.destination)
-   let quiet=0
-   mask.port.onmessage=({data:detected})=>{
-     if(!running){quiet=0;return}
-     quiet=detected?0:quiet+1
-     const note=!ui('Enable').checked?'設定信号 OFF':detected?'設定信号 出力中':quiet>=3?'静音区間 ・ 信号抑制中':''
-     if(note&&ui('Mask').textContent!==note)ui('Mask').textContent=note
-   }
-   mask.onprocessorerror=()=>{ui('Mask').textContent='信号処理エラー ・ 音源のみ出力中'}
- }
  function levels(){
    ui('M').value=ui('Music').value+'%'
-   ui('D').value=ui('Level').value+' dBFS'
-   if(!music)return
-   music.gain.setTargetAtTime(+ui('Music').value/100,ctx.currentTime,.015)
-   data.gain.setTargetAtTime(ui('Enable').checked?10**(+ui('Level').value/20):0,ctx.currentTime,.015)
+   ui('D').value=(+ui('Level').value+58)+' dB'
+   if(music)music.gain.setTargetAtTime(+ui('Music').value/100,ctx.currentTime,.015)
  }
  for(const id of ['Music','Level','Enable'])ui(id).oninput=levels
  levels()
- function snapshotLive(){
-   const rates=linkedMaterialRates().map(r=>[r.transmission,r.absorption,r.reflection])
-   const settings={...fstate,material_layout:'g1-g10-water',food_group:7,life_groups:true,hazard_group:10,
-     additional_groups:{rates,propagation:waveDetails.map(g=>g.propagation)},wave_details:waveDetails}
-   return JSON.stringify({schema:'xwav.obs-settings.v1',version:333,simulation_only:true,settings,group_enabled:enabled,
-     audio:{kind:'live 4FSK data',sample_rate:ctx.sampleRate,contains_simulation_frequencies:false}})
- }
- // 48 kHz, 40 frames per symbol, high pair first. Gzip includes CRC32.
- async function encode(json){
-   const stream=new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))
-   const bytes=new Uint8Array(await new Response(stream).arrayBuffer())
-   if(bytes.length>65535)throw Error('設定データが大きすぎます')
-   const packet=Uint8Array.of(0x33,0x33,0x58,0x57,0x41,0x56,bytes.length>>8,bytes.length&255,...bytes)
-   const buffer=ctx.createBuffer(1,packet.length*160+4800,48000)
-   const samples=buffer.getChannelData(0)
-   const tones=Array.from({length:4},(_,i)=>Float32Array.from({length:40},(_,j)=>Math.sin(2*Math.PI*(5+i)*j/40)))
-   let offset=0
-   for(const byte of packet)for(let shift=6;shift>=0;shift-=2){
-     samples.set(tones[(byte>>shift)&3],offset)
-     offset+=40
-   }
-   return buffer
- }
  function retire(pair,now){
    if(!pair)return
-   const {node,fade}=pair
-   fade.gain.cancelAndHoldAtTime?.(now)
-   fade.gain.linearRampToValueAtTime(0,now+.06)
-   node.stop(now+.07)
+   pair.fade.gain.cancelScheduledValues(now)
+   pair.fade.gain.setTargetAtTime(0,now,.008)
+   pair.node.stop(now+.06)
  }
  async function update(){
    if(!running)return
-   const json=snapshotLive()
-   if(json===last)return
-   last=json
+   let o
+   try{o=recipe334(true)}catch(e){
+     if(!active)throw e
+     ui('Info').textContent='前の設定で出力中 ・ '+e.message
+     last=''
+     return
+   }
+   const key=JSON.stringify(o)
+   if(key===last)return
+   last=key
    const ticket=++revision
+   ui('Info').textContent='設定を反映中…'
    try{
-     const buffer=await encode(json)
+     const wav=await render334(o)
+     const buffer=await ctx.decodeAudioData(await wav.arrayBuffer())
      if(!running||ticket!==revision)return
      const node=ctx.createBufferSource(),fade=ctx.createGain(),now=ctx.currentTime
      node.buffer=buffer;node.loop=true
-     node.connect(fade).connect(data)
-     fade.gain.setValueAtTime(0,now)
-     fade.gain.linearRampToValueAtTime(1,now+.06)
-     node.start(now,buffer.duration-.09)
-     retire(active,now)
-     active={node,fade}
-     ui('Info').textContent='設定反映 '+new Date().toLocaleTimeString()+' ・ 送信周期 '+buffer.duration.toFixed(1)+' 秒 ・ 4FSK'
-   }catch(e){if(ticket===revision)ui('Info').textContent='設定信号の更新失敗：'+e.message}
+     node.connect(fade).connect(music)
+     fade.gain.setValueAtTime(0,now);fade.gain.linearRampToValueAtTime(1,now+.035)
+     node.start(now);retire(active,now);active={node,fade}
+     ui('Mask').textContent=o.signal?'設定信号 ON ・ 低音量分散記録':'設定信号 OFF'
+     ui('Info').textContent='反映 '+new Date().toLocaleTimeString()+' ・ '+buffer.duration.toFixed(2)+'秒ループ'
+   }catch(e){if(ticket===revision)throw e}
  }
  function busy(on){
    ui('Start').disabled=on
@@ -779,15 +732,14 @@ function saveFreq(){
  }
  function stop(){
    running=false;revision++;last='';clearInterval(timer)
-   player.pause()
+
    if(!ui('Enable').disabled)ui('Mask').textContent='設定信号 停止中'
    if(ctx)retire(active,ctx.currentTime)
    active=null;busy(false);status('停止中');ui('Info').textContent=''
  }
- document.addEventListener('xwav-cloud-applied',()=>update().catch(e=>ui('Info').textContent=e.message))
+ function failedUpdate(e){stop();report(e)}
+ document.addEventListener('xwav-cloud-applied',()=>update().catch(failedUpdate))
  ui('Stop').onclick=()=>{sessionStorage.removeItem(key);stop()}
- player.onended=stop
- player.onerror=()=>{stop();status('配信用音源を読み込めません。通信状態を確認してください。')}
  ui('Start').onclick=async()=>{
    busy(true);ui('Stop').disabled=true
    try{
@@ -797,25 +749,19 @@ function saveFreq(){
      if(!target)throw Error('VB-CABLE 未接続')
      if(!ctx){
        ctx=new AudioContext({sampleRate:48000})
-       music=ctx.createGain();data=ctx.createGain()
-       ctx.createMediaElementSource(player).connect(music).connect(ctx.destination)
-       try{await installMask()}catch{
-         ui('Mask').textContent='自動抑制が使えないため音源のみ出力します。最新のChromeまたはEdgeをご利用ください。'
-         ui('Enable').checked=false;ui('Enable').disabled=true
-       }
+       music=ctx.createGain();music.connect(ctx.destination)
      }
      await ctx.setSinkId(target)
      if(ctx.sinkId!==target)throw Error('VB-CABLE を確認できません')
-     if(!player.src||player.error)player.src=track
      await Promise.race([ctx.resume(),new Promise((_,reject)=>setTimeout(()=>reject(Error('自動再生が制限されています。出力開始を押してください。')),5000))])
-     levels();player.loop=true
-     await player.play()
-     running=true;ui('Stop').disabled=false
+     levels();running=true;await update()
+     if(!running)return
+     ui('Stop').disabled=false
      sessionStorage.setItem('obsReady','1')
      document.dispatchEvent(new Event('obs-ready'))
      save();sessionStorage.setItem(key,'playing')
      status('出力中 ・ '+ui('Sink').selectedOptions[0].text)
-     const poll=()=>update().catch(e=>ui('Info').textContent=e.message)
+     const poll=()=>update().catch(failedUpdate)
      poll();timer=setInterval(poll,500)
    }catch(e){stop();report(e)}
  }
@@ -833,7 +779,7 @@ function saveFreq(){
      try{if((await cable()).deviceId===target&&ctx.sinkId===target)return}catch{}
      stop();status('VB-CABLE 接続変更のため停止しました。')
    })
-   window.obsState=()=>({playing:running&&!player.paused&&player.readyState>=2&&ctx.state==='running'&&ctx.sinkId===target,busy:ui('Start').disabled&&ui('Stop').disabled})
+   window.obsState=()=>({playing:running&&!!active&&ctx.state==='running'&&ctx.sinkId===target,busy:ui('Start').disabled&&ui('Stop').disabled})
    if(sessionStorage.getItem(key)==='playing')ui('Start').onclick()
  }
 })()
@@ -869,7 +815,7 @@ function snapshot(){
   // Optional appearance conditions use the existing v304 cloud protocol.
   // Four empty slots keep the existing cloud protocol compatible.
   const additional_groups={rates,propagation};
-  return {frequency:JSON.stringify({...fstate,frequency_schema:304,material_layout:'g1-g10-water',food_group:7,life_groups:true,hazard_group:10,additional_groups,wave_details}),rates:'[[0,0,0],[0,0,0],[0,0,0],[0,0,0]]'};
+  return {frequency:JSON.stringify({...fstate,studio334:get334(),frequency_schema:304,material_layout:'g1-g10-water',food_group:7,life_groups:true,hazard_group:10,additional_groups,wave_details}),rates:'[[0,0,0],[0,0,0],[0,0,0],[0,0,0]]'};
 }
 function extraRows(f,key){
   const extra=f.additional_groups;
@@ -920,7 +866,7 @@ function normalizeCloudFrequency(f){
 }
 function baseKey(v){
   const source=JSON.parse(v.frequency),f=normalizeCloudFrequency(source);
-  return JSON.stringify(f)+'|'+JSON.stringify(decodeRates(v.rates,source));
+  return JSON.stringify(source.studio334?check334(source.studio334):null)+'|'+JSON.stringify(f)+'|'+JSON.stringify(decodeRates(v.rates,source));
 }
 function decodePropagation(f){
   const rows=f.propagation,extra=extraRows(f,'propagation');
@@ -954,6 +900,7 @@ function apply(v){
   const f=JSON.parse(v.frequency);
   if(!f||typeof f!=='object')throw Error('設定形式が不正です');
   const r=decodeRates(v.rates,f);
+  if(f.studio334){display334(f.studio334);persist334()}
   applyWaveSettings(f);
   if(baseKey(v)===baseKey(snapshot()))return;
   const flags=r.map(x=>x.some(n=>n!==0));
@@ -1000,14 +947,15 @@ onAuthStateChanged(auth,u=>{
 });
 document.addEventListener('change',queueSync);document.addEventListener('input',queueSync);document.addEventListener('click',queueSync);
 function queueSync(ev){
-  if(ev.target.closest('#freq'))scheduleSync();
+  if(ev.target.closest('#freq, #track334, #trans334, #abs334'))scheduleSync();
 }
 function scheduleSync(delay=700){
   if(!ready||!auth.currentUser)return;
   clearTimeout(timer);
   timer=setTimeout(async()=>{
     if(!ready||busy||!auth.currentUser)return;
-    const v=snapshot();
+    let v;
+    try{v=snapshot()}catch(err){status(err.message);return}
     if(!needsCompatibleFormat&&key(v)===remoteKey)return;
     try{await sendSettings(v);status('自動同期済み')}catch(err){status(err.message)}
   },delay);
@@ -1054,7 +1002,7 @@ function showField(id,value){
     if(typeof value==='boolean')mix(id).checked=value
   }else if(Number.isFinite(value)){
     mix(id).value=value
-    mix(id==='Music'?'M':'D').textContent=mix(id).value+(id==='Music'?'%':' dBFS')
+    mix(id==='Music'?'M':'D').textContent=id==='Music'?mix(id).value+'%':(+mix(id).value+58)+' dB'
   }
 }
 function connectOBS(user){
