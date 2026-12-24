@@ -9,7 +9,7 @@ function perm(i,r){return (i*(r?139:113)+r*377)%2880}
 async function encode4(o){
  let f=o.frequency, b=bands.map(n=>!f.bands.includes(n)?0:f.band_signs[n]==='正のみ'?1:f.band_signs[n]==='負のみ'?2:3).join('');
  let w=basicWaveChoices.map(n=>+f.waves.includes(n)).join('');
- let j=[6,f.bit,b,w,f.achromatic_colors,f.appearance_colors.selected,f.appearance_colors.transparent,o.studio];
+ let j=[7,f.bit,b,w,f.basic_waves.includes(noWaveChoice),o.studio];
  let z=new Uint8Array(await new Response(new Blob([JSON.stringify(j)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
  if(z.length>357)throw Error('設定が透かしの容量を超えました。BITの文字数を減らしてください。');
  let bytes=new Uint8Array(360);bytes.set([z.length>>8,z.length&255]);bytes.set(z,2);
@@ -55,11 +55,16 @@ async function viterbi4(metrics){
  let n=256*bytes[0]+bytes[1];if(n>357||bytes[2]!==31||bytes[3]!==139)return;
  try{
  let j=JSON.parse(await new Response(new Blob([bytes.slice(2,n+2)]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
- let [ver,bit,b,w,achromatic_colors,selected,transparent,studio]=j;
- if(![4,6].includes(ver)||typeof b!=="string"||typeof w!=="string"||b.length!==bands.length||w.length!==basicWaveChoices.length)return;
- let f={bit,achromatic_colors,appearance_colors:{selected,transparent},bands:[],band_signs:{},basic_waves:basicWaveChoices.filter((_,i)=>w[i]==='1')};
+ let [ver,bit,b,w]=j;
+ if(![4,6,7].includes(ver)||typeof b!=="string"||typeof w!=="string"||b.length!==bands.length||w.length!==basicWaveChoices.length||!/^[0123]+$/.test(b)||!/^[01]+$/.test(w))return;
+ if(ver===7&&typeof j[4]!=='boolean')return;
+ // Legacy packets contain retired color fields at slots 4–6. Ignore them.
+ const unshaped=ver===7?j[4]:!w.includes('1');
+ const studio=ver===7?j[5]:ver===6?j[7]:null;
+ let f={bit,bands:[],band_signs:{},basic_waves:basicWaveChoices.filter((_,i)=>w[i]==='1')};
+ if(unshaped)f.basic_waves.push(noWaveChoice);
  bands.forEach((name,i)=>{if(+b[i]){f.bands.push(name);f.band_signs[name]=['','正のみ','負のみ','両方'][+b[i]]}});
- return {frequency:normalizeFrequency(f),studio:ver===6?check334(studio):null}
+ return {frequency:normalizeFrequency(f),studio:ver===6||ver===7?check334(studio):null}
  }catch{return}
 }
 async function read4(x){
@@ -133,7 +138,7 @@ function refresh334(){
  try{
   const s=get334();$('ref334').value=remaining(s.trans,s.abs)+'%';
   key=JSON.stringify(recipe334());
-  $('summary334').textContent=fstate.bands.length+' 帯域　／　'+fstate.waves.length+' 波形　／　BIT '+(fstate.bit===null?'設定なし':fstate.bit);
+  $('summary334').textContent=fstate.bands.length+' 帯域　／　'+fstate.waves.length+' 波形'+(fstate.basic_waves.includes(noWaveChoice)?' ＋ 波形なし':'')+'　／　BIT '+(fstate.bit===null?'設定なし':fstate.bit);
  }catch(e){$('ref334').value='—';$('summary334').textContent=e.message}
  if(url334&&made334!==key){
   const a=$('preview334');a.pause();a.hidden=true;a.removeAttribute('src');a.load();
@@ -159,7 +164,7 @@ $('make').onclick=async()=>{
 };
 $('save334').onclick=()=>{
  refresh334();if(!url334)return;
- const a=el('a');a.href=url334;a.download='XWAV-335-'+get334().track+'.wav';a.click();
+ const a=el('a');a.href=url334;a.download='XWAV-336-'+get334().track+'.wav';a.click();
 };
 $('record334').onchange=()=>{pending334=null;$('apply334').hidden=true;$('found334').textContent=''};
 $('read334').onclick=async()=>{
