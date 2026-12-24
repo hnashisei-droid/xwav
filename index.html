@@ -39,7 +39,7 @@ main{max-width:1300px;margin:auto}
  #liveMix .line label{max-width:100%}
  #liveMix input[type=range]{min-width:0;flex:1}
 }
-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="336">v336</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
+</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="337">v337</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期">
   <div id="cloudPanel">
     <small id="cloudReceived" role="status"></small>
@@ -55,7 +55,7 @@ main{max-width:1300px;margin:auto}
 
 
 </section>
-<section class="panel" id="liveMix">
+<section class="panel"><h2>設定バックアップ</h2><button type="button" id="backupDownload">設定ダウンロード</button> <button type="button" id="backupUpload">設定アップロード</button> <input type="file" id="backupFile" accept=".json,application/json" hidden> <a href="https://drive.google.com/drive/my-drive" target="_blank" rel="noopener noreferrer">Googleドライブを開く</a><p><small>JSONをダウンロードしてGoogleドライブへ手動保存できます。</small></p><small id="backupStatus" role="status"></small></section><section class="panel" id="liveMix">
 <style>
 #liveMix .line{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:10px 0}
 #liveMix input,#liveMix select{max-width:100%;min-width:0}
@@ -707,6 +707,39 @@ async function sendSettings(v){
     if(key(snapshot())!==sent)scheduleSync();
   }
 }
+
+const backupNote=t=>e('backupStatus').textContent=t;
+e('backupDownload').onclick=()=>{
+ try{
+ const data={format:'xwav-settings',schema:1,version:337,savedAt:new Date().toISOString(),settings:snapshot(),obs:JSON.parse(localStorage.getItem('xwav-obs-live')||'{}')};
+ const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+ const a=document.createElement('a');a.href=url;a.download='XWAV-settings-'+data.savedAt.replace(/[:.]/g,'-')+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+ backupNote('ダウンロードを開始しました。');
+ }catch(err){backupNote(err.message)}
+};
+e('backupUpload').onclick=()=>e('backupFile').click();
+e('backupFile').onchange=async()=>{
+ const input=e('backupFile'),file=input.files[0];input.value='';if(!file)return;
+ try{
+ if(file.size>10000000)throw Error('ファイルが大きすぎます');
+ const data=JSON.parse(await file.text());
+ if(data?.format!=='xwav-settings'||data.schema!==1||typeof data.settings?.frequency!=='string')throw Error('XWAV設定ファイルではありません');
+ key(data.settings);
+ if(window.obsState?.().playing||window.obsState?.().busy||sessionStorage.getItem('xwav-obs-live')==='playing')throw Error('OBS出力を停止してから復元してください');
+ if(auth.currentUser&&(!ready||busy||initialSync))throw Error('クラウド同期完了後に復元してください');
+ if(!confirm('現在の設定を上書きします。ログイン中はクラウドにも反映されます。よろしいですか？'))return;
+ apply(data.settings);
+ if(data.obs&&typeof data.obs==='object'&&!window.obsPhone){
+ for(const id of ['Music','Level','Enable']){
+ const node=e('lm'+id),v=data.obs[id];if(!node)continue;
+ if(id==='Enable'){if(typeof v!=='boolean')continue;node.checked=v}
+ else{if(!Number.isFinite(Number(v))||v==null||v==='')continue;node.value=String(Math.min(Number(node.max),Math.max(Number(node.min),Number(v))))}
+ node.dispatchEvent(new Event('input'));
+ }}
+ if(auth.currentUser)await sendSettings(snapshot());
+ backupNote('設定を復元しました。');
+ }catch(err){backupNote('復元エラー：'+err.message)}
+};
 action('login',async()=>{await signInWithEmailAndPassword(auth,e('email').value.trim(),e('password').value);e('password').value=''});
 e('resetPassword').onclick=async()=>{
   const address=e('email').value.trim(), note=e('resetStatus'), button=e('resetPassword');
