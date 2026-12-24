@@ -133,7 +133,7 @@ function refresh334(){
  try{
   const s=get334();$('ref334').value=remaining(s.trans,s.abs)+'%';
   key=JSON.stringify(recipe334());
-  $('summary334').textContent=fstate.bands.length+' 帯域　／　'+fstate.waves.length+' 波形　／　BIT '+fstate.bit;
+  $('summary334').textContent=fstate.bands.length+' 帯域　／　'+fstate.waves.length+' 波形　／　BIT '+(fstate.bit===null?'設定なし':fstate.bit);
  }catch(e){$('ref334').value='—';$('summary334').textContent=e.message}
  if(url334&&made334!==key){
   const a=$('preview334');a.pause();a.hidden=true;a.removeAttribute('src');a.load();
@@ -159,7 +159,7 @@ $('make').onclick=async()=>{
 };
 $('save334').onclick=()=>{
  refresh334();if(!url334)return;
- const a=el('a');a.href=url334;a.download='XWAV-334-'+get334().track+'.wav';a.click();
+ const a=el('a');a.href=url334;a.download='XWAV-335-'+get334().track+'.wav';a.click();
 };
 $('record334').onchange=()=>{pending334=null;$('apply334').hidden=true;$('found334').textContent=''};
 $('read334').onclick=async()=>{

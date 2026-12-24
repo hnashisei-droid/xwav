@@ -47,7 +47,7 @@ main{max-width:1300px;margin:auto}
  #liveMix .line label{max-width:100%}
  #liveMix input[type=range]{min-width:0;flex:1}
 }
-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="334">v334</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
+</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="335">v335</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期">
   <div id="cloudPanel">
     <small id="cloudReceived" role="status"></small>
@@ -138,103 +138,8 @@ main{max-width:1300px;margin:auto}
 <div id="freqLists" class="groups"></div>
 </section></main><script>
 const $=id=>document.getElementById(id);
-const names=["水分子","水分子","水分子","金属・鉱物・土・建材","プラスチック","色材・着色剤","食材","植物","人体・動物","有害生物・有害物質"].map((name,i)=>`G${i+1}：${name}`);
-const defaultRate=()=>[100,0];
-// Keep the old key until its replacement has been stored successfully.
-function readGroups(key){
-  const food=localStorage.getItem(key+'-g1-g7-food');
-  const life=localStorage.getItem(key+'-g1-g9-life')??localStorage.getItem(key+'-g1-g10-life');
-  const hazards=localStorage.getItem(key+'-g1-g10-hazards');
-  const current=hazards??life??food??localStorage.getItem(key+'-g1-g6-water')??localStorage.getItem(key+'-g1-g10-water');
-  if(current!==null){const rows=JSON.parse(current);return Array.isArray(rows)?rows.slice(0,hazards!==null?names.length:life!==null?9:food===null?6:7):[];}
-  const old=localStorage.getItem(key+'-g5-g8')??localStorage.getItem(key+'-g5-g7');
-  const rows=old!==null?JSON.parse(old):JSON.parse(localStorage.getItem(key));
-  const water=Array.isArray(rows)?rows[old!==null?0:4]:undefined;
-  // Sparse migration must respect type validation by caller.
-  if(water===undefined)return [];
-  const fallback=key==='xwav-enabled'?true:key==='xwav-rates'?[100,0]:{};
-  return Array.from({length:names.length},(_,i)=>i===4?water:fallback);
-}
-function saveGroups(key,rows){
-  localStorage.setItem(key+'-g1-g10-hazards',JSON.stringify(rows));
-  // Keep old local settings as recovery data.
-}
-let enabled=names.map(()=>true),catalog=[],rates=names.map(defaultRate);
-try{
-  const saved=readGroups('xwav-enabled');
-  if(Array.isArray(saved)&&saved.length>0&&saved.every(v=>typeof v==='boolean'))
-    enabled=enabled.map((fallback,i)=>saved[i]??fallback);
-}catch{}
-try{
-  const saved=readGroups('xwav-rates');
-  if(Array.isArray(saved)&&saved.length>0&&saved.every(row=>Array.isArray(row)&&row.length===2&&
-    row.every(v=>Number.isFinite(v)&&v>=0&&v<=100)&&row[0]+row[1]<=100))
-    rates=rates.map((fallback,i)=>saved[i]??fallback);
-}catch{}
 function el(tag,txt){const e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;return e}
 function remaining(a,b){return Math.max(0,Number((100-a-b).toFixed(12)))}
-function linkedMaterialRates(){return rates.map(([transmission,absorption],i)=>enabled[i]?({transmission,absorption,reflection:remaining(transmission,absorption)}):({transmission:0,absorption:0,reflection:0}))}
-const detailSpec=[['scattering','散乱率 (%)',0,0,100],['refraction','屈折角 (°)',0,-180,180],['diffraction','回折強度 (%)',0,0,100],['reemission','再放射率 (%)',0,0,100]];
-const autoDiffraction='全周波数に自動';
-const diffractionModes=['固定回折','障害物幅から計算','広帯域・多尺度回折',autoDiffraction];
-const diffractionFields=[
-  ['obstacle_width','障害物幅 (m)',0.001,0,Infinity],
-  ['diffraction_wavelength','波長 (m)',0.01,0,Infinity],
-  ['diffraction_angle','観測角 (°)',45,0,90],
-];
-const maxPropagationBounces=1000000000000;
-const propagationFlags=[
-  ['enabled','統合伝搬計算'],['omni','全方向伝搬'],['diffraction','自動回折'],
-  ['reflection','多重反射'],['transmission','多層透過'],['scattering','散乱'],
-  ['refraction','屈折'],
-  ['duct','ダクト伝搬'],['ground','地表波伝搬'],
-  ['troposcatter','対流圏散乱伝搬'],
-];
-function normalizePropagation(raw){
-  const flags=Object.fromEntries(propagationFlags.map(([key])=>[key,raw?.[key]===undefined?key==='omni':raw[key]===true]));
-  for(const [key,max] of [['layers',10],['bounces',maxPropagationBounces]]){
-    const value=raw?.[key];
-    flags[key]=value==='∞'?'∞':Number.isInteger(value)&&value>=1&&value<=max?value:key==='bounces'?10:2;
-  }
-  return flags;
-}
-// Retired display-only and fictional teaching settings are ignored on import.
-const waveDetailFields=[...detailSpec,...diffractionFields];
-function validWaveDetail(key,value,lo,hi){
-  return Number.isFinite(value)&&value>=lo&&value<=hi&&
-    (!(key==='obstacle_width'||key==='diffraction_wavelength')||value>0);
-}
-let waveDetails=names.map(()=>({
-  ...Object.fromEntries(waveDetailFields.map(([key,label,fallback])=>[key,fallback])),
-  diffraction_mode:autoDiffraction,
-  auto_diffraction_v1:true,
-  wide_diffraction_preset_v1:true,
-  propagation:normalizePropagation(),
-}));
-try{
-  const saved=readGroups('xwav-wave-details');
-  waveDetails.forEach((group,i)=>{
-    const previous=saved?.[i];
-    group.propagation=normalizePropagation(previous?.propagation);
-    const hasPreset=previous?.wide_diffraction_preset_v1===true;
-    const fields=hasPreset?waveDetailFields:detailSpec;
-    for(const [key,label,fallback,lo,hi] of fields){
-      const value=previous?.[key];
-      if(validWaveDetail(key,value,lo,hi))group[key]=value;
-    }
-    if(hasPreset&&diffractionModes.includes(previous.diffraction_mode))group.diffraction_mode=previous.diffraction_mode;
-    if(previous?.auto_diffraction_v1!==true){
-      if(group.diffraction_mode===diffractionModes[1]&&diffractionFields.every(([key,,fallback])=>group[key]===fallback))
-        group.diffraction_mode=autoDiffraction;
-    }
-    // Old web versions only stored wave settings locally.
-    group.wave_saved=previous?.wave_saved===true||group.diffraction_mode!==autoDiffraction||
-      waveDetailFields.some(([key,,fallback])=>group[key]!==fallback);
-  });
-  saveGroups('xwav-enabled',enabled);
-  saveGroups('xwav-rates',rates);
-  saveGroups('xwav-wave-details',waveDetails);
-}catch{}
 const cloudFrequencyRefresh=[];
 const bands=["静的 0Hz","0Hz超〜3Hz未満","ELF","SLF","ULF","VLF","LF","MF","HF","VHF","UHF","SHF","EHF","遠赤外線 FIR","中赤外線 MIR","近赤外線 NIR","赤色","橙色","黄色","緑色","青色","藍色","紫色","UVA","UVB","UVC","EUV","軟X線","硬X線","γ線","超高周波γ線 3×10^20〜10^30Hz","超高周波γ線 10^30〜10^100Hz","超高周波γ線 10^100〜10^1000Hz","超高周波γ線 10^1000Hz以上（上限なし）","音波：超低周波音（20Hz未満）","音波：可聴音（20Hz〜20kHz）","音波：超音波（20kHz超・上限なし）","力学波：弾性波","力学波：地震波","力学波：水面波","力学波：内部波","力学波：衝撃波","重力波：時空の変動","物質波：電子波","物質波：中性子波","物質波：原子波","プラズマ波：電子波","プラズマ波：イオン波","スピン波：磁性体","熱波：温度変動","反応・興奮波：化学波","反応・興奮波：神経興奮波","力学波：縦波","力学波：横波","力学波：ねじり波","力学波：曲げ波","力学波：レイリー波","力学波：ラブ波","力学波：ラム波","流体波：毛細管波","流体波：重力表面波","流体波：ロスビー波","物質波：陽子波","物質波：分子波","物質波：イオン物質波","プラズマ波：アルヴェーン波","プラズマ波：磁気音波","結晶格子波：音響フォノン","結晶格子波：光学フォノン","量子集団波：第二音波","物質波：陽電子波","物質波：反陽子波","物質波：ミューオン波","物質波：ニュートリノ波","物質波：原子核の物質波","量子波：ディラック波（方程式による分類）","量子波：クライン・ゴルドン波（方程式による分類）","量子集団波：ゼロ音波（零音波）","量子集団波：第三音波","量子集団波：第四音波","量子集団波：ボゴリューボフ励起","プラズマ波：ラングミュア波","プラズマ波：イオン音波","プラズマ波：ホイッスラー波","プラズマ波：電子サイクロトロン波","プラズマ波：イオンサイクロトロン波","プラズマ波：バーンスタイン波","プラズマ波：ダスト音波","プラズマ波：下部混成波","プラズマ波：上部混成波","固体内の波：電荷密度波","固体内の波：スピン密度波","固体内の波：プラズモン","固体内の波：励起子波","固体内の波：磁気弾性波","結合波：フォノンポラリトン","結合波：励起子ポラリトン","結合波：マグノンポラリトン","結合波：表面プラズモンポラリトン","流体波：ケルビン波","流体波：慣性波","流体波：音響重力波","流体波：大気重力波","力学波：圧縮波","力学波：せん断波","力学波：ストーンリー波","力学波：ショルテ波","力学波：ブレースタイン・グリャーエフ波","非線形波：ソリトン","非線形波：ローグ波","非線形波：変調波","電磁波・導波モード：TE波（横電界）","電磁波・導波モード：TM波（横磁界）","電磁波・導波モード：TEM波（横電磁界）","電磁波・導波モード：ハイブリッドモード","電磁波・導波モード：エバネッセント波","力学波：水平偏波せん断波（SH波）","プラズマ波：高速磁気音波","プラズマ波：低速磁気音波","プラズマ波：運動論的アルヴェーン波","プラズマ波：電子音響波","プラズマ波：イオンバーンスタイン波","流体波：ポアンカレ波","流体波：混合ロスビー重力波","流体波：地形性ロスビー波","流体波：エッジ波","流体波：大陸棚波","量子集団波：ヒッグスモード","量子集団波：フェイゾン","量子集団波：振幅モード（一般分類）","非線形波：ブリーザー波","非線形波：クノイダル波","非線形波：分散性衝撃波","非線形波：明ソリトン","非線形波：暗ソリトン","結合波：ヒッグスポラリトン","結合波：バルダシス・シュリーファーポラリトン"];
 const staticBand='静的 0Hz';
@@ -335,9 +240,11 @@ const waveChoiceGroups=[
   ['増加・逆減衰波形',['逆二重指数パルス波','指数増加波','増幅振動波']]
 ];
 const basicWaveChoices=waveChoiceGroups.flatMap(([,choices])=>choices);
-const waveSettingsSchema=4;
+const waveSettingsSchema=5;
 const noWaveChoice='波形なし';
 function normalizeBit(raw){
+  // null explicitly registers no BIT exponent; absent legacy fields default to 0.
+  if(raw===null)return null;
   const value=typeof raw==='string'?raw.trim():Number.isSafeInteger(raw)?String(raw):'';
   return value&&value.length<=maxBitSymbolLength?value:'0';
 }
@@ -428,6 +335,16 @@ function saveFreq(){
   p.append(el('h2','周波数設定'),el('p','完全連続（Δf→0）固定'));
   const controls=el('section');controls.id='bitWaveSettings';
   const bitLabel=el('label','BIT指数（記号入力）'),bitInput=el('textarea');
+  const bitNoneLabel=el('label'),bitNone=el('input');
+  bitNone.type='checkbox';bitNone.id='bit-none';bitNone.setAttribute('aria-label','BIT指数の設定なし');
+  bitNoneLabel.append(bitNone,document.createTextNode(' BIT指数の設定なし'));
+  let lastBit=fstate.bit??'0';
+  try{if(fstate.bit===null)lastBit=normalizeBit(localStorage.getItem('xwav-last-bit')??'0')??'0'}catch{}
+  function rememberBit(value){
+    if(value===null)return;
+    lastBit=normalizeBit(value)??'0';
+    try{localStorage.setItem('xwav-last-bit',lastBit)}catch{}
+  }
   bitLabel.htmlFor='bit';bitInput.id='bit';bitInput.rows=2;bitInput.maxLength=maxBitSymbolLength;
   bitInput.placeholder='0、1、10^100 など';bitInput.setAttribute('aria-label','BIT指数（記号入力）');
   const choices=el('fieldset');choices.append(el('legend','波形・信号形状（'+basicWaveChoices.length+'種類・複数選択可）'));
@@ -459,10 +376,14 @@ function saveFreq(){
   }
   const noneGrid=el('div');noneGrid.className='wave-grid wave-none';
   addWaveCheckbox(noneGrid,noWaveChoice);choices.append(noneGrid);
-  controls.append(bitLabel,bitInput,choices,el('small','BIT指数と波形は仮想登録専用（指数は最大4096文字の記号列）。計算や展開はせず、OBS設定信号に含めます。波形なしは周波数だけの登録です。実際の周波数の生成や音楽の波形・音量の変更は行いません。追加波形を同期するため、PC・スマホともにv328以降をご利用ください。旧版からの受信時は追加波形のローカル選択を保持します。'));
+  controls.append(bitNoneLabel,bitLabel,bitInput,choices,el('small','設定なしはBIT=0とは異なり、指数を指定しない登録です。BIT指数（最大4096文字）と波形は仮想登録専用で、計算・展開・実際の出力変更は行いません。設定なしを同期するにはPC・スマホともにv335以降をご利用ください。'));
   p.append(controls,summary);
   function refreshEditableWaveSettings(){
-    bitInput.value=fstate.bit;
+    bitNone.checked=fstate.bit===null;
+    bitInput.disabled=bitNone.checked;
+    bitInput.value=bitNone.checked?'':fstate.bit;
+    // Preserve the last symbol locally without transmitting it as an active exponent.
+    rememberBit(fstate.bit);
     const current=new Set(fstate.basic_waves);
     for(const {name,checkbox} of waveformBoxes)checkbox.checked=current.has(name);
     selectedCount.textContent='選択中：'+fstate.waves.length+' / '+basicWaveChoices.length+'種類';
@@ -471,11 +392,17 @@ function saveFreq(){
     Object.assign(fstate,editableWaveFields({bit:fstate.bit,basic_waves:selected}));
     saveFreq();refreshEditableWaveSettings();
   }
-  bitInput.oninput=()=>{
-    fstate.bit=normalizeBit(bitInput.value);
-    saveFreq();
+  bitNone.onchange=()=>{
+    if(bitNone.checked){rememberBit(fstate.bit);fstate.bit=null;}
+    else fstate.bit=lastBit;
+    saveFreq();refreshEditableWaveSettings();
   };
-  bitInput.onchange=()=>{bitInput.value=fstate.bit;};
+  bitInput.oninput=()=>{
+    if(fstate.bit===null)return;
+    fstate.bit=normalizeBit(bitInput.value);
+    rememberBit(fstate.bit);saveFreq();
+  };
+  bitInput.onchange=()=>{bitInput.value=fstate.bit??'';};
   for(const {name,checkbox} of waveformBoxes)checkbox.onchange=()=>{
     if(name===noWaveChoice&&checkbox.checked){saveWaveChoices([noWaveChoice]);return;}
     saveWaveChoices(waveformBoxes.filter(row=>row.name!==noWaveChoice&&row.checkbox.checked).map(row=>row.name));
@@ -641,7 +568,7 @@ function saveFreq(){
   none.onclick=()=>selectAll(false);
   $('freqLists').append(p);
 }
-</script><script src="./studio.js?v=334"></script><script>
+</script><script src="./studio.js?v=335"></script><script>
 ;(()=>{
  const ui=id=>document.getElementById('lm'+id)
  const phone=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)
@@ -792,55 +719,10 @@ const auth=getAuth(app),db=getDatabase(app),e=id=>document.getElementById(id),st
 function path(){if(!auth.currentUser)throw Error('ログインしてください');return ref(db,'users/'+auth.currentUser.uid+'/settings')}
 function action(id,fn){e(id).onclick=async()=>{try{await fn()}catch(err){status(err.message)}}}
 let unsub=null,ready=false,timer=null,remoteKey='',busy=false;
-function waveRow(group){
-  if(!group||!diffractionModes.includes(group.diffraction_mode))throw Error('回折方式が不正です');
-  const row={diffraction_mode:group.diffraction_mode};
-  for(const [key,label,,lo,hi] of waveDetailFields){
-    if(!validWaveDetail(key,group[key],lo,hi))throw Error(label+'の同期値が不正です');
-    row[key]=group[key];
-  }
-  return row;
-}
-function materialLimit(f){return f.hazard_group===10?names.length:f.life_groups===true?9:f.food_group===7?7:6}
-function waveRows(f){
-  const modern=f.material_layout==='g1-g10-water';
-  const rows=(modern||['g5-g7','g5-g8'].includes(f.material_layout))?f.wave_details??[]:(f.wave_details??[]).slice(4);
-  if(!Array.isArray(rows)||rows.length>(modern?10:4))throw Error('波の詳細設定の形式が不正です');
-  return names.map((_,i)=>{const r=modern?(i<materialLimit(f)?rows[i]:null):i===4?rows[0]:null;return r==null?null:waveRow(r)});
-}
+// Keep only the existing transport envelope for older cloud clients.
+const emptyLegacyRates='[[0,0,0],[0,0,0],[0,0,0],[0,0,0]]';
 function snapshot(){
-  const wave_details=waveDetails.map(group=>group.wave_saved?waveRow(group):null);
-  const propagation=waveDetails.map(group=>group.propagation);
-  const rates=linkedMaterialRates().map(r=>[r.transmission,r.absorption,r.reflection]);
-  // Optional appearance conditions use the existing v304 cloud protocol.
-  // Four empty slots keep the existing cloud protocol compatible.
-  const additional_groups={rates,propagation};
-  return {frequency:JSON.stringify({...fstate,studio334:get334(),frequency_schema:304,material_layout:'g1-g10-water',food_group:7,life_groups:true,hazard_group:10,additional_groups,wave_details}),rates:'[[0,0,0],[0,0,0],[0,0,0],[0,0,0]]'};
-}
-function extraRows(f,key){
-  const extra=f.additional_groups;
-  if(extra===undefined)return [];
-  if(!extra||typeof extra!=='object'||Array.isArray(extra))throw Error('追加グループの同期設定が不正です');
-  const rows=extra[key]??[];
-  if(!Array.isArray(rows)||rows.length>(f.material_layout==='g1-g10-water'?10:4))throw Error('追加グループの同期設定が不正です');
-  return rows.slice(0,materialLimit(f));
-}
-function decodeRates(raw,f){
-  const rows=JSON.parse(raw),extra=extraRows(f,'rates');
-  if(!Array.isArray(rows)||rows.length<3||rows.length>8)throw Error('グループ数が不正です');
-  const active=(rows.length>4?rows.slice(4):extra).slice(0,names.length);
-  const out=active.map(row=>{
-    if(!Array.isArray(row)||![2,3].includes(row.length)||!row.every(n=>Number.isFinite(n)&&n>=0&&n<=100)||row[0]+row[1]>100+1e-8)
-      throw Error('透過設定が不正です');
-    if(row.length===3&&row.every(n=>n===0))return [0,0,0];
-    const rest=remaining(row[0],row[1]);
-    if(row.length===3&&Math.abs(rest-row[2])>1e-8)throw Error('透過設定が不正です');
-    return [row[0],row[1],rest];
-  });
-  if(f.material_layout!=='g1-g10-water')return linkedMaterialRates().map(({transmission,absorption,reflection},i)=>i===4&&out.length?out[0]:[transmission,absorption,reflection]);
-  for(const {transmission,absorption,reflection} of linkedMaterialRates().slice(out.length))
-    out.push([transmission,absorption,reflection]);
-  return out;
+  return {frequency:JSON.stringify({...normalizeFrequency(fstate),studio334:get334(),frequency_schema:304}),rates:emptyLegacyRates};
 }
 function hasAchromaticColors(f){return Object.prototype.hasOwnProperty.call(f,'achromatic_colors')}
 function hasAppearanceColors(f){return Object.prototype.hasOwnProperty.call(f,'appearance_colors')}
@@ -849,70 +731,38 @@ function normalizeCloudFrequency(f){
   // An older client omits this optional field, which is not an explicit clear.
   if(!hasAchromaticColors(f))next.achromatic_colors=normalizeAchromatic(fstate.achromatic_colors);
   if(!hasAppearanceColors(f))next.appearance_colors=normalizeAppearance(fstate.appearance_colors);
-  // v304–315 always rewrote BIT=0 and sine; schema 1 supports eight
-  // choices, schema 2 supports 36, and schema 3 supports 54. Preserve local selections not
-  // supported by a legacy client, while respecting its supported edits.
+  // Old schema clients cannot distinguish no exponent from BIT=0.
+  // Preserve a locally explicit no-exponent choice until other devices update.
+  // Keep wave selections not understood by the sending schema.
   if(f.wave_settings_schema!==waveSettingsSchema){
-    const oldFixed=![1,2,3].includes(f.wave_settings_schema)&&f.frequency_schema===304;
-    if(f.bit===undefined||(oldFixed&&normalizeBit(f.bit)==='0'))next.bit=fstate.bit;
+    const oldFixed=![1,2,3,4].includes(f.wave_settings_schema)&&f.frequency_schema===304;
+    if(fstate.bit===null||f.bit===undefined||(oldFixed&&normalizeBit(f.bit)==='0'))next.bit=fstate.bit;
     const missing=!Array.isArray(f.basic_waves)&&!Array.isArray(f.waves);
     const fixed=oldFixed&&JSON.stringify(normalizeWaveChoices(f))===JSON.stringify(['正弦波']);
-    const understood=f.wave_settings_schema===3?v327WaveChoices:f.wave_settings_schema===2?v326WaveChoices:legacyBasicWaveChoices;
+    const understood=f.wave_settings_schema===4?basicWaveChoices:f.wave_settings_schema===3?v327WaveChoices:f.wave_settings_schema===2?v326WaveChoices:legacyBasicWaveChoices;
     const localExtended=fstate.waves.filter(name=>!understood.includes(name));
     const merged=missing||fixed?[...fstate.waves]:[...next.waves,...localExtended];
     Object.assign(next,editableWaveFields({bit:next.bit,basic_waves:merged}));
   }
   return next;
 }
-function baseKey(v){
-  const source=JSON.parse(v.frequency),f=normalizeCloudFrequency(source);
-  return JSON.stringify(source.studio334?check334(source.studio334):null)+'|'+JSON.stringify(f)+'|'+JSON.stringify(decodeRates(v.rates,source));
-}
-function decodePropagation(f){
-  const rows=f.propagation,extra=extraRows(f,'propagation');
-  const isRecord=value=>value&&typeof value==='object'&&!Array.isArray(value);
-  if(rows===undefined&&!extra.length)return null;
-  if((rows!==undefined&&(!Array.isArray(rows)||rows.length<4||rows.length>8||!rows.every(isRecord)))||
-     !extra.every(isRecord))throw Error('空間伝搬設定の形式が不正です');
-  return waveDetails.map((group,i)=>{
-    const modern=f.material_layout==='g1-g10-water';
-    const value=modern?extra[i]:i===4?(rows?.[4]??extra[0]):undefined;
-    return value===undefined?group.propagation:normalizePropagation(value);
-  });
-}
 function key(v){
-  const f=JSON.parse(v.frequency);
-  return baseKey(v)+'|'+JSON.stringify([decodePropagation(f),waveRows(f)]);
-}
-function applyWaveSettings(f){
-  const propagation=decodePropagation(f),rows=waveRows(f);
-  const next=waveDetails.map((group,i)=>{
-    const copy={...group,propagation:propagation?.[i]??group.propagation};
-    if(rows[i]&&(!group.wave_saved||JSON.stringify(rows[i])!==JSON.stringify(waveRow(group)))){
-      Object.assign(copy,rows[i],{wave_saved:true});
-    }
-    return copy;
-  });
-  saveGroups('xwav-wave-details',next);
-  waveDetails=next;
+  const source=JSON.parse(v.frequency);
+  if(!source||typeof source!=='object'||Array.isArray(source))throw Error('設定形式が不正です');
+  return JSON.stringify(source.studio334?check334(source.studio334):null)+'|'+JSON.stringify(normalizeCloudFrequency(source));
 }
 function apply(v){
   const f=JSON.parse(v.frequency);
-  if(!f||typeof f!=='object')throw Error('設定形式が不正です');
-  const r=decodeRates(v.rates,f);
-  if(f.studio334){display334(f.studio334);persist334()}
-  applyWaveSettings(f);
-  if(baseKey(v)===baseKey(snapshot()))return;
-  const flags=r.map(x=>x.some(n=>n!==0));
+  if(!f||typeof f!=='object'||Array.isArray(f))throw Error('設定形式が不正です');
+  // Ignore retired per-material settings, including in old cloud snapshots.
   const next=normalizeCloudFrequency(f);
-  const nextRates=r.map((x,i)=>flags[i]?x.slice(0,2):rates[i]);
+  if(f.studio334){display334(check334(f.studio334));persist334()}
   localStorage.setItem('xwav-frequency',JSON.stringify(next));
-  saveGroups('xwav-enabled',flags);
-  saveGroups('xwav-rates',nextRates);
   fstate=next;
-  enabled=flags;
-  rates=nextRates;
   cloudFrequencyRefresh.forEach(refresh=>refresh());
+}
+function hasRetiredSettings(f){
+  return ['material_layout','food_group','life_groups','hazard_group','additional_groups','wave_details','propagation'].some(k=>Object.prototype.hasOwnProperty.call(f,k));
 }
 let sendingKey='',initialSync=false,needsCompatibleFormat=false;
 onAuthStateChanged(auth,u=>{
@@ -929,7 +779,7 @@ onAuthStateChanged(auth,u=>{
       }
       initialSync=false;
       const v=s.val(),current=snapshot(),frequency=JSON.parse(v.frequency);
-      needsCompatibleFormat=!hasFixedVirtualPropagation(frequency)||!hasAchromaticColors(frequency)||!hasAppearanceColors(frequency)||frequency.frequency_schema!==304||frequency.continuous!==true||!hasEditableWaveSettings(frequency)||frequency.material_layout!=='g1-g10-water'||frequency.food_group!==7||frequency.life_groups!==true||frequency.hazard_group!==10||(frequency.additional_groups?.rates?.length??0)>names.length;
+      needsCompatibleFormat=!hasFixedVirtualPropagation(frequency)||!hasAchromaticColors(frequency)||!hasAppearanceColors(frequency)||frequency.frequency_schema!==304||frequency.continuous!==true||!hasEditableWaveSettings(frequency)||hasRetiredSettings(frequency)||v.rates!==emptyLegacyRates;
       remoteKey=key(v);
       if(remoteKey!==sendingKey&&remoteKey!==key(current)){
         clearTimeout(timer);
@@ -938,10 +788,10 @@ onAuthStateChanged(auth,u=>{
         document.dispatchEvent(new Event('xwav-cloud-applied'));
       }
       ready=true;status('自動同期ON');
-      if(needsCompatibleFormat&&!migrated&&baseKey(v)===baseKey(snapshot())){
+      if(needsCompatibleFormat&&!migrated&&key(v)===key(snapshot())){
         migrated=true;
         scheduleSync();
-      }else if(!needsCompatibleFormat&&(!decodePropagation(frequency)||waveDetails.some((g,i)=>g.wave_saved&&!frequency.wave_details?.[i]))&&baseKey(v)===baseKey(current))scheduleSync();
+      }
     }catch(err){status(err.message)}
   },err=>status(err.message));
 });
