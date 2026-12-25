@@ -31,6 +31,7 @@ main{max-width:1300px;margin:auto}
 #syncStatus{font-size:11px;font-weight:400;color:#526278}
 .cloud-login{display:flex;flex-wrap:wrap;gap:5px}
 .cloud-login input{flex:1;min-width:100px}
+.backup-name{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0 8px}.backup-name input{flex:1;min-width:140px;max-width:420px}
 
 
 @media(max-width:720px){
@@ -39,7 +40,7 @@ main{max-width:1300px;margin:auto}
  #liveMix .line label{max-width:100%}
  #liveMix input[type=range]{min-width:0;flex:1}
 }
-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="340">v340</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
+</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="341">v341</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期">
   <div id="cloudPanel">
     <small id="cloudReceived" role="status"></small>
@@ -55,7 +56,7 @@ main{max-width:1300px;margin:auto}
 
 
 </section>
-<section class="panel"><h2>設定バックアップ</h2><button type="button" id="backupDownload">設定ダウンロード</button> <button type="button" id="backupUpload">設定アップロード</button> <input type="file" id="backupFile" accept=".json,application/json" hidden> <a href="https://drive.google.com/drive/my-drive" target="_blank" rel="noopener noreferrer">Googleドライブを開く</a><p><small>JSONをダウンロードしてGoogleドライブへ手動保存できます。</small></p><div><button type="button" id="driveSave">Googleドライブに保存</button> <button type="button" id="driveRestore">Googleドライブから復元</button></div><small id="backupStatus" role="status"></small></section><section class="panel" id="liveMix">
+<section class="panel"><h2>設定バックアップ</h2><div class="backup-name"><label for="backupName">バックアップ名</label><input type="text" id="backupName" maxlength="60" placeholder="例：育成用・夜間用（省略可）"></div><button type="button" id="backupDownload">設定ダウンロード</button> <button type="button" id="backupUpload">設定アップロード</button> <input type="file" id="backupFile" accept=".json,application/json" hidden> <a href="https://drive.google.com/drive/my-drive" target="_blank" rel="noopener noreferrer">Googleドライブを開く</a><p><small>JSONをダウンロードしてGoogleドライブへ手動保存できます。</small></p><div><button type="button" id="driveSave">Googleドライブに保存</button> <button type="button" id="driveRestore">Googleドライブから復元</button></div><small id="backupStatus" role="status"></small></section><section class="panel" id="liveMix">
 <style>
 #liveMix .line{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:10px 0}
 #liveMix input,#liveMix select{max-width:100%;min-width:0}
@@ -709,12 +710,20 @@ async function sendSettings(v){
 }
 
 const backupNote=t=>e('backupStatus').textContent=t;
+function createBackup(){
+ const name=e('backupName').value.trim().replace(/\.json$/i,'').trim();
+ if(/[<>:"/\\|?*\u0000-\u001f\u007f]/.test(name))throw Error('バックアップ名にファイル名に使えない文字があります。');
+ const data={format:'xwav-settings',schema:1,version:Number(e('webVersion').dataset.version),savedAt:new Date().toISOString(),settings:snapshot(),obs:JSON.parse(localStorage.getItem('xwav-obs-live')||'{}')};
+ if(name)data.name=name;
+ const filename='XWAV-settings-'+(name||data.savedAt.replace(/[:.]/g,'-'))+'.json';
+ return {data,filename};
+}
 e('backupDownload').onclick=()=>{
  try{
- const data={format:'xwav-settings',schema:1,version:340,savedAt:new Date().toISOString(),settings:snapshot(),obs:JSON.parse(localStorage.getItem('xwav-obs-live')||'{}')};
+ const {data,filename}=createBackup();
  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
- const a=document.createElement('a');a.href=url;a.download='XWAV-settings-'+data.savedAt.replace(/[:.]/g,'-')+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
- backupNote('ダウンロードを開始しました。');
+ const a=document.createElement('a');a.href=url;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+ backupNote('ダウンロードを開始しました：'+filename);
  }catch(err){backupNote(err.message)}
 };
 e('backupUpload').onclick=()=>e('backupFile').click();
@@ -730,7 +739,8 @@ async function restoreBackup(data){
  key(data.settings);
  if(window.obsState?.().playing||window.obsState?.().busy||sessionStorage.getItem('xwav-obs-live')==='playing')throw Error('OBS出力を停止してから復元してください');
  if(auth.currentUser&&(!ready||busy||initialSync))throw Error('クラウド同期完了後に復元してください');
- if(!confirm('現在の設定を上書きします。ログイン中はクラウドにも反映されます。よろしいですか？'))return;
+ const name=typeof data.name==='string'?data.name.trim().slice(0,60):'';
+ if(!confirm((name?'「'+name+'」を復元します。\n':'')+'現在の設定を上書きします。ログイン中はクラウドにも反映されます。よろしいですか？'))return;
  apply(data.settings);
  if(data.obs&&typeof data.obs==='object'&&!window.obsPhone){
  for(const id of ['Music','Level','Enable']){
@@ -740,7 +750,8 @@ async function restoreBackup(data){
  node.dispatchEvent(new Event('input'));
  }}
  if(auth.currentUser)await sendSettings(snapshot());
- backupNote('設定を復元しました。');
+ e('backupName').value=name;
+ backupNote(name?'設定を復元しました：'+name:'設定を復元しました。');
 }
 
 const driveClient='148847706357-90muvn32k6gfu5fo0l0iopv43lq4lv2n.apps.googleusercontent.com';
@@ -755,7 +766,7 @@ function preparePicker(){if(!pickerReady){pickerReady=loadDriveScript('https://a
 function authorizeDrive(){if(driveToken&&Date.now()<driveExpiry)return Promise.resolve(driveToken);return new Promise((resolve,reject)=>{const client=google.accounts.oauth2.initTokenClient({client_id:driveClient,scope:'https://www.googleapis.com/auth/drive.file',callback:r=>{if(r.error){reject(Error(r.error));return}driveToken=r.access_token;driveExpiry=Date.now()+Number(r.expires_in)*1000-60000;resolve(driveToken)},error_callback:r=>reject(Error(r.type||'認証失敗'))});client.requestAccessToken({prompt:'select_account'})})}
 function chooseDrive(token,folder){return new Promise((resolve,reject)=>{const view=new google.picker.DocsView().setIncludeFolders(folder).setSelectFolderEnabled(folder);if(folder)view.setMimeTypes('application/vnd.google-apps.folder');else view.setMimeTypes('application/json');new google.picker.PickerBuilder().addView(view).setOAuthToken(token).setDeveloperKey(pickerKey).setAppId('148847706357').setOrigin(location.origin).setTitle(folder?'XWAV設定バックアップ フォルダを選択':'復元するJSONを選択').setCallback(d=>{if(d.action===google.picker.Action.PICKED)resolve(d.docs[0]);else if(d.action===google.picker.Action.CANCEL)reject(Error('選択をキャンセルしました'))}).build().setVisible(true)})}
 async function driveFetch(url,options={}){const res=await fetch(url,{...options,headers:{...options.headers,Authorization:'Bearer '+driveToken}});if(!res.ok){if(res.status===401)driveExpiry=0;throw Error('Google Drive エラー '+res.status)}return res}
-async function driveAction(save){if(driveBusy)return;if(!driveLoaded){backupNote(driveInitError?'Google認証準備エラー：'+driveInitError:'Google認証準備中です。準備完了後にもう一度押してください。');return}driveBusy=true;try{backupNote('Googleアカウント認証中…');const token=await authorizeDrive();backupNote('Google Picker読み込み中…');await preparePicker();backupNote('Googleドライブ選択画面を表示中…');const item=await chooseDrive(token,save);backupNote(save?'Googleドライブへ保存中…':'設定を読み込み中…');if(save){const data={format:'xwav-settings',schema:1,version:340,savedAt:new Date().toISOString(),settings:snapshot(),obs:JSON.parse(localStorage.getItem('xwav-obs-live')||'{}')};const name='XWAV-settings-'+data.savedAt.replace(/[:.]/g,'-')+'.json';const form=new FormData();form.append('metadata',new Blob([JSON.stringify({name,parents:[item.id],mimeType:'application/json'})],{type:'application/json'}));form.append('file',new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));await driveFetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart',{method:'POST',body:form});backupNote('Googleドライブに保存しました：'+name)}else{const res=await driveFetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(item.id)+'?alt=media');const raw=await res.text();if(raw.length>10000000)throw Error('ファイルが大きすぎます');await restoreBackup(JSON.parse(raw))}}catch(err){backupNote('Googleドライブ：'+err.message)}finally{driveBusy=false}}
+async function driveAction(save){if(driveBusy)return;if(!driveLoaded){backupNote(driveInitError?'Google認証準備エラー：'+driveInitError:'Google認証準備中です。準備完了後にもう一度押してください。');return}driveBusy=true;try{const backup=save?createBackup():null;backupNote('Googleアカウント認証中…');const token=await authorizeDrive();backupNote('Google Picker読み込み中…');await preparePicker();backupNote('Googleドライブ選択画面を表示中…');const item=await chooseDrive(token,save);backupNote(save?'Googleドライブへ保存中…':'設定を読み込み中…');if(save){const {data,filename:name}=backup;const form=new FormData();form.append('metadata',new Blob([JSON.stringify({name,parents:[item.id],mimeType:'application/json'})],{type:'application/json'}));form.append('file',new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));await driveFetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart',{method:'POST',body:form});backupNote('Googleドライブに保存しました：'+name)}else{const res=await driveFetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(item.id)+'?alt=media');const raw=await res.text();if(raw.length>10000000)throw Error('ファイルが大きすぎます');await restoreBackup(JSON.parse(raw))}}catch(err){backupNote('Googleドライブ：'+err.message)}finally{driveBusy=false}}
 e('driveSave').onclick=()=>driveAction(true);e('driveRestore').onclick=()=>driveAction(false);
 action('login',async()=>{await signInWithEmailAndPassword(auth,e('email').value.trim(),e('password').value);e('password').value=''});
 e('resetPassword').onclick=async()=>{
