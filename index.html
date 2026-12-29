@@ -40,7 +40,7 @@ main{max-width:1300px;margin:auto}
  #liveMix .line label{max-width:100%}
  #liveMix input[type=range]{min-width:0;flex:1}
 }
-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="341">v341</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
+</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="342">v342</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期">
   <div id="cloudPanel">
     <small id="cloudReceived" role="status"></small>
@@ -108,7 +108,7 @@ main{max-width:1300px;margin:auto}
 <audio id="preview334" controls hidden></audio>
 <p id="result334" role="status">ここで試聴できます。OBS出力は保存せずに直接開始できます。</p>
 <details><summary>録音から設定を復元</summary>
-<p>通常速度の録音を約1〜2分選択してください。先頭150秒までを解析します。旧v4・v6の記録からも周波数・波形・BIT指数を復元できます。</p>
+<p>通常速度の録音を約1〜2分選択してください。先頭150秒までを解析します。旧v4・v6・v7の記録からも周波数・波形・BIT指数を復元できます。</p>
 <input id="record334" type="file" accept="audio/*,video/*"><button id="read334">読み取る</button>
 <pre id="found334" role="status"></pre><button id="apply334" hidden>この設定を反映</button></details>
 <small>記録方式は誤り訂正付きです。設定は第三者にも読み取れます。高音が聞こえる場合があります。YouTube経由の復元は未確認です。</small>
@@ -228,12 +228,20 @@ const v327WaveChoiceGroups=[
   ['倍音・複合信号',['二音合成波（うなり）','高調波合成波','分数調波合成波','非調和倍音合成波','櫛形スペクトル信号','疑似ランダム二値系列（PRBS）']]
 ];
 const v327WaveChoices=v327WaveChoiceGroups.flatMap(([,choices])=>choices);
-const waveChoiceGroups=[
+// Preserve the v341 vocabulary and its order for older saved settings and audio packets.
+const v341WaveChoiceGroups=[
   ...v327WaveChoiceGroups,
   ['増加・逆減衰波形',['逆二重指数パルス波','指数増加波','増幅振動波']]
 ];
+const v341WaveChoices=v341WaveChoiceGroups.flatMap(([,choices])=>choices);
+const waveChoiceGroups=[
+  ...v341WaveChoiceGroups,
+  ["特殊関数波形",["ベッセル波（J0）","エアリー波（Ai）","双曲線正割波（Sech）","双曲線正接波（Tanh）","sinc二乗波","超ガウス波","ガンマパルス波"]],
+  ["追加パルス・過渡波形",["二相性パルス波","三相性パルス波","三角パルス波","半正弦パルス波","ガウス微分波","指数鋸歯状波","対数ランプ波"]],
+  ["カオス・ノイズ・窓関数",["カオス波","テレグラフノイズ","グリーンノイズ","ブラックマン波","ハン波（Hann）"]]
+];
 const basicWaveChoices=waveChoiceGroups.flatMap(([,choices])=>choices);
-const waveSettingsSchema=6;
+const waveSettingsSchema=7;
 const noWaveChoice='波形なし';
 function normalizeBit(raw){
   // null explicitly registers no BIT exponent; absent legacy fields default to 0.
@@ -345,7 +353,7 @@ function saveFreq(){
   }
   const noneGrid=el('div');noneGrid.className='wave-grid wave-none';
   addWaveCheckbox(noneGrid,noWaveChoice);choices.append(noneGrid);
-  controls.append(bitNoneLabel,bitLabel,bitInput,choices,el('small','設定なしはBIT=0とは異なり、指数を指定しない登録です。波形なしと他の波形を同時に登録できます。BIT指数（最大4096文字）と波形は仮想登録専用で、実際の周波数・波形の生成や出力変更は行いません。PC・スマホともにv336以降をご利用ください。'));
+  controls.append(bitNoneLabel,bitLabel,bitInput,choices,el('small','設定なしはBIT=0とは異なり、指数を指定しない登録です。波形なしと他の波形を同時に登録できます。BIT指数（最大4096文字）と波形は仮想登録専用で、実際の周波数・波形の生成や出力変更は行いません。追加波形を利用する場合はPC・スマホともにv342以降をご利用ください。'));
   p.append(controls,summary);
   function refreshEditableWaveSettings(){
     bitNone.checked=fstate.bit===null;
@@ -457,7 +465,7 @@ function saveFreq(){
   none.onclick=()=>selectAll(false);
   $('freqLists').append(p);
 }
-</script><script src="./studio.js?v=336"></script><script>
+</script><script src="./studio.js?v=342"></script><script>
 ;(()=>{
  const ui=id=>document.getElementById('lm'+id)
  const phone=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)
@@ -615,17 +623,18 @@ function snapshot(){
 }
 function normalizeCloudFrequency(f){
   const next=normalizeFrequency(f);
-  // Older wave schemas treat no-wave as exclusive; keep a locally
-  // selected independent no-wave registration when receiving their shaped selections.
-  // Pre-v335 schemas also cannot distinguish no exponent from BIT=0.
+  // Older clients cannot express later waveform names. Preserve local additions
+  // during cloud synchronization, but respect explicit BIT and no-wave choices
+  // when the incoming schema already supports them.
   if(f.wave_settings_schema!==waveSettingsSchema){
-    const oldFixed=![1,2,3,4,5].includes(f.wave_settings_schema)&&f.frequency_schema===304;
-    if((f.wave_settings_schema!==5&&fstate.bit===null)||f.bit===undefined||(oldFixed&&normalizeBit(f.bit)==='0'))next.bit=fstate.bit;
+    const schema=f.wave_settings_schema;
+    const oldFixed=![1,2,3,4,5,6].includes(schema)&&f.frequency_schema===304;
+    if((![5,6].includes(schema)&&fstate.bit===null)||f.bit===undefined||(oldFixed&&normalizeBit(f.bit)==='0'))next.bit=fstate.bit;
     const missing=!Array.isArray(f.basic_waves)&&!Array.isArray(f.waves);
     const fixed=oldFixed&&JSON.stringify(normalizeWaveChoices(f))===JSON.stringify(['正弦波']);
-    const understood=[4,5].includes(f.wave_settings_schema)?basicWaveChoices:f.wave_settings_schema===3?v327WaveChoices:f.wave_settings_schema===2?v326WaveChoices:legacyBasicWaveChoices;
+    const understood=[4,5,6].includes(schema)?v341WaveChoices:schema===3?v327WaveChoices:schema===2?v326WaveChoices:legacyBasicWaveChoices;
     const localExtended=fstate.waves.filter(name=>!understood.includes(name));
-    const preserveNone=fstate.basic_waves.includes(noWaveChoice);
+    const preserveNone=schema!==6&&fstate.basic_waves.includes(noWaveChoice);
     const merged=missing||fixed?[...fstate.basic_waves]:[...next.basic_waves,...localExtended,...(preserveNone?[noWaveChoice]:[])];
     Object.assign(next,editableWaveFields({bit:next.bit,basic_waves:merged}));
   }
@@ -636,11 +645,11 @@ function key(v){
   if(!source||typeof source!=='object'||Array.isArray(source))throw Error('設定形式が不正です');
   return JSON.stringify(source.studio334?check334(source.studio334):null)+'|'+JSON.stringify(normalizeCloudFrequency(source));
 }
-function apply(v){
+function apply(v,mergeLocalExtensions=true){
   const f=JSON.parse(v.frequency);
   if(!f||typeof f!=='object'||Array.isArray(f))throw Error('設定形式が不正です');
   // Ignore retired per-material settings, including in old cloud snapshots.
-  const next=normalizeCloudFrequency(f);
+  const next=mergeLocalExtensions?normalizeCloudFrequency(f):normalizeFrequency(f);
   if(f.studio334){display334(check334(f.studio334));persist334()}
   localStorage.setItem('xwav-frequency',JSON.stringify(next));
   fstate=next;
@@ -741,7 +750,8 @@ async function restoreBackup(data){
  if(auth.currentUser&&(!ready||busy||initialSync))throw Error('クラウド同期完了後に復元してください');
  const name=typeof data.name==='string'?data.name.trim().slice(0,60):'';
  if(!confirm((name?'「'+name+'」を復元します。\n':'')+'現在の設定を上書きします。ログイン中はクラウドにも反映されます。よろしいですか？'))return;
- apply(data.settings);
+ // Explicit backup restoration replaces the saved waveform selection exactly.
+ apply(data.settings,false);
  if(data.obs&&typeof data.obs==='object'&&!window.obsPhone){
  for(const id of ['Music','Level','Enable']){
  const node=e('lm'+id),v=data.obs[id];if(!node)continue;

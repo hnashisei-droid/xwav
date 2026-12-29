@@ -1,4 +1,4 @@
-// Fixed v4 vocabulary, 10 ms symbols, two independently interleaved copies.
+// Versioned waveform vocabulary, 10 ms symbols, two independently interleaved copies.
 const pilot='301320021313220130200311023321001213320123'.split('').map(Number);
 const sym4=Array.from({length:128},(_,i)=>{
  let parity=n=>{n^=n>>4;n^=n>>2;return (n^(n>>1))&1};
@@ -8,8 +8,11 @@ function hop(i){return i<42?0:((i*37+(i*i%43))%7)}
 function perm(i,r){return (i*(r?139:113)+r*377)%2880}
 async function encode4(o){
  let f=o.frequency, b=bands.map(n=>!f.bands.includes(n)?0:f.band_signs[n]==='正のみ'?1:f.band_signs[n]==='負のみ'?2:3).join('');
- let w=basicWaveChoices.map(n=>+f.waves.includes(n)).join('');
- let j=[7,f.bit,b,w,f.basic_waves.includes(noWaveChoice),o.studio];
+ // Keep recordings with only the old 57 waveforms readable by v341.
+ let extended=f.waves.some(n=>!v341WaveChoices.includes(n));
+ let vocabulary=extended?basicWaveChoices:v341WaveChoices;
+ let w=vocabulary.map(n=>+f.waves.includes(n)).join('');
+ let j=[extended?8:7,f.bit,b,w,f.basic_waves.includes(noWaveChoice),o.studio];
  let z=new Uint8Array(await new Response(new Blob([JSON.stringify(j)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
  if(z.length>357)throw Error('設定が透かしの容量を超えました。BITの文字数を減らしてください。');
  let bytes=new Uint8Array(360);bytes.set([z.length>>8,z.length&255]);bytes.set(z,2);
@@ -56,15 +59,17 @@ async function viterbi4(metrics){
  try{
  let j=JSON.parse(await new Response(new Blob([bytes.slice(2,n+2)]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
  let [ver,bit,b,w]=j;
- if(![4,6,7].includes(ver)||typeof b!=="string"||typeof w!=="string"||b.length!==bands.length||w.length!==basicWaveChoices.length||!/^[0123]+$/.test(b)||!/^[01]+$/.test(w))return;
- if(ver===7&&typeof j[4]!=='boolean')return;
+ const vocabulary=ver===8?basicWaveChoices:v341WaveChoices;
+ if(![4,6,7,8].includes(ver)||typeof b!=="string"||typeof w!=="string"||b.length!==bands.length||w.length!==vocabulary.length||!/^[0123]+$/.test(b)||!/^[01]+$/.test(w))return;
+ const explicitUnshaped=ver===7||ver===8;
+ if(explicitUnshaped&&typeof j[4]!=='boolean')return;
  // Legacy packets contain retired color fields at slots 4–6. Ignore them.
- const unshaped=ver===7?j[4]:!w.includes('1');
- const studio=ver===7?j[5]:ver===6?j[7]:null;
- let f={bit,bands:[],band_signs:{},basic_waves:basicWaveChoices.filter((_,i)=>w[i]==='1')};
+ const unshaped=explicitUnshaped?j[4]:!w.includes('1');
+ const studio=explicitUnshaped?j[5]:ver===6?j[7]:null;
+ let f={bit,bands:[],band_signs:{},basic_waves:vocabulary.filter((_,i)=>w[i]==='1')};
  if(unshaped)f.basic_waves.push(noWaveChoice);
  bands.forEach((name,i)=>{if(+b[i]){f.bands.push(name);f.band_signs[name]=['','正のみ','負のみ','両方'][+b[i]]}});
- return {frequency:normalizeFrequency(f),studio:ver===6||ver===7?check334(studio):null}
+ return {frequency:normalizeFrequency(f),studio:ver===6||explicitUnshaped?check334(studio):null}
  }catch{return}
 }
 async function read4(x){
@@ -164,7 +169,7 @@ $('make').onclick=async()=>{
 };
 $('save334').onclick=()=>{
  refresh334();if(!url334)return;
- const a=el('a');a.href=url334;a.download='XWAV-336-'+get334().track+'.wav';a.click();
+ const a=el('a');a.href=url334;a.download='XWAV-342-'+get334().track+'.wav';a.click();
 };
 $('record334').onchange=()=>{pending334=null;$('apply334').hidden=true;$('found334').textContent=''};
 $('read334').onclick=async()=>{
