@@ -94,7 +94,7 @@ async function read4(x){
  }}
 }
 
-const sources334={star:'Starbell.mp3',koharu:'Koharu.wav',obs:'OBS_audio_58s.m4a'};
+const sources334={star:'Starbell.mp3',koharu:'Koharu.wav',kaze:'KazewataruMori.wav',obs:'OBS_audio_58s.m4a'};
 function check334(s){
  if(!s||!Object.hasOwn(sources334,s.track)||typeof s.track!=='string'||![s.trans,s.abs].every(x=>Number.isFinite(x)&&x>=0&&x<=100)||s.trans+s.abs>100)
   throw Error('透過率と吸収率を合計100％以内で入力してください。');
@@ -126,13 +126,21 @@ async function render334(o){
   cached334={track,buffer};
  }
  const buffer=cached334.buffer;
- const frames=track==='koharu'?2880000:2805600;
+ // The new 48-second source must not be truncated or padded with silence.
+ // Keep a whole number of musical loops when the two-copy packet needs more time.
+ const nativeLoop=track==='kaze';
+ const frames=nativeLoop?buffer.length*(packet?Math.max(1,Math.ceil(packet.length*480/buffer.length)):1):track==='koharu'?2880000:2805600;
  const raw=new Uint8Array(44+4*frames),v=new DataView(raw.buffer);
  raw.set(atob('UklGRgAAAABXQVZFZm10IBAAAAABAAIAgLsAAADuAgAEABAAZGF0YQAAAAA=').split('').map(c=>c.charCodeAt(0)));
  v.setUint32(4,raw.length-8,true);v.setUint32(40,raw.length-44,true);
  for(let c=0;c<2;c++){
   const samples=buffer.getChannelData(Math.min(c,buffer.numberOfChannels-1));
-  for(let i=0;i<frames;i++)v.setInt16(44+4*i+2*c,Math.max(-32768,Math.min(32767,Math.round((samples[i]||0)*32767))),true);
+  for(let i=0;i<frames;i++){
+   const sample=samples[nativeLoop?i%buffer.length:i]||0;
+   // 16-bit PCM decoded to +/-1 uses 32768; preserve original samples when unmarked.
+   const pcm=Math.round(sample*(nativeLoop?32768:32767));
+   v.setInt16(44+4*i+2*c,Math.max(-32768,Math.min(32767,pcm)),true);
+  }
  }
  if(packet)return embed4(raw,v,packet,o.gain);
  return new Blob([raw],{type:'audio/wav'});
@@ -164,12 +172,12 @@ $('make').onclick=async()=>{
   if(url334)URL.revokeObjectURL(url334);
   made334=key;url334=URL.createObjectURL(blob);
   const a=$('preview334');a.src=url334;a.hidden=false;$('save334').disabled=false;
-  msg.textContent='作成完了　48 kHz ステレオ ・ 設定を2回記録しました。';
+  msg.textContent='作成完了　48 kHz ステレオ ・ '+((blob.size-44)/192000).toFixed(2)+'秒 ・ 設定を2回記録しました。';
  }catch(e){msg.textContent=e.message}finally{$('make').disabled=false}
 };
 $('save334').onclick=()=>{
  refresh334();if(!url334)return;
- const a=el('a');a.href=url334;a.download='XWAV-342-'+get334().track+'.wav';a.click();
+ const a=el('a');a.href=url334;a.download='XWAV-343-'+get334().track+'.wav';a.click();
 };
 $('record334').onchange=()=>{pending334=null;$('apply334').hidden=true;$('found334').textContent=''};
 $('read334').onclick=async()=>{

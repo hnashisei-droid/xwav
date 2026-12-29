@@ -40,7 +40,7 @@ main{max-width:1300px;margin:auto}
  #liveMix .line label{max-width:100%}
  #liveMix input[type=range]{min-width:0;flex:1}
 }
-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="342">v342</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
+</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="343">v343</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期">
   <div id="cloudPanel">
     <small id="cloudReceived" role="status"></small>
@@ -98,7 +98,7 @@ main{max-width:1300px;margin:auto}
 #studio [role=status]{overflow-wrap:anywhere}
 </style>
 <h3>設定音源の制作</h3>
-<label>音源<br><select id="track334"><option value="star">星夜のオルゴール</option><option value="koharu">小春びより</option><option value="obs">従来のOBS音源（58秒）</option></select></label>
+<label>音源<br><select id="track334"><option value="star">星夜のオルゴール</option><option value="koharu">小春びより</option><option value="kaze">風渡る杜</option><option value="obs">従来のOBS音源（58秒）</option></select></label>
 <div class="ratios"><label>透過率 %<br><input id="trans334" type="number" min="0" max="100" step="any" inputmode="decimal" value="100"></label>
 <label>吸収率 %<br><input id="abs334" type="number" min="0" max="100" step="any" inputmode="decimal" value="0"></label>
 <label>反射率（自動）<br><output id="ref334">0%</output></label></div>
@@ -465,7 +465,7 @@ function saveFreq(){
   none.onclick=()=>selectAll(false);
   $('freqLists').append(p);
 }
-</script><script src="./studio.js?v=342"></script><script>
+</script><script src="./studio.js?v=343"></script><script>
 ;(()=>{
  const ui=id=>document.getElementById('lm'+id)
  const phone=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)
