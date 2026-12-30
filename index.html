@@ -973,7 +973,9 @@ onAuthStateChanged(auth,u=>{
    if(busy||Date.now()-checked<55000)return
    busy=true;checked=Date.now()
    try{
-     const response=await fetch(location.pathname,{cache:'no-store',signal:AbortSignal.timeout(12000)})
+     const url=new URL(location.pathname,location.origin)
+     url.searchParams.set('xwav-update-check',String(Date.now()))
+     const response=await fetch(url.href,{cache:'no-store',signal:AbortSignal.timeout(12000)})
      if(!response.ok)return
      const version=Number((await response.text()).match(/id="webVersion" data-version="(\d+)"/)?.[1])
      if(version>latest){
@@ -997,5 +999,6 @@ onAuthStateChanged(auth,u=>{
  }
  document.addEventListener('visibilitychange',check)
  setInterval(check,60000)
+ check()
 })()
 </script></body></html>
