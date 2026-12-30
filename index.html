@@ -40,7 +40,7 @@ main{max-width:1300px;margin:auto}
  #liveMix .line label{max-width:100%}
  #liveMix input[type=range]{min-width:0;flex:1}
 }
-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="343">v343</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
+</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="344">v344</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期">
   <div id="cloudPanel">
     <small id="cloudReceived" role="status"></small>
@@ -108,7 +108,7 @@ main{max-width:1300px;margin:auto}
 <audio id="preview334" controls hidden></audio>
 <p id="result334" role="status">ここで試聴できます。OBS出力は保存せずに直接開始できます。</p>
 <details><summary>録音から設定を復元</summary>
-<p>通常速度の録音を約1〜2分選択してください。先頭150秒までを解析します。旧v4・v6・v7の記録からも周波数・波形・BIT指数を復元できます。</p>
+<p>通常速度の録音を約1〜2分選択してください。先頭150秒までを解析します。旧v4・v6・v7・v8の記録からも周波数・波形・BIT指数を復元できます。</p>
 <input id="record334" type="file" accept="audio/*,video/*"><button id="read334">読み取る</button>
 <pre id="found334" role="status"></pre><button id="apply334" hidden>この設定を反映</button></details>
 <small>記録方式は誤り訂正付きです。設定は第三者にも読み取れます。高音が聞こえる場合があります。YouTube経由の復元は未確認です。</small>
@@ -234,14 +234,17 @@ const v341WaveChoiceGroups=[
   ['増加・逆減衰波形',['逆二重指数パルス波','指数増加波','増幅振動波']]
 ];
 const v341WaveChoices=v341WaveChoiceGroups.flatMap(([,choices])=>choices);
-const waveChoiceGroups=[
+const v342WaveChoiceGroups=[
   ...v341WaveChoiceGroups,
   ["特殊関数波形",["ベッセル波（J0）","エアリー波（Ai）","双曲線正割波（Sech）","双曲線正接波（Tanh）","sinc二乗波","超ガウス波","ガンマパルス波"]],
   ["追加パルス・過渡波形",["二相性パルス波","三相性パルス波","三角パルス波","半正弦パルス波","ガウス微分波","指数鋸歯状波","対数ランプ波"]],
   ["カオス・ノイズ・窓関数",["カオス波","テレグラフノイズ","グリーンノイズ","ブラックマン波","ハン波（Hann）"]]
 ];
-const basicWaveChoices=waveChoiceGroups.flatMap(([,choices])=>choices);
-const waveSettingsSchema=7;
+const v342WaveChoices=v342WaveChoiceGroups.flatMap(([,choices])=>choices);
+const allWaveSpaceChoice='全波形空間（連続・重畳）';
+const waveChoiceGroups=v342WaveChoiceGroups;
+const basicWaveChoices=[...v342WaveChoices,allWaveSpaceChoice];
+const waveSettingsSchema=8;
 const noWaveChoice='波形なし';
 function normalizeBit(raw){
   // null explicitly registers no BIT exponent; absent legacy fields default to 0.
@@ -259,12 +262,13 @@ function normalizeWaveChoices(f){
 }
 function editableWaveFields(f){
   const basic_waves=normalizeWaveChoices(f);
-  return {wave_settings_schema:waveSettingsSchema,bit:normalizeBit(f?.bit),basic_waves,waves:basic_waves.filter(name=>name!==noWaveChoice)};
+  return {wave_settings_schema:waveSettingsSchema,bit:normalizeBit(f?.bit),basic_waves,waves:basic_waves.filter(name=>name!==noWaveChoice),
+    wave_space_mix:basic_waves.includes(allWaveSpaceChoice)&&f?.wave_space_mix===true};
 }
 function hasEditableWaveSettings(f){
   const expected=editableWaveFields(f);
   return f?.wave_settings_schema===waveSettingsSchema&&f?.bit===expected.bit&&
-    JSON.stringify(f.basic_waves)===JSON.stringify(expected.basic_waves)&&JSON.stringify(f.waves)===JSON.stringify(expected.waves);
+    JSON.stringify(f.basic_waves)===JSON.stringify(expected.basic_waves)&&JSON.stringify(f.waves)===JSON.stringify(expected.waves)&&f.wave_space_mix===expected.wave_space_mix;
 }
 function fixedVirtualPropagation(){
   return {
@@ -324,7 +328,7 @@ function saveFreq(){
   }
   bitLabel.htmlFor='bit';bitInput.id='bit';bitInput.rows=2;bitInput.maxLength=maxBitSymbolLength;
   bitInput.placeholder='0、1、10^100 など';bitInput.setAttribute('aria-label','BIT指数（記号入力）');
-  const choices=el('fieldset');choices.append(el('legend','波形・信号形状（'+basicWaveChoices.length+'種類・複数選択可）'));
+  const choices=el('fieldset');choices.append(el('legend','波形・信号形状（'+v342WaveChoices.length+'種類＋全波形空間・複数選択可）'));
   const actions=el('div');actions.className='wave-actions';
   const all=el('button','全選択（波形なし含む）'),none=el('button','波形なしのみにする');
   all.type='button';none.type='button';actions.append(all,none);
@@ -337,6 +341,16 @@ function saveFreq(){
     label.append(checkbox,document.createTextNode(name));grid.append(label);
     waveformBoxes.push({name,checkbox});
   }
+  const spaceGroup=el('fieldset');spaceGroup.className='wave-group';
+  spaceGroup.append(el('legend','連続数値波形（全範囲）'));
+  const spaceGrid=el('div');spaceGrid.className='wave-grid';
+  addWaveCheckbox(spaceGrid,allWaveSpaceChoice);spaceGroup.append(spaceGrid);
+  spaceGroup.append(el('small','仮想範囲：時間と振幅の任意の実数値関数。周期・非周期を含み、波形名による制限なし。全波形を実際に加算することはできません。'));
+  const mixLabel=el('label'),mixBox=el('input');
+  mixBox.type='checkbox';mixBox.id='wave-space-mix';
+  mixLabel.append(mixBox,document.createTextNode(' 有限近似信号も音源に重畳する（任意）'));
+  spaceGroup.append(mixLabel,el('small','48kHz PCM、20Hz〜20kHzの有限スペクトル、8系列の独立した位相・振幅を重み付き合成。ピーク −54dBFS以下。選択帯域の仮想登録とは別の近似音です。設定信号OFFでも有効です。'));
+  choices.append(spaceGroup);
   for(const [title,names] of waveChoiceGroups){
     const group=el('fieldset');group.className='wave-group';
     group.append(el('legend',title+'（'+names.length+'）'));
@@ -353,7 +367,7 @@ function saveFreq(){
   }
   const noneGrid=el('div');noneGrid.className='wave-grid wave-none';
   addWaveCheckbox(noneGrid,noWaveChoice);choices.append(noneGrid);
-  controls.append(bitNoneLabel,bitLabel,bitInput,choices,el('small','設定なしはBIT=0とは異なり、指数を指定しない登録です。波形なしと他の波形を同時に登録できます。BIT指数（最大4096文字）と波形は仮想登録専用で、実際の周波数・波形の生成や出力変更は行いません。追加波形を利用する場合はPC・スマホともにv342以降をご利用ください。'));
+  controls.append(bitNoneLabel,bitLabel,bitInput,choices,el('small','設定なしはBIT=0とは異なり、指数を指定しない登録です。波形なしと他の波形を同時に登録できます。BIT指数（最大4096文字）と従来の波形は仮想登録専用です。全波形空間の有限近似信号を有効にした場合のみ実際の音が変わります。新設定を使う場合はPC・スマホともにv344以降をご利用ください。'));
   p.append(controls,summary);
   function refreshEditableWaveSettings(){
     bitNone.checked=fstate.bit===null;
@@ -363,12 +377,18 @@ function saveFreq(){
     rememberBit(fstate.bit);
     const current=new Set(fstate.basic_waves);
     for(const {name,checkbox} of waveformBoxes)checkbox.checked=current.has(name);
-    selectedCount.textContent='選択中：'+fstate.waves.length+' / '+basicWaveChoices.length+'種類'+(current.has(noWaveChoice)?' ＋ 波形なし':'');
+    mixBox.disabled=!current.has(allWaveSpaceChoice);
+    mixBox.checked=fstate.wave_space_mix;
+    selectedCount.textContent='選択中：'+fstate.waves.filter(n=>n!==allWaveSpaceChoice).length+' / '+v342WaveChoices.length+'種類'+(current.has(allWaveSpaceChoice)?' ＋ 全波形空間（仮想）':'')+(current.has(noWaveChoice)?' ＋ 波形なし':'');
   }
   function saveWaveChoices(selected){
-    Object.assign(fstate,editableWaveFields({bit:fstate.bit,basic_waves:selected}));
+    Object.assign(fstate,editableWaveFields({bit:fstate.bit,basic_waves:selected,wave_space_mix:fstate.wave_space_mix}));
     saveFreq();refreshEditableWaveSettings();
   }
+  mixBox.onchange=()=>{
+    fstate.wave_space_mix=mixBox.checked&&fstate.basic_waves.includes(allWaveSpaceChoice);
+    saveFreq();refreshEditableWaveSettings();
+  };
   bitNone.onchange=()=>{
     if(bitNone.checked){rememberBit(fstate.bit);fstate.bit=null;}
     else fstate.bit=lastBit;
@@ -465,7 +485,7 @@ function saveFreq(){
   none.onclick=()=>selectAll(false);
   $('freqLists').append(p);
 }
-</script><script src="./studio.js?v=343"></script><script>
+</script><script src="./studio.js?v=344"></script><script>
 ;(()=>{
  const ui=id=>document.getElementById('lm'+id)
  const phone=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)
@@ -545,7 +565,7 @@ function saveFreq(){
      node.connect(fade).connect(music)
      fade.gain.setValueAtTime(0,now);fade.gain.linearRampToValueAtTime(1,now+.035)
      node.start(now);retire(active,now);active={node,fade}
-     ui('Mask').textContent=o.signal?'設定信号 ON ・ 低音量分散記録':'設定信号 OFF'
+     ui('Mask').textContent=(o.signal?'設定信号 ON ・ 低音量分散記録':'設定信号 OFF')+(o.frequency.wave_space_mix?' ・ 有限近似信号 ON':'')
      ui('Info').textContent='反映 '+new Date().toLocaleTimeString()+' ・ '+buffer.duration.toFixed(2)+'秒ループ'
    }catch(e){if(ticket===revision)throw e}
  }
@@ -628,15 +648,15 @@ function normalizeCloudFrequency(f){
   // when the incoming schema already supports them.
   if(f.wave_settings_schema!==waveSettingsSchema){
     const schema=f.wave_settings_schema;
-    const oldFixed=![1,2,3,4,5,6].includes(schema)&&f.frequency_schema===304;
-    if((![5,6].includes(schema)&&fstate.bit===null)||f.bit===undefined||(oldFixed&&normalizeBit(f.bit)==='0'))next.bit=fstate.bit;
+    const oldFixed=![1,2,3,4,5,6,7].includes(schema)&&f.frequency_schema===304;
+    if((![5,6,7].includes(schema)&&fstate.bit===null)||f.bit===undefined||(oldFixed&&normalizeBit(f.bit)==='0'))next.bit=fstate.bit;
     const missing=!Array.isArray(f.basic_waves)&&!Array.isArray(f.waves);
     const fixed=oldFixed&&JSON.stringify(normalizeWaveChoices(f))===JSON.stringify(['正弦波']);
-    const understood=[4,5,6].includes(schema)?v341WaveChoices:schema===3?v327WaveChoices:schema===2?v326WaveChoices:legacyBasicWaveChoices;
+    const understood=schema===7?v342WaveChoices:[4,5,6].includes(schema)?v341WaveChoices:schema===3?v327WaveChoices:schema===2?v326WaveChoices:legacyBasicWaveChoices;
     const localExtended=fstate.waves.filter(name=>!understood.includes(name));
-    const preserveNone=schema!==6&&fstate.basic_waves.includes(noWaveChoice);
+    const preserveNone=![6,7].includes(schema)&&fstate.basic_waves.includes(noWaveChoice);
     const merged=missing||fixed?[...fstate.basic_waves]:[...next.basic_waves,...localExtended,...(preserveNone?[noWaveChoice]:[])];
-    Object.assign(next,editableWaveFields({bit:next.bit,basic_waves:merged}));
+    Object.assign(next,editableWaveFields({bit:next.bit,basic_waves:merged,wave_space_mix:fstate.wave_space_mix}));
   }
   return next;
 }
