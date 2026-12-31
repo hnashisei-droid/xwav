@@ -40,7 +40,7 @@ main{max-width:1300px;margin:auto}
  #liveMix .line label{max-width:100%}
  #liveMix input[type=range]{min-width:0;flex:1}
 }
-</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="344">v344</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
+</style></head><body><header><h1>XWAV Web <span id="webVersion" data-version="345">v345</span> <button type="button" id="webUpgrade" hidden></button></h1></header><main>
 <section class="panel cloud-top" aria-label="クラウド同期">
   <div id="cloudPanel">
     <small id="cloudReceived" role="status"></small>
@@ -134,7 +134,11 @@ const $=id=>document.getElementById(id);
 function el(tag,txt){const e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;return e}
 function remaining(a,b){return Math.max(0,Number((100-a-b).toFixed(12)))}
 const cloudFrequencyRefresh=[];
-const bands=["静的 0Hz","0Hz超〜3Hz未満","ELF","SLF","ULF","VLF","LF","MF","HF","VHF","UHF","SHF","EHF","遠赤外線 FIR","中赤外線 MIR","近赤外線 NIR","赤色","橙色","黄色","緑色","青色","藍色","紫色","UVA","UVB","UVC","EUV","軟X線","硬X線","γ線","超高周波γ線 3×10^20〜10^30Hz","超高周波γ線 10^30〜10^100Hz","超高周波γ線 10^100〜10^1000Hz","超高周波γ線 10^1000Hz以上（上限なし）","音波：超低周波音（20Hz未満）","音波：可聴音（20Hz〜20kHz）","音波：超音波（20kHz超・上限なし）","力学波：弾性波","力学波：地震波","力学波：水面波","力学波：内部波","力学波：衝撃波","重力波：時空の変動","物質波：電子波","物質波：中性子波","物質波：原子波","プラズマ波：電子波","プラズマ波：イオン波","スピン波：磁性体","熱波：温度変動","反応・興奮波：化学波","反応・興奮波：神経興奮波","力学波：縦波","力学波：横波","力学波：ねじり波","力学波：曲げ波","力学波：レイリー波","力学波：ラブ波","力学波：ラム波","流体波：毛細管波","流体波：重力表面波","流体波：ロスビー波","物質波：陽子波","物質波：分子波","物質波：イオン物質波","プラズマ波：アルヴェーン波","プラズマ波：磁気音波","結晶格子波：音響フォノン","結晶格子波：光学フォノン","量子集団波：第二音波","物質波：陽電子波","物質波：反陽子波","物質波：ミューオン波","物質波：ニュートリノ波","物質波：原子核の物質波","量子波：ディラック波（方程式による分類）","量子波：クライン・ゴルドン波（方程式による分類）","量子集団波：ゼロ音波（零音波）","量子集団波：第三音波","量子集団波：第四音波","量子集団波：ボゴリューボフ励起","プラズマ波：ラングミュア波","プラズマ波：イオン音波","プラズマ波：ホイッスラー波","プラズマ波：電子サイクロトロン波","プラズマ波：イオンサイクロトロン波","プラズマ波：バーンスタイン波","プラズマ波：ダスト音波","プラズマ波：下部混成波","プラズマ波：上部混成波","固体内の波：電荷密度波","固体内の波：スピン密度波","固体内の波：プラズモン","固体内の波：励起子波","固体内の波：磁気弾性波","結合波：フォノンポラリトン","結合波：励起子ポラリトン","結合波：マグノンポラリトン","結合波：表面プラズモンポラリトン","流体波：ケルビン波","流体波：慣性波","流体波：音響重力波","流体波：大気重力波","力学波：圧縮波","力学波：せん断波","力学波：ストーンリー波","力学波：ショルテ波","力学波：ブレースタイン・グリャーエフ波","非線形波：ソリトン","非線形波：ローグ波","非線形波：変調波","電磁波・導波モード：TE波（横電界）","電磁波・導波モード：TM波（横磁界）","電磁波・導波モード：TEM波（横電磁界）","電磁波・導波モード：ハイブリッドモード","電磁波・導波モード：エバネッセント波","力学波：水平偏波せん断波（SH波）","プラズマ波：高速磁気音波","プラズマ波：低速磁気音波","プラズマ波：運動論的アルヴェーン波","プラズマ波：電子音響波","プラズマ波：イオンバーンスタイン波","流体波：ポアンカレ波","流体波：混合ロスビー重力波","流体波：地形性ロスビー波","流体波：エッジ波","流体波：大陸棚波","量子集団波：ヒッグスモード","量子集団波：フェイゾン","量子集団波：振幅モード（一般分類）","非線形波：ブリーザー波","非線形波：クノイダル波","非線形波：分散性衝撃波","非線形波：明ソリトン","非線形波：暗ソリトン","結合波：ヒッグスポラリトン","結合波：バルダシス・シュリーファーポラリトン"];
+const bands=["静的 0Hz","0Hz超〜3Hz未満","ELF","SLF","ULF","VLF","LF","MF","HF","VHF","UHF","SHF","EHF","遠赤外線 FIR","中赤外線 MIR","近赤外線 NIR","赤色","橙色","黄色","緑色","青色","藍色","紫色","UVA","UVB","UVC","EUV","軟X線","硬X線","γ線","超高周波γ線 3×10^20〜10^30Hz","超高周波γ線 10^30〜10^100Hz","超高周波γ線 10^100〜10^1000Hz","超高周波γ線 10^1000Hz以上（上限なし）","音波：超低周波音（20Hz未満）","音波：可聴音（20Hz〜20kHz）","音波：超音波（20kHz超・上限なし）","力学波：弾性波","力学波：地震波","力学波：水面波","力学波：内部波","力学波：衝撃波","重力波：時空の変動","物質波：電子波","物質波：中性子波","物質波：原子波","プラズマ波：電子波","プラズマ波：イオン波","スピン波：磁性体","熱波：温度変動","反応・興奮波：化学波","反応・興奮波：神経興奮波","力学波：縦波","力学波：横波","力学波：ねじり波","力学波：曲げ波","力学波：レイリー波","力学波：ラブ波","力学波：ラム波","流体波：毛細管波","流体波：重力表面波","流体波：ロスビー波","物質波：陽子波","物質波：分子波","物質波：イオン物質波","プラズマ波：アルヴェーン波","プラズマ波：磁気音波","結晶格子波：音響フォノン","結晶格子波：光学フォノン","量子集団波：第二音波","物質波：陽電子波","物質波：反陽子波","物質波：ミューオン波","物質波：ニュートリノ波","物質波：原子核の物質波","量子波：ディラック波（方程式による分類）","量子波：クライン・ゴルドン波（方程式による分類）","量子集団波：ゼロ音波（零音波）","量子集団波：第三音波","量子集団波：第四音波","量子集団波：ボゴリューボフ励起","プラズマ波：ラングミュア波","プラズマ波：イオン音波","プラズマ波：ホイッスラー波","プラズマ波：電子サイクロトロン波","プラズマ波：イオンサイクロトロン波","プラズマ波：バーンスタイン波","プラズマ波：ダスト音波","プラズマ波：下部混成波","プラズマ波：上部混成波","固体内の波：電荷密度波","固体内の波：スピン密度波","固体内の波：プラズモン","固体内の波：励起子波","固体内の波：磁気弾性波","結合波：フォノンポラリトン","結合波：励起子ポラリトン","結合波：マグノンポラリトン","結合波：表面プラズモンポラリトン","流体波：ケルビン波","流体波：慣性波","流体波：音響重力波","流体波：大気重力波","力学波：圧縮波","力学波：せん断波","力学波：ストーンリー波","力学波：ショルテ波","力学波：ブレースタイン・グリャーエフ波","非線形波：ソリトン","非線形波：ローグ波","非線形波：変調波","電磁波・導波モード：TE波（横電界）","電磁波・導波モード：TM波（横磁界）","電磁波・導波モード：TEM波（横電磁界）","電磁波・導波モード：ハイブリッドモード","電磁波・導波モード：エバネッセント波","力学波：水平偏波せん断波（SH波）","プラズマ波：高速磁気音波","プラズマ波：低速磁気音波","プラズマ波：運動論的アルヴェーン波","プラズマ波：電子音響波","プラズマ波：イオンバーンスタイン波","流体波：ポアンカレ波","流体波：混合ロスビー重力波","流体波：地形性ロスビー波","流体波：エッジ波","流体波：大陸棚波","量子集団波：ヒッグスモード","量子集団波：フェイゾン","量子集団波：振幅モード（一般分類）","非線形波：ブリーザー波","非線形波：クノイダル波","非線形波：分散性衝撃波","非線形波：明ソリトン","非線形波：暗ソリトン","結合波：ヒッグスポラリトン","結合波：バルダシス・シュリーファーポラリトン","力学波：セザワ波"];
+// Acoustic/elastic mode labels use the existing catalog keys, preserving saved selections.
+const acousticModeLabels=new Map([["力学波：弾性波","弾性波（総称）"],["力学波：縦波","縦波（P波）"],["力学波：横波","横波（S波）"],["力学波：圧縮波","圧縮波"],["力学波：せん断波","せん断波"],["力学波：水平偏波せん断波（SH波）","水平偏波せん断波（SH波）"],["力学波：ねじり波","ねじり波"],["力学波：曲げ波","曲げ波"],["力学波：レイリー波","レイリー波"],["力学波：ラブ波","ラブ波"],["力学波：ラム波","ラム波"],["力学波：ストーンリー波","ストーンリー波"],["力学波：ショルテ波","ショルテ波"],["力学波：ブレースタイン・グリャーエフ波","ブレースタイン・グリャーエフ波"],["力学波：セザワ波","セザワ波"]]);
+const acousticModes=[...acousticModeLabels.keys()];
+const otherWaveNames=bands.slice(37).filter(name=>!acousticModeLabels.has(name));
 const staticBand='静的 0Hz';
 // Exact shared numeric boundary values; represent unbounded domains in log space.
 const ultrasound='音波：超音波（20kHz超・上限なし）';
@@ -196,11 +200,12 @@ function frequencyCoverage(state){
     summaries.push(title+' 正負：'+(familyOk?'登録範囲に欠落なし':'未登録区間あり'));
   }
   lines.splice(2,0,...summaries);
-  const other=bands.slice(37);
-  for(const sign of [1,-1]){
-    const missing=other.filter(name=>!has(name,sign));
-    lines.push('その他の波（仮想・種類別）'+(sign===1?'正':'負')+'：'+(other.length-missing.length)+'/'+other.length+'種');
-    if(missing.length)lines.push('  未登録：'+missing.join('、'));
+  for(const [title,rows] of [['音波・弾性波（伝搬モード・参照分類）',acousticModes],['その他の波（仮想・種類別）',otherWaveNames]]){
+    for(const sign of [1,-1]){
+      const missing=rows.filter(name=>!has(name,sign));
+      lines.push(title+(sign===1?' 正':' 負')+'：'+(rows.length-missing.length)+'/'+rows.length+'種');
+      if(missing.length)lines.push('  未登録：'+missing.map(name=>acousticModeLabels.get(name)??name).join('、'));
+    }
   }
   lines.push('境界は整数Hz値と開閉端点で厳密検査（浮動小数点不使用）。隣接区間は表示上統合。異なる波の種類・正負は混合しません。登録設定は変更しません。');
   lines.push('注意：登録の完全性は実際の出力や伝搬の保証ではありません。');
@@ -424,23 +429,25 @@ function saveFreq(){
   const p=el('div');p.className='panel';p.append(el('h2','基本帯域'));
   const bar=el('div'),all=el('button','全登録'),none=el('button','全解除');
   bar.append(all,none);p.append(bar);
-  p.append(el('small','その他の波・追加モードは名称の参照分類です。固有の周波数範囲は未設定です。符号は記号上の登録で、実際の発生・固有周波数・作用を示しません。親分類と下位分類（例：振幅モードとヒッグスモード）には重複があります。'));
+  p.append(el('small','音波・弾性波の伝搬モードとその他の波・追加モードは名称の参照分類です。固有の周波数範囲は未設定です。符号は記号上の登録で、実際の発生・固有周波数・作用を示しません。親分類と下位分類（例：振幅モードとヒッグスモード）には重複があります。'));
   const active=new Set(fstate.bands),boxes=[];
   let section='';
-  for(const name of bands){
+  for(const name of [...bands.slice(0,37),...acousticModes,...otherWaveNames]){
     const idx=bands.indexOf(name);
-    const next=idx>=111?name.split('：')[0]+'（追加・参照分類）':idx>=37?'その他の波（参照・仮想分類）':idx>=34?'音波':'電磁波';
-    if(next!==section){section=next;p.append(el('h3',section))}
+    const acousticMode=acousticModeLabels.has(name);
+    const displayName=acousticModeLabels.get(name)??name;
+    const next=acousticMode?'音波・弾性波（伝搬モード・参照分類）':idx>=111?name.split('：')[0]+'（追加・参照分類）':idx>=37?'その他の波（参照・仮想分類）':idx>=34?'音波（周波数帯）':'電磁波';
+    if(next!==section){section=next;p.append(el('h3',section));if(acousticMode)p.append(el('small','音波と弾性波の伝搬モード。P波・S波は縦波・横波の別名として表示します。周波数帯とは別の参照設定です。'))}
     const row=el('div'),plus=el('input'),positive=el('label');
     plus.type='checkbox';plus.checked=active.has(name)&&fstate.band_signs[name]!=='負のみ';
-    plus.setAttribute('aria-label',name===staticBand?name:name+' 正');
+    plus.setAttribute('aria-label',name===staticBand?name:displayName+' 正');
     positive.append(plus,document.createTextNode(name===staticBand?'0 Hz':'正'));row.append(positive);
     let minus=null;
     if(name!==staticBand){
       minus=el('input');minus.type='checkbox';minus.checked=active.has(name)&&fstate.band_signs[name]!=='正のみ';
-      minus.setAttribute('aria-label',name+' 負');
+      minus.setAttribute('aria-label',displayName+' 負');
       const negative=el('label');negative.append(minus,document.createTextNode('負'));
-      row.append(negative,document.createTextNode(' '+name));
+      row.append(negative,document.createTextNode(' '+displayName));
       minus.onchange=readBoxes;
     }
     if(idx>=37)row.append(el('small','参照分類（物理的周波数範囲は未設定）'));
@@ -485,7 +492,7 @@ function saveFreq(){
   none.onclick=()=>selectAll(false);
   $('freqLists').append(p);
 }
-</script><script src="./studio.js?v=344"></script><script>
+</script><script src="./studio.js?v=345"></script><script>
 ;(()=>{
  const ui=id=>document.getElementById('lm'+id)
  const phone=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)
@@ -1001,5 +1008,5 @@ onAuthStateChanged(auth,u=>{
  setInterval(check,60000)
  check()
 })()
-</script><!-- v344 Pages rebuild, no application behavior changes. -->
+</script><!-- v345: acoustic/elastic reference modes grouped without duplicating registered keys. -->
 </body></html>
